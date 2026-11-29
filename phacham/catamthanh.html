@@ -672,11 +672,32 @@
     throw new Error('AI trả về JSON chưa chuẩn.');
   }
 
+  function getGeminiKeys() {
+    return (geminiKeyInput.value || '')
+      .split(/[\s,;|\n]+/)
+      .map(s => s.replace(/^["']|["']$/g, '').replace(/^key=/i, '').trim())
+      .filter(k => /^(AIza|AQ\.)[0-9A-Za-z._-]{15,}$/.test(k));
+  }
+
+  function requireGeminiKeysOrOpenSettings() {
+    const keys = getGeminiKeys();
+    if (!keys.length) {
+      document.getElementById('settingsCard').style.display = 'block';
+      document.getElementById('settingsCard').scrollIntoView({ behavior: 'smooth' });
+      geminiKeyInput.focus();
+      alert('Hãy dán Gemini API Key (bắt đầu bằng AQ. hoặc AIza...) vào ô vừa mở rồi bấm lại nhé!');
+      return null;
+    }
+    return keys;
+  }
+
   async function callFreeAiSmart({ parts, temperature = 0.35, preferMode = 'director', timeoutMs = 55000, onTick = null }) {
-    const keys = geminiKeyInput.value.split(/[\s,;|\n]+/).map(k => k.trim()).filter(k => k.startsWith('AIza'));
-    if (!keys.length) throw new Error('Chưa nhập Gemini API Key hợp lệ (bắt đầu bằng AIza...).');
+    const keys = getGeminiKeys();
+    if (!keys.length) throw new Error('Chưa nhập Gemini API Key hợp lệ (bắt đầu bằng AQ. hoặc AIza...).');
     const chosen = geminiModelSelect.value;
-    const modelChain = preferMode === 'light' ? [...new Set(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', chosen])] : [...new Set([chosen, 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])];
+    const modelChain = preferMode === 'light'
+      ? [...new Set(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', chosen])]
+      : [...new Set([chosen, 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])];
     let lastErr = null;
     for (const model of modelChain) {
       for (let kIdx = 0; kIdx < keys.length; kIdx++) {
