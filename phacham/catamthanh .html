@@ -1,0 +1,3210 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Studio Pro — Siêu Editor Tự Sửa Ngầm & Auto-ASMR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Be+Vietnam+Pro:wght@700;800;900&family=Chakra+Petch:wght@700&family=Dancing+Script:wght@700&family=Oswald:wght@700&family=Playfair+Display:wght@800;900&display=swap" rel="stylesheet" />
+  <script src="./hook-templates.js?v=29"></script>
+  <script src="./ai-presets.js?v=29"></script>
+  <script src="./visualizer.js?v=29"></script>
+  <script src="./motion-effects.js?v=29"></script>
+  <script src="./filters-webgl.js?v=29"></script>
+  <style>
+    * { box-sizing: border-box; font-family: "Be Vietnam Pro", system-ui, sans-serif; }
+    body { margin: 0; background: #070b14; color: #f8fafc; padding: 12px; }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    h1 { font-size: 18px; text-align: center; color: #fde047; margin: 4px 0 10px; }
+    .step-badge { display: inline-block; background: #0284c7; color: #fff; font-size: 11px; padding: 3px 9px; border-radius: 99px; font-weight: 800; margin-bottom: 6px; }
+    .step-title { font-size: 16px; font-weight: 900; color: #f8fafc; margin-bottom: 10px; }
+    .warn-bar { display: none; background: #7f1d1d; border: 1px solid #ef4444; color: #fecaca; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; font-size: 12px; color: #34d399; }
+    .top-bar-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .top-bar button { width: auto; margin: 0; padding: 6px 10px; font-size: 11px; }
+    .card { background: #11192b; border-radius: 14px; padding: 14px; margin-bottom: 14px; border: 1px solid #243352; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; font-weight: 700; }
+    input, textarea, select, button { width: 100%; padding: 10px 11px; border-radius: 10px; border: 1px solid #334155; background: #070b14; color: #fff; font-size: 14px; margin-bottom: 10px; }
+    textarea { min-height: 70px; resize: vertical; line-height: 1.4; }
+    .input-x { position: relative; display: flex; align-items: center; margin-bottom: 10px; }
+    .input-x input { margin-bottom: 0; padding-right: 36px; }
+    .clear-x { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; background: #334155; color: #f1f5f9; border: none; font-size: 12px; font-weight: 900; padding: 0; margin: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .chips-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chip-btn { width: auto; margin: 0; padding: 5px 10px; font-size: 11px; border-radius: 99px; background: #1e293b; border: 1px solid #475569; color: #cbd5e1; font-weight: 700; }
+    .chip-btn.active { background: #7c3aed; border-color: #c4b5fd; color: #fff; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .key-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; }
+    button { background: linear-gradient(135deg, #0284c7, #2563eb); border: none; font-weight: 800; cursor: pointer; }
+    button.tiktok { background: linear-gradient(135deg, #fe2c55, #25f4ee); color: #000; }
+    button.orange { background: linear-gradient(135deg, #ea580c, #dc2626); }
+    button.green { background: linear-gradient(135deg, #059669, #10b981); }
+    button.gold { background: linear-gradient(135deg, #d97706, #eab308); color: #000; }
+    button.purple { background: linear-gradient(135deg, #7c3aed, #db2777); }
+    button.dark { background: #1e293b; border: 1px solid #475569; }
+    button.red { background: #991b1b; border: 1px solid #ef4444; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .status { font-size: 13px; color: #34d399; text-align: center; min-height: 18px; margin-bottom: 6px; }
+    .status a { color: #38bdf8; font-weight: 800; }
+    .trim-audio-box { display: none; background: #0b1120; border: 1px solid #38bdf8; border-radius: 12px; padding: 12px; margin-top: 8px; }
+    canvas#waveCanvas { width: 100%; height: 74px; background: #020617; border-radius: 8px; border: 1px solid #1e293b; margin-bottom: 8px; display: block; }
+    .vqueue-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+    .vqueue-item { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; background: #0b1120; border: 1px solid #334155; border-radius: 10px; padding: 8px; }
+    .vqueue-thumb { width: 44px; height: 78px; border-radius: 6px; background: #000; object-fit: cover; border: 1px solid #475569; }
+    .vqueue-info { font-size: 12px; overflow: hidden; }
+    .vqueue-info b { color: #fde047; font-size: 13px; display: block; }
+    .vqueue-info span { color: #94a3b8; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vqueue-actions { display: flex; gap: 4px; }
+    .vqueue-actions button { width: auto; margin: 0; padding: 6px 8px; font-size: 12px; border-radius: 7px; }
+    .learn-box { background: linear-gradient(180deg, rgba(124,58,237,0.12), rgba(15,23,42,0.75)); border: 1px solid #6366f1; border-radius: 12px; padding: 12px; margin: 10px 0 12px; }
+    .learn-title { font-size: 13px; font-weight: 900; color: #e9d5ff; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .learn-sub { font-size: 11px; color: #cbd5e1; margin-bottom: 10px; line-height: 1.45; }
+    .learn-card { background: #0b1120; border: 1px solid #334155; border-radius: 10px; padding: 10px; }
+    .sample-preview-row { display: none; grid-template-columns: 54px 1fr auto; gap: 8px; align-items: center; margin-top: 6px; background: #070b14; border: 1px solid #334155; border-radius: 8px; padding: 6px; }
+    .sample-preview-row img { width: 54px; height: 78px; object-fit: cover; border-radius: 6px; border: 1px solid #475569; }
+    .sample-preview-row span { font-size: 11px; color: #bae6fd; line-height: 1.35; }
+    .chk-line { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: #fde047; margin-top: 8px; cursor: pointer; line-height: 1.35; }
+    .chk-line input { width: 16px; height: 16px; margin: 2px 0 0; flex-shrink: 0; accent-color: #a855f7; }
+    .sheet-guide { display: none; background: #020617; border: 1px solid #334155; border-radius: 10px; padding: 10px; font-size: 11px; color: #cbd5e1; margin-bottom: 10px; line-height: 1.5; }
+    .ai-report { background: rgba(56,189,248,0.1); border: 1px solid #0284c7; border-radius: 12px; padding: 10px 12px; font-size: 12px; color: #bae6fd; line-height: 1.5; margin-bottom: 10px; }
+    .ai-critique-box { display: none; background: linear-gradient(180deg, rgba(234,179,8,0.10), rgba(15,23,42,0.85)); border: 1px solid #eab308; border-radius: 12px; padding: 11px 12px; font-size: 12px; color: #fef08a; line-height: 1.5; margin-bottom: 12px; }
+    .ai-critique-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .ai-critique-box ul { margin: 4px 0 6px 18px; padding: 0; color: #e2e8f0; }
+    .ai-critique-box li { margin-bottom: 3px; }
+    .stage-wrap { display: flex; flex-direction: column; align-items: center; margin-bottom: 10px; }
+    canvas#previewCanvas { width: 256px; height: 455px; background: #000; border-radius: 16px; border: 2px solid #334155; box-shadow: 0 10px 30px rgba(0,0,0,0.6); touch-action: none; cursor: grab; }
+    .drag-hint { font-size: 11px; color: #fde047; margin-top: 6px; text-align: center; font-weight: 700; }
+    .visual-hook-bar { background: #0b1120; border: 1px solid #4f46e5; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+    .swatch-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .swatch-btn { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #475569; padding: 0; margin: 0; cursor: pointer; flex-shrink: 0; }
+    .swatch-btn.active { border-color: #fde047; transform: scale(1.12); box-shadow: 0 0 8px rgba(253,224,71,0.7); }
+    .swatch-txt { width: auto; height: 26px; border-radius: 99px; padding: 0 9px; font-size: 11px; background: #1e293b; border: 1px solid #475569; margin: 0; }
+    .swatch-txt.active { border-color: #fde047; background: #312e81; }
+    input[type="color"].mini-picker { width: 32px; height: 26px; padding: 1px; margin: 0; border-radius: 6px; cursor: pointer; }
+    .player-bar { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; background: #0b1120; border: 1px solid #334155; padding: 8px 12px; border-radius: 12px; margin-bottom: 12px; }
+    .player-bar button { width: auto; margin: 0; padding: 8px 14px; font-size: 13px; }
+    .player-bar input[type="range"] { margin: 0; }
+    .player-time { font-size: 12px; color: #fde047; font-weight: 700; min-width: 82px; text-align: right; }
+    .scene-card { background: #0b1120; border: 1px solid #263552; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+    .scene-top { display: grid; grid-template-columns: 78px 1fr; gap: 12px; align-items: start; }
+    .scene-thumb { width: 78px; height: 138px; background: #000; border-radius: 8px; border: 1px solid #334155; }
+    .scene-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; flex-wrap: wrap; gap: 4px; }
+    .badge { background: #1d4ed8; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 800; }
+    .badge.hook { background: #dc2626; }
+    .badge.asmr { background: #059669; }
+    .badge.locked { background: #d97706; color: #000; }
+    .badge.mirror { background: #7c3aed; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .small-btn { padding: 6px 9px; font-size: 12px; width: auto; margin-bottom: 0; border-radius: 8px; }
+    .scene-ctrl-box { background: #0f172a; border: 1px solid #1e293b; border-radius: 9px; padding: 8px; margin-top: 6px; }
+    .scene-fx-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 6px 0; }
+    .scene-fx-grid select { margin-bottom: 0; padding: 6px; font-size: 11px; }
+    .scene-fx-grid label { font-size: 10px; margin-bottom: 2px; }
+    .dur-edit-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; font-size: 12px; }
+    .dur-edit-row input[type="number"] { width: 70px; margin: 0; padding: 5px; font-size: 13px; text-align: center; }
+    .hook-opts { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; margin-bottom: 6px; padding: 6px 8px; background: rgba(253,224,71,0.06); border-radius: 8px; border: 1px solid #334155; }
+    .hook-opts label { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: #fde047; cursor: pointer; font-size: 11px; }
+    .hook-opts input { width: 15px; height: 15px; margin: 0; accent-color: #ef4444; }
+    .vol-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .vol-item label { font-size: 11px; margin-bottom: 0; color: #94a3b8; }
+    input[type="range"] { padding: 0; margin: 4px 0; accent-color: #38bdf8; }
+    .strip-wrap { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 4px; margin-top: 4px; }
+    .strip-item { position: relative; flex: 0 0 54px; height: 96px; border-radius: 7px; overflow: hidden; border: 2px solid #334155; cursor: pointer; background: #000; }
+    .strip-item.active { border-color: #fde047; box-shadow: 0 0 10px rgba(253,224,71,0.8); }
+    .strip-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .strip-time { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.72); color: #fff; font-size: 10px; text-align: center; padding: 2px 0; font-weight: 700; }
+    .ai-reason { font-size: 12px; color: #7dd3fc; margin-top: 4px; line-height: 1.4; }
+    .sub-card { background: #0b1120; border: 1px solid #1e293b; border-radius: 12px; padding: 12px; margin-top: 10px; }
+    .dna-editor-box { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #334155; }
+    .dna-editor-box textarea { font-family: monospace; font-size: 11px; min-height: 92px; color: #a5f3fc; margin-bottom: 6px; }
+    .progress-box { display: none; background: #0b1120; border: 1px solid #38bdf8; border-radius: 12px; padding: 14px; margin-top: 8px; }
+    .progress-top { display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; color: #fde047; margin-bottom: 8px; }
+    .progress-track { width: 100%; height: 16px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-bottom: 10px; }
+    .progress-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #0284c7, #10b981); transition: width 0.12s; }
+    .step-list { font-size: 12px; line-height: 1.7; color: #94a3b8; }
+    .step-item.active { color: #38bdf8; font-weight: 800; }
+    .step-item.done { color: #34d399; font-weight: 700; }
+    .progress-sub { font-size: 11px; color: #cbd5e1; margin-top: 8px; text-align: center; }
+    .tk-fallback { display: none; margin-top: 6px; font-size: 12px; color: #cbd5e1; }
+    .tk-fallback a { color: #38bdf8; font-weight: 700; margin-right: 12px; }
+    #videoPoolDom { position: fixed; left: 0; top: 0; width: 4px; height: 4px; opacity: 0.001; pointer-events: none; overflow: hidden; z-index: -1; }
+    @media (max-width: 600px) { .row, .row3 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div id="videoPoolDom">
+  <video id="sharedStageVideo" muted playsinline preload="auto"></video>
+  <video id="scannerVideo" muted playsinline preload="auto"></video>
+  <video id="exportVideo" muted playsinline preload="auto"></video>
+  <audio id="musicAudioEl" preload="auto"></audio>
+  <audio id="trimPreviewAudioEl" preload="auto"></audio>
+</div>
+
+<div class="wrap">
+  <h1>🤵 Ông Chủ Giao Việc ➔ 🤖 Siêu Editor AI Pro (Auto-ASMR & Tự Kiểm Duyệt)</h1>
+
+  <div class="warn-bar" id="warnBar"></div>
+
+  <div class="top-bar">
+    <div>
+      <span id="draftStatus">💾 Tự động lưu nháp: Sẵn sàng</span>
+      <span id="khoStatus" style="color:#c4b5fd;margin-left:8px;">📚 Kho công thức: 0 mẫu</span>
+    </div>
+    <div class="top-bar-btns">
+      <button type="button" class="dark" id="toggleSettingsBtn">⚙️ API Key & Kho Google Sheet</button>
+      <button type="button" class="red" id="clearDraftBtn">🗑️ Bài Mới</button>
+    </div>
+  </div>
+
+  <!-- CÀI ĐẶT -->
+  <div class="card" id="settingsCard" style="display:none;">
+    <div class="step-title">⚙️ Cài đặt Thợ AI, Kho Google Sheet & Thông số xuất file</div>
+    <label>🔑 Gemini API Key (Dùng gói Free tại aistudio.google.com)</label>
+    <div class="row">
+      <div class="key-row">
+        <div class="input-x">
+          <input type="password" id="geminiKeyInput" placeholder="Dán mã AIza..." />
+          <button type="button" class="clear-x" onclick="clearField('geminiKeyInput', true)">✕</button>
+        </div>
+        <button type="button" class="dark small-btn" id="toggleKeyBtn" style="padding:10px 12px;">👁️</button>
+      </div>
+      <div>
+        <select id="geminiModelSelect">
+          <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Free cao / Nhanh)</option>
+          <option value="gemini-3.8-flash">Gemini 3.8 Flash (Thợ xịn nhất)</option>
+          <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+        </select>
+      </div>
+    </div>
+
+    <label>📊 Link Web App Google Apps Script (<code>.../exec</code>):</label>
+    <div class="row">
+      <div class="input-x">
+        <input type="text" id="sheetUrlInput" placeholder="Dán link https://script.google.com/macros/s/.../exec" />
+        <button type="button" class="clear-x" onclick="clearField('sheetUrlInput', true)">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
+        <button type="button" class="green" id="syncSheetBtn" style="padding:10px;">🔄 Đồng Bộ 2 Chiều</button>
+        <button type="button" class="dark" id="toggleSheetGuideBtn" style="padding:10px;">❓ Cách tạo</button>
+      </div>
+    </div>
+
+    <label>📄 Link hoặc ID file Google Sheet "Lamvideo" (Dán vào để khóa 100% đúng file):</label>
+    <div class="input-x">
+      <input type="text" id="sheetFileIdInput" placeholder="Dán link https://docs.google.com/spreadsheets/d/... hoặc bỏ trống" />
+      <button type="button" class="clear-x" onclick="clearField('sheetFileIdInput', true)">✕</button>
+    </div>
+
+    <div class="status" id="sheetSyncStatus" style="text-align:left;font-size:12px;"></div>
+
+    <div class="sheet-guide" id="sheetGuideBox">
+      <b>Hướng dẫn nối chuẩn vào file Google Sheet <code>Lamvideo</code>:</b><br>
+      1. Vào <code>script.google.com</code> ➔ dán Code Apps Script (bấm nút bên dưới để copy).<br>
+      2. Bấm <b>Lưu</b> ➔ chọn hàm <code>testKetNoi</code> rồi bấm <b>Chạy</b> 1 lần để cấp quyền.<br>
+      3. Bấm <b>Triển khai ➔ Quản lý các bản triển khai ➔ Chỉnh sửa ➔ Phiên bản mới ➔ Ai có quyền truy cập: "Bất kỳ ai" (Anyone)</b>.<br>
+      4. Mở file <code>Lamvideo</code> trên Google Sheet, copy link dán vào ô phía trên rồi bấm <b>🔄 Đồng Bộ 2 Chiều</b>!
+      <div style="margin-top:6px;"><button type="button" class="chip-btn" id="copyGasCodeBtn">📋 Copy Code Apps Script</button></div>
+    </div>
+
+    <div class="row3">
+      <div>
+        <label>Độ nét xuất</label>
+        <select id="qualitySelect">
+          <option value="1080_ultra" selected>🔥 1080p Siêu Nét (18–24M)</option>
+          <option value="1080">1080p Chuẩn (12M)</option>
+          <option value="720">720p Nhanh (8.5M)</option>
+        </select>
+      </div>
+      <div>
+        <label>FPS</label>
+        <select id="fpsSelect">
+          <option value="30" selected>30 FPS (Nhanh)</option>
+          <option value="60">60 FPS (Mượt)</option>
+        </select>
+      </div>
+      <div>
+        <label>Thẻ máy quay</label>
+        <select id="deviceMetaSelect">
+          <option value="Apple|iPhone 12 Pro Max|18.5">iPhone 12 Pro Max</option>
+          <option value="Apple|iPhone 15 Pro Max|18.5">iPhone 15 Pro Max</option>
+          <option value="Apple|iPhone 16 Pro Max|18.5">iPhone 16 Pro Max</option>
+          <option value="none">Không gắn thẻ</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= BƯỚC 1 ================= -->
+  <div class="card">
+    <span class="step-badge">BƯỚC 1 — GIAO VIỆC</span>
+    <div class="step-title">💡 Ý Tưởng Của Bạn + Nhạc + Video Thô</div>
+
+    <label>1. Đưa Ý Tưởng / Mục tiêu video cho Thợ AI:</label>
+    <textarea id="bossIdeaInput">Hãy xem kỹ mọi video thô để tự chọn khoảnh khắc đắt giá/tò mò/đẹp mắt nhất làm Hook giữ chân người xem, sau đó chia đúng từng đoạn hành động thật khớp với tiêu đề, kết hợp bật tiếng gốc ASMR ở những cảnh bỏ đá, rót trà, thao tác hay hòa cùng nhạc.</textarea>
+    <div class="chips-row">
+      <button type="button" class="chip-btn" onclick="setBossIdea('Quán trà sữa/đồ ăn: AI tự tìm cảnh tò mò hoặc thành phẩm đẹp nhất mở Hook với câu giật gân cụ thể về món đó, sau đó chia đúng từng bước pha chế, bật tiếng ASMR bỏ đá/rót nước rõ nét hòa nhạc, giữ chân tới giây cuối.')">🧋 Bán hàng / ASMR</button>
+      <button type="button" class="chip-btn" onclick="setBossIdea('Thời trang OOTD: AI chọn khoảnh khắc biến hình hoặc góc đẹp nhất làm Hook thu hút, thân bài giữ mỗi bộ đồ đủ lâu cho khách ngắm, nhịp thở Bass sang trọng.')">👗 Thời trang OOTD</button>
+      <button type="button" class="chip-btn" onclick="setBossIdea('Video Remix / Chill: Cắt cảnh đúng nhịp drop bass, hiệu ứng sóng nhạc Vòng Tròn Remix nhỏ gọn từ visualizer.js, cuốn hút từ đầu tới cuối.')">🎧 Nhạc Remix / Chill</button>
+    </div>
+
+    <label>2. Nhạc nền (Dán link TikTok hoặc Chọn file):</label>
+    <div class="row">
+      <div class="input-x">
+        <input type="text" id="tkUrlInput" placeholder="Dán link https://vt.tiktok.com/..." value="https://vt.tiktok.com/ZSsMqCVQ9/" />
+        <button type="button" class="clear-x" onclick="clearField('tkUrlInput')">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:6px;">
+        <button type="button" class="dark" id="pasteTkBtn" style="padding:10px;">📋 Dán</button>
+        <button type="button" class="tiktok" id="fetchTkBtn">⚡ Lấy Nhạc/Vid</button>
+      </div>
+    </div>
+    <div class="status" id="tkStatus"></div>
+    <div class="tk-fallback" id="tkFallback">
+      Tải nhanh (nếu Safari mở xem: bấm <b>Chia sẻ ⬆️ ➔ Lưu vào Tệp</b>):
+      <a id="tkVidLink" target="_blank" download="tiktok.mp4">⬇️ Video Không Logo</a>
+      <a id="tkAudLink" target="_blank" download="tiktok.mp3">🎵 Nhạc MP3</a>
+    </div>
+
+    <input type="file" id="audioFile" accept="video/*,audio/*" />
+
+    <div class="trim-audio-box" id="audioTrimBox">
+      <label id="waveHeaderLabel">🌊 Sóng âm toàn bài:</label>
+      <canvas id="waveCanvas" width="700" height="74"></canvas>
+      <div class="row">
+        <div>
+          <label>Bắt đầu: <b id="trimStartLbl" style="color:#fde047;">0.0s</b></label>
+          <input type="range" id="trimStartSlider" min="0" max="10" step="0.1" value="0" />
+        </div>
+        <div>
+          <label>Kết thúc: <b id="trimEndLbl" style="color:#38bdf8;">10.0s</b></label>
+          <input type="range" id="trimEndSlider" min="0" max="10" step="0.1" value="10" />
+        </div>
+      </div>
+      <div class="chips-row">
+        <button type="button" class="chip-btn" id="trimQuick15Btn">⏱️ 15s giữa</button>
+        <button type="button" class="chip-btn" id="trimQuick30Btn">⏱️ 30s giữa</button>
+        <button type="button" class="chip-btn" id="trimQuickFullBtn">🔁 Lấy cả bài</button>
+      </div>
+      <div class="row">
+        <button type="button" class="dark" id="playTrimBtn">▶️ Nghe Thử</button>
+        <button type="button" class="green" id="applyTrimBtn">✂️ Chốt Đoạn Nhạc (<span id="trimDurSpan">0.0s</span>)</button>
+      </div>
+    </div>
+    <div class="status" id="statusText"></div>
+
+    <label style="margin-top:8px;">3. Nạp Video Thô (Quét 20 khung/video sẵn — Bấm AI chạy ngay không chờ lại):</label>
+    <input type="file" id="addVideoQueueInput" accept="video/*" multiple style="display:none;" />
+    <div class="row">
+      <button type="button" class="dark" id="addVideoQueueBtn">➕ Thêm Video (Chọn Tệp / Mở Ảnh)</button>
+      <button type="button" class="red" id="clearVideoQueueBtn">🗑️ Xóa Hết Video</button>
+    </div>
+    <div class="vqueue-list" id="vQueueList"></div>
+
+    <div class="learn-box">
+      <div class="learn-title">
+        <span>🎓 Học Hỏi Từ Mẫu (Tùy chọn)</span>
+        <span style="font-size:11px;color:#c4b5fd;font-weight:700;" id="learnKhoHint">Bỏ trống = AI tự lục Kho Công Thức</span>
+      </div>
+      <div class="learn-sub">Up ảnh/video mẫu vào để AI học kiểu chữ & nhịp dựng mới (tự lưu lên Google Sheet <code>Lamvideo</code>). Bỏ trống cả 2 ô = App chạy bình thường và AI tự tận dụng Kho Hook + mẫu chữ có sẵn!</div>
+
+      <div class="row">
+        <div class="learn-card">
+          <label style="color:#f0abfc;">🖼️ Ảnh mẫu kiểu chữ Hook:</label>
+          <input type="file" id="sampleHookImgInput" accept="image/*" style="display:none;" />
+          <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
+            <button type="button" class="dark small-btn" id="pickSampleHookImgBtn" style="padding:8px 10px;width:100%;">🖼️ Up Ảnh Mẫu Chữ</button>
+            <button type="button" class="purple small-btn" id="learnOnlyHookImgBtn" style="padding:8px 10px;display:none;" title="Học & Lưu mẫu chữ ngay">🧬 Học Ngay</button>
+          </div>
+          <div class="sample-preview-row" id="sampleHookImgPreview">
+            <img id="sampleHookImgThumb" src="" alt="Mẫu chữ" />
+            <span id="sampleHookImgName">Đã nạp ảnh mẫu</span>
+            <button type="button" class="red small-btn" id="clearSampleHookImgBtn">✕</button>
+          </div>
+        </div>
+
+        <div class="learn-card">
+          <label style="color:#7dd3fc;">🎬 Video mẫu học cách dựng:</label>
+          <input type="file" id="sampleRefVideoInput" accept="video/*" style="display:none;" />
+          <button type="button" class="dark small-btn" id="pickSampleRefVideoBtn" style="padding:8px 10px;width:100%;">🎬 Up Video Mẫu Dựng</button>
+          <div class="sample-preview-row" id="sampleRefVideoPreview">
+            <img id="sampleRefVideoThumb" src="" alt="Video mẫu" />
+            <span id="sampleRefVideoInfo">Đã nạp video mẫu</span>
+            <button type="button" class="red small-btn" id="clearSampleRefVideoBtn">✕</button>
+          </div>
+          <label class="chk-line">
+            <input type="checkbox" id="borrowRefHookChk" />
+            <span>Mượn luôn đoạn Hook đầu của video mẫu (tự lật gương + phủ màu đồng bộ né Reup)</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:8px;">
+      <button type="button" class="purple" id="aiProDirectorBtn" disabled style="padding:14px;font-size:14px;">🤖 Siêu Editor AI Pro Dựng (Tự Soi & Tự Sửa Ngầm)</button>
+      <button type="button" class="gold" id="aiZeroDirectorBtn" disabled style="padding:14px;font-size:14px;">⚡ Thợ AI Tự Dựng Nhanh (0đ Offline)</button>
+    </div>
+    <div class="status" id="aiAzStatus"></div>
+  </div>
+
+  <!-- ================= BƯỚC 2 ================= -->
+  <div class="card" id="reviewCard" style="display:none;">
+    <span class="step-badge">BƯỚC 2 — DUYỆT BÀI</span>
+    <div class="step-title">👁️ Ông Chủ Kiểm Tra & Tinh Chỉnh Thành Phẩm</div>
+
+    <div class="ai-report" id="aiReportBox"></div>
+
+    <div class="ai-critique-box" id="aiCritiqueBox">
+      <div class="ai-critique-head">
+        <b id="aiCritiqueScore">🎯 Giám Đốc Hậu Kỳ Tự Soi, Tự Sửa & Đề Xuất</b>
+        <button type="button" class="chip-btn" id="copyCritiqueBtn" style="background:#854d0e;color:#fef08a;border-color:#eab308;">📋 Copy Đề Xuất Gửi Cho Dev</button>
+      </div>
+      <div id="aiCritiqueBody"></div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="previewCanvas" width="720" height="1280"></canvas>
+      <div class="drag-hint">👆 Chạm trực tiếp vào TỪNG CHỮ HOOK trên màn hình rồi kéo để di chuyển vị trí!</div>
+    </div>
+
+    <div class="player-bar">
+      <button type="button" id="playAllBtn">▶️ Phát Duyệt</button>
+      <input type="range" id="previewSeekBar" min="0" max="10" step="0.05" value="0" />
+      <span class="player-time" id="previewTimeLabel">00:00 / 00:00</span>
+    </div>
+
+    <!-- THANH CHỈNH TRỰC QUAN TỪNG MỤC CHỮ HOOK -->
+    <div class="visual-hook-bar">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+        <b style="font-size:13px;color:#e9d5ff;">🎛️ Chỉnh Trực Quan Từng Mục Chữ Hook</b>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="chip-btn" id="resetHookStyleBtn">↺ Đặt lại</button>
+          <button type="button" class="chip-btn" id="saveCurrentRecipeBtn" style="background:#6d28d9;color:#fff;border-color:#a855f7;">☁️ Lưu Mẫu Này Lên Sheet</button>
+        </div>
+      </div>
+
+      <label>🎯 Chọn mục muốn kéo / phóng to / đổi màu (hoặc chạm thẳng lên video):</label>
+      <div class="chips-row" id="hookTargetPills"></div>
+
+      <div class="row">
+        <div>
+          <label>🔍 Cỡ chữ (<span id="hookTargetNameLbl">Cả cụm</span>): <b id="hookScaleLbl" style="color:#fde047;">100%</b></label>
+          <input type="range" id="hookScaleSlider" min="45" max="175" step="2" value="100" />
+        </div>
+        <div>
+          <label>↕️ Vị trí lên/xuống: <b id="hookOffsetYLbl" style="color:#38bdf8;">0%</b></label>
+          <input type="range" id="hookOffsetYSlider" min="-42" max="42" step="1" value="0" />
+        </div>
+      </div>
+
+      <label>🎨 Đổi màu chữ (mục đang chọn):</label>
+      <div class="swatch-row" id="hookColorSwatches">
+        <button type="button" class="swatch-txt" data-val="default">Mặc định</button>
+        <button type="button" class="swatch-btn" data-val="#FFFFFF" style="background:#FFFFFF;"></button>
+        <button type="button" class="swatch-btn" data-val="#FDE047" style="background:#FDE047;"></button>
+        <button type="button" class="swatch-btn" data-val="#EF4444" style="background:#EF4444;"></button>
+        <button type="button" class="swatch-btn" data-val="#FB7185" style="background:#FB7185;"></button>
+        <button type="button" class="swatch-btn" data-val="#22D3EE" style="background:#22D3EE;"></button>
+        <button type="button" class="swatch-btn" data-val="#34D399" style="background:#34D399;"></button>
+        <button type="button" class="swatch-btn" data-val="#09090B" style="background:#09090B;"></button>
+        <input type="color" class="mini-picker" id="hookColorPicker" value="#FDE047" title="Chọn màu chữ tùy ý" />
+      </div>
+
+      <label>🔲 Đổi màu hộp nền (mục đang chọn):</label>
+      <div class="swatch-row" id="hookBgSwatches" style="margin-bottom:0;">
+        <button type="button" class="swatch-txt" data-val="default">Mặc định</button>
+        <button type="button" class="swatch-txt" data-val="none">🚫 Tắt nền</button>
+        <button type="button" class="swatch-btn" data-val="#EF4444" style="background:#EF4444;"></button>
+        <button type="button" class="swatch-btn" data-val="#FDE047" style="background:#FDE047;"></button>
+        <button type="button" class="swatch-btn" data-val="#EC4899" style="background:#EC4899;"></button>
+        <button type="button" class="swatch-btn" data-val="#0284C7" style="background:#0284C7;"></button>
+        <button type="button" class="swatch-btn" data-val="rgba(15,23,42,0.82)" style="background:#0f172a;"></button>
+        <input type="color" class="mini-picker" id="hookBgPicker" value="#EF4444" title="Chọn màu nền tùy ý" />
+      </div>
+    </div>
+
+    <div class="sub-card">
+      <div class="row">
+        <div>
+          <label>🎨 Mẫu Chữ Hook</label>
+          <select id="templateSelect"></select>
+        </div>
+        <div>
+          <label>🌊 Kiểu Sóng Nhạc (từ visualizer.js)</label>
+          <select id="vizStyleSelect">
+            <option value="mini-top-left" selected>🎵 Mini Góc Trên Trái</option>
+            <option value="tiktok-remix-clean">💫 Vòng Tròn Remix Gọn</option>
+            <option value="tiktok-remix-ring">🔥 Vòng Tròn Remix + Sao Rơi</option>
+            <option value="top-slim">🌊 Dải Mảnh Trên Đỉnh</option>
+            <option value="bottom-mirror">✨ Dải Mảnh Gần Đáy</option>
+            <option value="left-edge">⚡ Cột Mảnh Sát Mép Trái</option>
+            <option value="none">🚫 Tắt Sóng Nhạc</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Màu Sóng Nhạc</label>
+          <select id="vizColorSelect">
+            <option value="#FFFFFF" selected>⚪ Trắng Tinh Tế</option>
+            <option value="#FDE047">🟡 Vàng Kem</option>
+            <option value="#FB7185">🌸 Hồng Cute</option>
+            <option value="#38BDF8">🔵 Xanh Neon</option>
+            <option value="#34D399">🟢 Xanh Matcha</option>
+          </select>
+        </div>
+        <div>
+          <label>🏷️ Vị trí Tiêu đề phụ từng cảnh</label>
+          <select id="subPosSelect">
+            <option value="bottom-left" selected>↙️ Góc dưới trái</option>
+            <option value="top-left">↖️ Góc trên trái</option>
+            <option value="bottom-center">⬇️ Dưới đáy giữa</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:4px;">
+        <div class="input-x">
+          <input type="text" id="topicInput" value="trà sen vàng macchiato" placeholder="Nhập chủ đề (VD: Lipton latte siêu khổng lồ)..." />
+          <button type="button" class="clear-x" onclick="clearField('topicInput')">✕</button>
+        </div>
+        <button type="button" class="orange" id="aiFillBtn">✍️ Tạo Lại Hook Giật Gân (0đ)</button>
+      </div>
+      <div class="row" id="dynamicFields"></div>
+
+      <div class="dna-editor-box" id="dnaEditorBox">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <label style="margin:0;color:#e9d5ff;">🧬 JSON Bộ Vẽ Đa Năng (Dynamic Hook DNA):</label>
+          <button type="button" class="chip-btn" id="applyDnaJsonBtn">✓ Áp dụng JSON</button>
+        </div>
+        <textarea id="hookDnaJsonInput" placeholder='{"yPercent":0.45,"rows":[...]}'></textarea>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px;">
+      <label style="margin:0;font-size:13px;color:#fde047;">🎬 Chi Tiết Từng Cảnh (20 mốc/clip + Auto-ASMR Enhancement):</label>
+      <button type="button" class="dark small-btn" id="addBeatBtn">➕ Thêm Cảnh</button>
+    </div>
+
+    <div id="beatsContainer"></div>
+  </div>
+
+  <!-- ================= BƯỚC 3 ================= -->
+  <div class="card" id="exportCard" style="display:none;">
+    <span class="step-badge">BƯỚC 3 — XUẤT FILE</span>
+    <div class="step-title">🚀 Duyệt Xong ➔ Xuất Video Siêu Nét & Auto-ASMR Enhancement</div>
+
+    <button type="button" class="green" id="exportFinalBtn" style="font-size:16px;padding:14px;">🚀 Xuất Video Thành Phẩm (.MP4 Siêu Nét + Auto-ASMR + Nhạc)</button>
+
+    <div class="progress-box" id="exportProgressBox">
+      <div class="progress-top">
+        <span id="exportProgressLabel">⏳ Đang khởi động...</span>
+        <span id="exportProgressPct">0%</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="exportProgressFill"></div></div>
+      <div class="step-list">
+        <div class="step-item" id="stepCutEl">✂️ Bước 1 (Cắt từng cảnh): Chờ...</div>
+        <div class="step-item" id="stepRenderEl">🎬 Bước 2 (Gộp & Render hiệu ứng): 0%</div>
+        <div class="step-item" id="stepAudioEl">🎵 Bước 3 (Auto-ASMR Enhancement + nhạc): Chờ...</div>
+      </div>
+      <div class="progress-sub" id="exportProgressSub">Xin giữ màn hình sáng...</div>
+    </div>
+
+    <div class="status" id="exportStatus" style="margin-top:8px;"></div>
+
+    <div class="row" id="saveButtonsBox" style="display:none;margin-top:8px;">
+      <button type="button" class="green" id="saveIphonePhotosBtn">📱 Lưu Video Vào Ảnh iPhone</button>
+      <button type="button" id="downloadMp4Btn">⬇️ Tải Video (.MP4)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const warnBar = document.getElementById('warnBar');
+  function showWarn(msg) { warnBar.style.display = 'block'; warnBar.innerHTML += `<div>⚠️ ${msg}</div>`; }
+  window.addEventListener('error', (e) => showWarn('Lỗi: ' + (e.message || 'Không xác định')));
+
+  if (!window.HOOK_TEMPLATES || !window.HOOK_TEMPLATES.length) {
+    window.HOOK_TEMPLATES = [{
+      id: 'fallback', name: 'Mẫu Cơ Bản', hookDuration: 2.8,
+      fields: [{ key: 'main', label: 'Tiêu đề', default: 'VIDEO CỦA BẠN' }],
+      render: (ctx, t, W, H, data, hookTotal) => {
+        if (t > hookTotal) return;
+        ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = '#FDE047';
+        ctx.font = `900 ${Math.round(48 * W / 720)}px sans-serif`; ctx.fillText(data.main || '', W / 2, H * 0.5); ctx.restore();
+      }
+    }];
+  }
+  if (!window.AI_PRESETS) window.AI_PRESETS = { generateHookData: (t) => ({ main: (t || 'VIDEO').toUpperCase() }) };
+  if (!window.MOTION_FX) window.MOTION_FX = { compute: () => ({ zoom: 1, tx: 0, ty: 0, rotRad: 0, flashAlpha: 0, introDarkness: 0 }), drawTransition: (c, m, dt, d, w, h, p, cur) => c.drawImage(cur, 0, 0, w, h) };
+  if (!window.FILTERS_WEBGL) window.FILTERS_WEBGL = { applyToCanvas: (src, tgt, w, h) => tgt.drawImage(src, 0, 0, w, h) };
+
+  function fillRoundedRectCompat(ctx, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y); ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad); ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h); ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad); ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y); ctx.closePath();
+  }
+
+  // =========================================================================
+  // HỆ THỐNG KÉO THẢ, PHÓNG TO/THU NHỎ & ĐỔI MÀU RIÊNG TỪNG MỤC CHỮ HOOK
+  // =========================================================================
+  function defaultItemStyle() { return { scale: 1.0, ox: 0, oy: 0, textColor: 'default', bgColor: 'default' }; }
+  let hookItemStyles = { _all: defaultItemStyle() };
+  let selectedHookTarget = '_all';
+  let lastHookHitBoxes = [];
+  let hookMeasureCanvas = null;
+
+  function getItemStyle(key) {
+    if (!hookItemStyles[key]) hookItemStyles[key] = defaultItemStyle();
+    return hookItemStyles[key];
+  }
+
+  function matchFieldKeyForText(rawTxt, data, fields) {
+    const t = String(rawTxt || '').replace(/\|$/, '').trim();
+    if (!t || !fields || !fields.length) return '_misc';
+    let hit = fields.find(f => String(data[f.key] || '').trim() === t);
+    if (hit) return hit.key;
+    hit = fields.find(f => {
+      const fv = String(data[f.key] || '').trim();
+      return fv && (fv.includes(t) || t.includes(fv));
+    });
+    return hit ? hit.key : fields[0].key;
+  }
+
+  function snapshotCtxStyle(c) {
+    return {
+      fillStyle: c.fillStyle, strokeStyle: c.strokeStyle, lineWidth: c.lineWidth,
+      lineJoin: c.lineJoin, lineCap: c.lineCap, font: c.font,
+      textAlign: c.textAlign, textBaseline: c.textBaseline, globalAlpha: c.globalAlpha,
+      shadowColor: c.shadowColor, shadowBlur: c.shadowBlur,
+      shadowOffsetX: c.shadowOffsetX, shadowOffsetY: c.shadowOffsetY
+    };
+  }
+
+  function applyCtxStyle(c, st) {
+    c.fillStyle = st.fillStyle; c.strokeStyle = st.strokeStyle; c.lineWidth = st.lineWidth;
+    c.lineJoin = st.lineJoin; c.lineCap = st.lineCap; c.font = st.font;
+    c.textAlign = st.textAlign; c.textBaseline = st.textBaseline; c.globalAlpha = st.globalAlpha;
+    c.shadowColor = st.shadowColor; c.shadowBlur = st.shadowBlur;
+    c.shadowOffsetX = st.shadowOffsetX; c.shadowOffsetY = st.shadowOffsetY;
+  }
+
+  function computeTextLocalBounds(mCtx, text, x, y) {
+    const w = Math.max(10, mCtx.measureText(text || 'A').width);
+    const szMatch = String(mCtx.font || '').match(/(\d+(?:\.\d+)?)px/);
+    const sz = szMatch ? parseFloat(szMatch[1]) : 40;
+    const al = mCtx.textAlign || 'left';
+    let x0 = x, x1 = x + w;
+    if (al === 'center') { x0 = x - w / 2; x1 = x + w / 2; }
+    else if (al === 'right' || al === 'end') { x0 = x - w; x1 = x; }
+
+    const bl = mCtx.textBaseline || 'alphabetic';
+    let y0 = y - sz * 0.9, y1 = y + sz * 0.25;
+    if (bl === 'middle') { y0 = y - sz * 0.6; y1 = y + sz * 0.6; }
+    else if (bl === 'top' || bl === 'hanging') { y0 = y; y1 = y + sz * 1.15; }
+    else if (bl === 'bottom' || bl === 'ideographic') { y0 = y - sz * 1.15; y1 = y; }
+    return [x0, y0, x1, y1];
+  }
+
+  function expandBboxByPoints(bbox, matrix, pts) {
+    pts.forEach(([px, py]) => {
+      const tp = matrix.transformPoint(new DOMPoint(px, py));
+      bbox.minX = Math.min(bbox.minX, tp.x); bbox.minY = Math.min(bbox.minY, tp.y);
+      bbox.maxX = Math.max(bbox.maxX, tp.x); bbox.maxY = Math.max(bbox.maxY, tp.y);
+    });
+  }
+
+  function pathCmdPoints(cmds) {
+    const pts = [];
+    cmds.forEach(c => {
+      const a = c.args;
+      if (c.cmd === 'moveTo' || c.cmd === 'lineTo') pts.push([a[0], a[1]]);
+      else if (c.cmd === 'quadraticCurveTo') pts.push([a[0], a[1]], [a[2], a[3]]);
+      else if (c.cmd === 'bezierCurveTo') pts.push([a[0], a[1]], [a[2], a[3]], [a[4], a[5]]);
+      else if (c.cmd === 'rect') pts.push([a[0], a[1]], [a[0] + a[2], a[1] + a[3]]);
+      else if (c.cmd === 'arc') pts.push([a[0] - a[2], a[1] - a[2]], [a[0] + a[2], a[1] + a[2]]);
+    });
+    return pts;
+  }
+
+  function renderHookWithVisualStyle(ctx, tpl, localT, W, H, data, groupDur, segInfo, isPreviewStage = false) {
+    if (!tpl || !tpl.render) return;
+
+    if (!hookMeasureCanvas) hookMeasureCanvas = document.createElement('canvas');
+    if (hookMeasureCanvas.width !== W || hookMeasureCanvas.height !== H) {
+      hookMeasureCanvas.width = W; hookMeasureCanvas.height = H;
+    }
+    const mCtx = hookMeasureCanvas.getContext('2d');
+    mCtx.setTransform(1, 0, 0, 1, 0, 0);
+
+    const ops = [];
+    let curPath = [];
+    const recProxy = new Proxy(mCtx, {
+      get(target, prop) {
+        if (prop === 'beginPath') return () => { curPath = []; return target.beginPath(); };
+        if (['moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'rect', 'closePath'].includes(prop)) {
+          return (...args) => { curPath.push({ cmd: prop, args }); return target[prop](...args); };
+        }
+        if (prop === 'fill' || prop === 'stroke') {
+          return (...args) => { ops.push({ kind: prop, args, path: [...curPath], matrix: target.getTransform(), style: snapshotCtxStyle(target) }); };
+        }
+        if (prop === 'fillRect') {
+          return (x, y, w, h) => { ops.push({ kind: 'fillRect', rect: [x, y, w, h], matrix: target.getTransform(), style: snapshotCtxStyle(target) }); };
+        }
+        if (prop === 'fillText' || prop === 'strokeText') {
+          return (text, x, y, maxW) => {
+            const localBounds = computeTextLocalBounds(target, text, x, y);
+            ops.push({ kind: prop, text, x, y, maxW, localBounds, matrix: target.getTransform(), style: snapshotCtxStyle(target) });
+          };
+        }
+        const val = target[prop];
+        return typeof val === 'function' ? val.bind(target) : val;
+      },
+      set(target, prop, value) { target[prop] = value; return true; }
+    });
+
+    tpl.render(recProxy, localT, W, H, data, groupDur, segInfo);
+
+    if (!ops.length) { if (isPreviewStage) lastHookHitBoxes = []; return; }
+
+    const groups = new Map();
+    const ensureGroup = (k) => {
+      if (!groups.has(k)) groups.set(k, { key: k, ops: [], bbox: { minX: 1e9, minY: 1e9, maxX: -1e9, maxY: -1e9 } });
+      return groups.get(k);
+    };
+
+    let pendingShapes = [];
+    let lastKey = tpl.fields?.[0]?.key || '_misc';
+
+    for (const op of ops) {
+      if (op.kind === 'fillText' || op.kind === 'strokeText') {
+        const k = matchFieldKeyForText(op.text, data, tpl.fields);
+        lastKey = k;
+        const g = ensureGroup(k);
+        if (pendingShapes.length) {
+          pendingShapes.forEach(s => {
+            g.ops.push(s);
+            if (s.kind === 'fillRect') { const [rx, ry, rw, rh] = s.rect; expandBboxByPoints(g.bbox, s.matrix, [[rx, ry], [rx + rw, ry + rh]]); }
+            else if (s.path?.length) expandBboxByPoints(g.bbox, s.matrix, pathCmdPoints(s.path));
+          });
+          pendingShapes = [];
+        }
+        g.ops.push(op);
+        const [tx0, ty0, tx1, ty1] = op.localBounds;
+        expandBboxByPoints(g.bbox, op.matrix, [[tx0, ty0], [tx1, ty1]]);
+      } else {
+        pendingShapes.push(op);
+      }
+    }
+    if (pendingShapes.length) {
+      const g = ensureGroup(lastKey);
+      pendingShapes.forEach(s => {
+        g.ops.push(s);
+        if (s.kind === 'fillRect') { const [rx, ry, rw, rh] = s.rect; expandBboxByPoints(g.bbox, s.matrix, [[rx, ry], [rx + rw, ry + rh]]); }
+        else if (s.path?.length) expandBboxByPoints(g.bbox, s.matrix, pathCmdPoints(s.path));
+      });
+    }
+
+    const allBox = { minX: 1e9, minY: 1e9, maxX: -1e9, maxY: -1e9 };
+    groups.forEach(g => {
+      allBox.minX = Math.min(allBox.minX, g.bbox.minX); allBox.minY = Math.min(allBox.minY, g.bbox.minY);
+      allBox.maxX = Math.max(allBox.maxX, g.bbox.maxX); allBox.maxY = Math.max(allBox.maxY, g.bbox.maxY);
+    });
+    const blockCx = (allBox.minX + allBox.maxX) / 2, blockCy = (allBox.minY + allBox.maxY) / 2;
+    const allSt = getItemStyle('_all');
+    const newHitBoxes = [];
+
+    groups.forEach(g => {
+      const st = getItemStyle(g.key);
+      const itemCx = (g.bbox.minX + g.bbox.maxX) / 2, itemCy = (g.bbox.minY + g.bbox.maxY) / 2;
+      const textColor = st.textColor !== 'default' ? st.textColor : allSt.textColor;
+      const bgColor = st.bgColor !== 'default' ? st.bgColor : allSt.bgColor;
+
+      ctx.save();
+      ctx.translate(blockCx + allSt.ox * W, blockCy + allSt.oy * H);
+      ctx.scale(allSt.scale, allSt.scale);
+      ctx.translate(-blockCx, -blockCy);
+
+      ctx.translate(itemCx + st.ox * W, itemCy + st.oy * H);
+      ctx.scale(st.scale, st.scale);
+      ctx.translate(-itemCx, -itemCy);
+
+      for (const op of g.ops) {
+        if (op.kind === 'fill' && bgColor === 'none') continue;
+        if (op.kind === 'fillRect' && bgColor === 'none' && op.rect[2] > W * 0.25) continue;
+
+        ctx.save();
+        const m = op.matrix;
+        ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+        applyCtxStyle(ctx, op.style);
+
+        if (op.kind === 'fill' || op.kind === 'stroke') {
+          ctx.beginPath();
+          op.path.forEach(c => ctx[c.cmd](...c.args));
+          if (op.kind === 'fill') { if (bgColor !== 'default') ctx.fillStyle = bgColor; ctx.fill(...op.args); }
+          else ctx.stroke(...op.args);
+        } else if (op.kind === 'fillRect') {
+          const [rx, ry, rw, rh] = op.rect;
+          if (rw > W * 0.25 && bgColor !== 'default') ctx.fillStyle = bgColor;
+          else if (rw <= W * 0.25 && textColor !== 'default') ctx.fillStyle = textColor;
+          ctx.fillRect(rx, ry, rw, rh);
+        } else if (op.kind === 'fillText') {
+          if (textColor !== 'default') ctx.fillStyle = textColor;
+          if (op.maxW !== undefined) ctx.fillText(op.text, op.x, op.y, op.maxW);
+          else ctx.fillText(op.text, op.x, op.y);
+        } else if (op.kind === 'strokeText') {
+          if (op.maxW !== undefined) ctx.strokeText(op.text, op.x, op.y, op.maxW);
+          else ctx.strokeText(op.text, op.x, op.y);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+
+      if (isPreviewStage) {
+        const halfW = ((g.bbox.maxX - g.bbox.minX) / 2) * st.scale * allSt.scale + 12;
+        const halfH = ((g.bbox.maxY - g.bbox.minY) / 2) * st.scale * allSt.scale + 10;
+        const fxCx = blockCx + (itemCx - blockCx) * allSt.scale + (allSt.ox + st.ox * allSt.scale) * W;
+        const fxCy = blockCy + (itemCy - blockCy) * allSt.scale + (allSt.oy + st.oy * allSt.scale) * H;
+        const fMeta = (tpl.fields || []).find(f => f.key === g.key);
+        newHitBoxes.push({ key: g.key, label: fMeta ? fMeta.label : g.key, x: fxCx - halfW, y: fxCy - halfH, w: halfW * 2, h: halfH * 2 });
+      }
+    });
+
+    if (isPreviewStage) {
+      lastHookHitBoxes = newHitBoxes;
+      if (selectedHookTarget !== '_all') {
+        const hb = newHitBoxes.find(h => h.key === selectedHookTarget);
+        if (hb) {
+          ctx.save(); ctx.strokeStyle = '#FDE047'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
+          ctx.strokeRect(hb.x, hb.y, hb.w, hb.h); ctx.restore();
+        }
+      }
+    }
+  }
+
+  function renderHookTargetPills() {
+    const box = document.getElementById('hookTargetPills');
+    const tpl = getCurrentTemplate(), fields = tpl?.fields || [];
+    if (selectedHookTarget !== '_all' && !fields.some(f => f.key === selectedHookTarget)) selectedHookTarget = '_all';
+    let html = `<button type="button" class="chip-btn ${selectedHookTarget === '_all' ? 'active' : ''}" data-target="_all">🌐 Cả cụm Hook</button>`;
+    fields.forEach(f => {
+      const shortLbl = f.label.split('(')[0].trim();
+      html += `<button type="button" class="chip-btn ${selectedHookTarget === f.key ? 'active' : ''}" data-target="${f.key}">✏️ ${shortLbl}</button>`;
+    });
+    box.innerHTML = html;
+    box.querySelectorAll('button').forEach(btn => {
+      btn.onclick = () => {
+        selectedHookTarget = btn.dataset.target;
+        renderHookTargetPills(); syncHookStyleUI();
+        if (plan.length) {
+          const hookSeg = plan.find(s => s.isHook) || plan[0];
+          drawMainPreview(hookSeg ? hookSeg.start + 0.35 : (previewTime || 0));
+        }
+      };
+    });
+    syncHookStyleUI();
+  }
+
+  function syncHookStyleUI() {
+    const st = getItemStyle(selectedHookTarget), tpl = getCurrentTemplate();
+    const fMeta = (tpl?.fields || []).find(f => f.key === selectedHookTarget);
+    document.getElementById('hookTargetNameLbl').textContent = selectedHookTarget === '_all' ? 'Cả cụm Hook' : (fMeta ? fMeta.label.split('(')[0].trim() : selectedHookTarget);
+    document.getElementById('hookScaleSlider').value = Math.round(st.scale * 100);
+    document.getElementById('hookScaleLbl').textContent = `${Math.round(st.scale * 100)}%`;
+    document.getElementById('hookOffsetYSlider').value = Math.round(st.oy * 100);
+    document.getElementById('hookOffsetYLbl').textContent = `${Math.round(st.oy * 100)}%`;
+    document.querySelectorAll('#hookColorSwatches [data-val]').forEach(b => b.classList.toggle('active', b.dataset.val === st.textColor));
+    document.querySelectorAll('#hookBgSwatches [data-val]').forEach(b => b.classList.toggle('active', b.dataset.val === st.bgColor));
+  }
+
+  // =========================================================================
+  // ĐỒNG BỘ MẪU 11 (dynamic-ai-dna) & TẠO HOOK THEO CHỦ ĐỀ (ĐỦ MẪU 1-12)
+  // =========================================================================
+  function normalizeDnaSchema(dna) {
+    if (!dna) return null;
+    if (Array.isArray(dna.rows) && dna.rows.length) return dna;
+    if (Array.isArray(dna.lines) && dna.lines.length) {
+      return {
+        yPercent: typeof dna.offsetY === 'number' ? dna.offsetY + 0.08 : 0.45,
+        rows: dna.lines.map(l => ({
+          gapPx: 10,
+          spans: (l.segments || []).map(s => ({
+            text: s.uppercase ? String(s.text || '').toUpperCase() : String(s.text || ''),
+            size: s.size || 46, font: s.italic ? 'script' : 'bold',
+            color: s.color || '#FFFFFF', bg: (s.bg && s.bg !== 'none') ? s.bg : undefined,
+            stroke: s.strokeColor || '#000000', strokeW: s.strokeWidth ?? 7
+          }))
+        }))
+      };
+    }
+    return null;
+  }
+
+  function buildDefaultActiveDna(line1, highlight, line2) {
+    const rows = [], spans1 = [];
+    if (line1) spans1.push({ text: line1, size: 46, font: 'condensed', color: '#FFFFFF', stroke: '#000000', strokeW: 9 });
+    if (highlight) spans1.push({ text: highlight, size: 46, font: 'condensed', color: '#09090B', bg: '#FDE047' });
+    if (spans1.length) rows.push({ gapPx: 12, spans: spans1 });
+    if (line2) rows.push({ gapPx: 8, spans: [{ text: line2, size: 32, font: 'bold', color: '#FFFFFF', bg: 'rgba(15,23,42,0.82)' }] });
+    return { yPercent: 0.40, rows };
+  }
+
+  function upgradeTemplatesCompatibility() {
+    const dynTpl = window.HOOK_TEMPLATES.find(t => t.id === 'dynamic-ai-dna');
+    if (dynTpl) {
+      dynTpl.fields = [
+        { key: 'line1', label: 'Cụm chữ 1 (Chữ chính)', default: 'BÍ QUYẾT LÀM MÓN' },
+        { key: 'highlight', label: 'Từ khóa nổi bật (Khung màu)', default: 'CỰC MÊ' },
+        { key: 'line2', label: 'Dòng phụ bên dưới', default: '99% khách ghé đều gọi lại lần 2' }
+      ];
+      dynTpl.render = function (ctx, t, W, H, data, hookTotal) {
+        let dna = normalizeDnaSchema(window.ACTIVE_HOOK_DNA);
+        if (!dna) dna = buildDefaultActiveDna(data.line1 || '', data.highlight || '', data.line2 || '');
+        if (window.renderDynamicHookDNA) window.renderDynamicHookDNA(ctx, t, W, H, dna, hookTotal);
+      };
+    }
+  }
+  upgradeTemplatesCompatibility();
+
+  function applyHookDnaToUi(rawDna) {
+    const dna = normalizeDnaSchema(rawDna);
+    if (!dna || !Array.isArray(dna.rows) || !dna.rows.length) return;
+    window.ACTIVE_HOOK_DNA = dna;
+
+    const row0Spans = dna.rows[0]?.spans || [];
+    const bgSpan = dna.rows.flatMap(r => r.spans || []).find(s => s.bg && s.bg !== 'none');
+    const plain0 = row0Spans.find(s => s !== bgSpan);
+    const row1Span = (dna.rows[1]?.spans || []).find(s => s !== bgSpan);
+
+    const dynId = window.HOOK_TEMPLATES.some(t => t.id === 'dynamic-ai-dna') ? 'dynamic-ai-dna' : window.HOOK_TEMPLATES[0].id;
+    templateSelect.value = dynId;
+    renderTemplateFields();
+
+    const vals = { line1: plain0 ? plain0.text : '', highlight: bgSpan ? bgSpan.text : '', line2: row1Span ? row1Span.text : '' };
+    document.querySelectorAll('.tpl-field').forEach(el => { if (vals[el.dataset.key] !== undefined) el.value = vals[el.dataset.key]; });
+    document.getElementById('hookDnaJsonInput').value = JSON.stringify(dna, null, 2);
+  }
+
+  function syncFieldsBackIntoActiveDna() {
+    const data = getHookData();
+    let dna = normalizeDnaSchema(window.ACTIVE_HOOK_DNA);
+    if (!dna) {
+      window.ACTIVE_HOOK_DNA = buildDefaultActiveDna(data.line1 || '', data.highlight || '', data.line2 || '');
+    } else {
+      dna = JSON.parse(JSON.stringify(dna));
+      const allSpans = dna.rows.flatMap(r => r.spans || []);
+      const bgSpan = allSpans.find(s => s.bg && s.bg !== 'none');
+      const row0Plain = (dna.rows[0]?.spans || []).find(s => s !== bgSpan);
+      if (row0Plain && data.line1 !== undefined) row0Plain.text = data.line1;
+      if (bgSpan && data.highlight !== undefined) bgSpan.text = data.highlight;
+      if (dna.rows[1] && dna.rows[1].spans[0] && dna.rows[1].spans[0] !== bgSpan && data.line2 !== undefined) {
+        dna.rows[1].spans[0].text = data.line2;
+      } else if (!dna.rows[1] && data.line2) {
+        dna.rows.push({ gapPx: 8, spans: [{ text: data.line2, size: 32, font: 'bold', color: '#FFFFFF', bg: 'rgba(15,23,42,0.82)' }] });
+      }
+      window.ACTIVE_HOOK_DNA = dna;
+    }
+    document.getElementById('hookDnaJsonInput').value = JSON.stringify(window.ACTIVE_HOOK_DNA, null, 2);
+  }
+
+  let hookFillCounter = 0;
+  function generateSmartHookByTopic(topicRaw, tplId) {
+    const topic = (topicRaw || 'món ngon nhà làm').trim(), topicUp = topic.toUpperCase(), v = hookFillCounter++;
+    if (tplId === 'ngai-gia-hai-mau') {
+      return [
+        { left: 'THÍCH ' + topicUp.slice(0, 14), right: 'NHƯNG NGẠI GIÁ ??' },
+        { left: 'MÊ ' + topicUp.slice(0, 16), right: 'GIÁ CÓ ĐẮT KHÔNG ??' },
+        { left: 'THỬ NGAY ' + topicUp.slice(0, 12), right: 'NGON QUÊN LỐI VỀ !' },
+        { left: 'ĐỪNG UỐNG', right: topicUp.slice(0, 18) + ' KHI CHƯA BIẾT !!' }
+      ][v % 4];
+    }
+    if (tplId === 'dau-tu-5-ty') {
+      return [
+        { topLead: 'Bỏ vốn', topBig: '50 TRIỆU', midScript: 'bán ' + topic + ' đến khi nào', botBold: 'thu hồi Vốn ?' },
+        { topLead: 'Chỉ với', topBig: '1 LY', midScript: topic + ' siêu cuốn này', botBold: 'Khách quay lại 99% !' },
+        { topLead: 'Bí mật', topBig: '3 BƯỚC', midScript: 'pha ' + topic + ' chuẩn vị', botBold: 'Ai làm cũng mê !' },
+        { topLead: 'Thử làm', topBig: '100 LY', midScript: topic + ' trong 1 buổi sáng', botBold: 'Và cái kết bất ngờ !' }
+      ][v % 4];
+    }
+    if (tplId === 'dynamic-ai-dna') {
+      const picked = [
+        { line1: 'BÍ QUYẾT PHA', highlight: topicUp, line2: '99% khách thử 1 lần là ghiền !' },
+        { line1: 'KHOAN LƯỚT!', highlight: topicUp, line2: 'Công thức béo thơm khó cưỡng tại quán' },
+        { line1: 'THỬ NGAY', highlight: topicUp, line2: 'Càng uống càng cuốn không muốn dừng' },
+        { line1: 'SỰ THẬT VỀ', highlight: topicUp, line2: 'Vì sao ai đi ngang cũng phải gọi ?' }
+      ][v % 4];
+      let dna = normalizeDnaSchema(window.ACTIVE_HOOK_DNA);
+      if (dna) {
+        dna = JSON.parse(JSON.stringify(dna));
+        const allSpans = dna.rows.flatMap(r => r.spans || []), bgSpan = allSpans.find(s => s.bg && s.bg !== 'none');
+        const row0Plain = (dna.rows[0]?.spans || []).find(s => s !== bgSpan);
+        if (row0Plain) row0Plain.text = picked.line1;
+        if (bgSpan) bgSpan.text = picked.highlight;
+        if (dna.rows[1] && dna.rows[1].spans[0] && dna.rows[1].spans[0] !== bgSpan) dna.rows[1].spans[0].text = picked.line2;
+        else dna.rows[1] = { gapPx: 8, spans: [{ text: picked.line2, size: 32, font: 'bold', color: '#FFFFFF', bg: 'rgba(15,23,42,0.82)' }] };
+        window.ACTIVE_HOOK_DNA = dna;
+      } else {
+        window.ACTIVE_HOOK_DNA = buildDefaultActiveDna(picked.line1, picked.highlight, picked.line2);
+      }
+      document.getElementById('hookDnaJsonInput').value = JSON.stringify(window.ACTIVE_HOOK_DNA, null, 2);
+      return picked;
+    }
+    if (tplId === 'khoi-nghiep-y-hinh') {
+      return [
+        { num: '99%', s1: 'Mê', lead: 'Bí quyết làm', main: topicUp, end: 'Nghe tiếng thôi đã thèm !' },
+        { num: '3', s1: 'Bước', lead: 'Tự tay pha ngay', main: topicUp, end: 'Và cái kết cực cuốn !' },
+        { num: '1', s1: 'Ly', lead: 'Đậm đà chuẩn vị', main: topicUp, end: 'Thử một lần nhớ cả tuần !' }
+      ][v % 3];
+    }
+    if (tplId === 'ootd-lookbook-trai') {
+      return { hookText: `🎙️ Khoan lướt nếu bạn đang tìm ${topic} chuẩn gu...`, prefix: topicUp.slice(0, 12), label: 'BƯỚC', tags: 'Chuẩn bị nguyên liệu, Pha chế chuẩn vị, Thành phẩm siêu cuốn, Mời bạn thưởng thức' };
+    }
+    if (tplId === 'cute-pink-milk') return { badge: '🔥 CẢNH BÁO GÂY NGHIỆN', main: topicUp, sub: `Thử 1 lần ${topic} là mê cả tuần 💕` };
+    if (tplId === 'mint-matcha-fresh') return { badge: '🌿 MÁT LẠNH ĐẬM VỊ', main: topicUp, sub: `Tan chảy cùng ${topic} chuẩn gu ☀️` };
+    if (tplId === 'remix-den-trang-chop') return { num: 'KHOAN LƯỚT! 🔥', main: topicUp, end: `Xem hết mới thấy độ cuốn của ${topic} 🎧` };
+    if (tplId === 'cam-nang-nang-dong') return { tag: '🔥 MÓN BEST SELLER TẠI QUÁN', main: topicUp, sub: `Bí quyết khiến khách quay lại vì ${topic} 😋` };
+    if (tplId === 'tieu-de-do-tin-nong') return { alert: '🚨 KHOAN ĐÃ! ĐỪNG LƯỚT QUA', main: `BÍ MẬT ĐẰNG SAU ${topicUp}`, sub: 'Xem hết tới cuối mới thấy độ hấp dẫn!' };
+    if (tplId === 'sang-chanh-gold') return { top: 'TINH HOA PHA CHẾ', main: topic, sub: 'Hương vị khó quên từ ngụm đầu tiên ✨' };
+
+    const fromPreset = window.AI_PRESETS?.generateHookData ? window.AI_PRESETS.generateHookData(topic, tplId) : {};
+    const tplObj = getCurrentTemplate();
+    if (tplId === 'fb-handwritten-menu' && tplObj && Array.isArray(tplObj.fields)) {
+      const out = { ...fromPreset };
+      tplObj.fields.forEach((f, idx) => {
+        if (out[f.key] !== undefined) return;
+        const kLow = (f.key + ' ' + f.label).toLowerCase();
+        if (idx === 0 || kLow.includes('title') || kLow.includes('main') || kLow.includes('ten')) out[f.key] = topicUp;
+        else if (kLow.includes('sub') || kLow.includes('note') || kLow.includes('mo ta')) out[f.key] = `Bí quyết ${topic} chuẩn vị quán`;
+        else if (kLow.includes('price') || kLow.includes('gia')) out[f.key] = 'Chỉ từ 29K';
+        else out[f.key] = f.default || topic;
+      });
+      return out;
+    }
+    return { ...fromPreset, main: fromPreset.main || topicUp };
+  }
+
+  // =========================================================================
+  // GOOGLE SHEET ĐỒNG BỘ 2 CHIỀU VỚI FILE Lamvideo + ƯU TIÊN KHO THEO CHỦ ĐỀ
+  // =========================================================================
+  const GAS_TEMPLATE_CODE = `var TARGET_FILE_NAME = "Lamvideo";
+var TARGET_TAB_NAME = "KhoCongThuc";
+
+function getSpreadsheet(overrideId) {
+  if (overrideId && String(overrideId).trim() !== "") return SpreadsheetApp.openById(String(overrideId).trim());
+  var active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) return active;
+  var props = PropertiesService.getScriptProperties();
+  var savedId = props.getProperty("LAMVIDEO_SHEET_ID");
+  if (savedId) { try { var fSaved = DriveApp.getFileById(savedId); if (!fSaved.isTrashed()) return SpreadsheetApp.openById(savedId); } catch (e) {} }
+  var files = DriveApp.getFilesByName(TARGET_FILE_NAME);
+  while (files.hasNext()) {
+    var file = files.next();
+    if (!file.isTrashed()) { props.setProperty("LAMVIDEO_SHEET_ID", file.getId()); return SpreadsheetApp.openById(file.getId()); }
+  }
+  var created = SpreadsheetApp.create(TARGET_FILE_NAME);
+  props.setProperty("LAMVIDEO_SHEET_ID", created.getId());
+  return created;
+}
+
+function getTargetSheet(overrideId) {
+  var ss = getSpreadsheet(overrideId);
+  var sheet = ss.getSheetByName(TARGET_TAB_NAME);
+  if (!sheet) sheet = ss.insertSheet(TARGET_TAB_NAME);
+  if (sheet.getLastRow() === 0) sheet.appendRow(["id", "createdAt", "type", "name", "category", "hookDnaJson", "scenePatternJson", "notes"]);
+  return { ss: ss, sheet: sheet };
+}
+
+function testKetNoi() {
+  var res = getTargetSheet("");
+  Logger.log("File: " + res.ss.getName() + " | URL: " + res.ss.getUrl());
+}
+
+function safeParseJson(str) { if (!str || typeof str !== "string") return null; try { return JSON.parse(str); } catch (err) { return null; } }
+
+function doGet(e) {
+  try {
+    var overrideId = (e && e.parameter && e.parameter.sheetId) ? e.parameter.sheetId : "";
+    var ctx = getTargetSheet(overrideId);
+    var rows = ctx.sheet.getDataRange().getValues();
+    var items = [];
+    for (var i = 1; i < rows.length; i++) {
+      var r = rows[i]; if (!r[0]) continue;
+      items.push({ id: String(r[0]), createdAt: r[1] ? String(r[1]) : "", type: r[2] ? String(r[2]) : "both", name: r[3] ? String(r[3]) : "Công thức AI", category: r[4] ? String(r[4]) : "Chung", hookDna: safeParseJson(r[5]), scenePattern: safeParseJson(r[6]), notes: r[7] ? String(r[7]) : "" });
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, fileName: ctx.ss.getName(), tabName: ctx.sheet.getName(), sheetUrl: ctx.ss.getUrl(), items: items })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.message, items: [] })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
+  try {
+    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
+    var body = JSON.parse(raw);
+    var ctx = getTargetSheet(body.sheetId || "");
+    var sheet = ctx.sheet;
+    var existingRows = sheet.getDataRange().getValues(), existingIds = {};
+    for (var i = 1; i < existingRows.length; i++) { if (existingRows[i][0]) existingIds[String(existingRows[i][0])] = true; }
+    var list = (body.action === "syncBatch" && Array.isArray(body.items)) ? body.items : (body.item ? [body.item] : []);
+    var added = 0;
+    for (var j = 0; j < list.length; j++) {
+      var item = list[j] || {}, idStr = String(item.id || ("f_" + Date.now() + "_" + j));
+      if (existingIds[idStr]) continue;
+      existingIds[idStr] = true;
+      sheet.appendRow([idStr, item.createdAt || new Date().toISOString(), item.type || "both", item.name || "Công thức AI", item.category || "Chung", item.hookDna ? JSON.stringify(item.hookDna) : "", item.scenePattern ? JSON.stringify(item.scenePattern) : "", item.notes || ""]);
+      added++;
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, added: added, fileName: ctx.ss.getName(), tabName: ctx.sheet.getName(), sheetUrl: ctx.ss.getUrl() })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.message })).setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
+
+  function extractSheetId(val) {
+    const s = (val || '').trim(); if (!s) return '';
+    const m = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+    return m ? m[1] : s;
+  }
+
+  let formulaBank = [];
+  try {
+    formulaBank = JSON.parse(localStorage.getItem('catamthanh_formula_bank') || '[]');
+    if (!Array.isArray(formulaBank)) formulaBank = [];
+  } catch { formulaBank = []; }
+
+  function selectRelevantFormulas(bank, ideaText, topicText, limit = 10) {
+    if (!Array.isArray(bank) || !bank.length) return [];
+    const rawQuery = `${ideaText || ''} ${topicText || ''}`.toLowerCase();
+    const stopWords = new Set(['hay', 'cho', 'cua', 'voi', 'lam', 'xem', 'vao', 'nay', 'nhung', 'tung', 'doan', 'video', 'khach', 'nguoi', 'trong', 'theo', 'hoac', 'duoc', 'that', 'cung', 'nhac', 'canh']);
+    const tokens = [...new Set(rawQuery.split(/[\s,.;:!?/\\|()\[\]"'-]+/).filter(w => w.length >= 2 && !stopWords.has(w)))];
+
+    return bank.map((f, idx) => {
+      const hay = `${f.category || ''} ${f.notes || ''} ${f.name || ''}`.toLowerCase();
+      let score = idx * 0.01;
+      for (const tk of tokens) {
+        if ((f.category || '').toLowerCase().includes(tk)) score += 3;
+        if ((f.notes || '').toLowerCase().includes(tk)) score += 2;
+        if (hay.includes(tk)) score += 1;
+      }
+      if (f.hookDna) score += 0.5;
+      return { f, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(x => x.f);
+  }
+
+  function updateKhoUi() {
+    const cnt = formulaBank.length;
+    document.getElementById('khoStatus').textContent = `📚 Kho công thức: ${cnt} mẫu`;
+    document.getElementById('learnKhoHint').textContent = cnt > 0 ? `Bỏ trống = AI tự lục Kho (${cnt} công thức đã lưu)` : 'Bỏ trống = AI tự phối hợp thông minh';
+  }
+
+  function persistFormulaBankLocal() {
+    try { localStorage.setItem('catamthanh_formula_bank', JSON.stringify(formulaBank.slice(-60))); } catch {}
+    updateKhoUi();
+  }
+
+  async function parseGasJsonResponse(res) {
+    const text = await res.text();
+    try { return JSON.parse(text); }
+    catch { throw new Error('Apps Script trả về HTML thay vì JSON (Kiểm tra Deploy = "Anyone" + "Phiên bản mới").'); }
+  }
+
+  async function syncFormulasFromSheet(silent = false) {
+    const url = document.getElementById('sheetUrlInput').value.trim();
+    const sheetId = extractSheetId(document.getElementById('sheetFileIdInput').value);
+    const stEl = document.getElementById('sheetSyncStatus');
+    if (!url) { if (!silent) stEl.textContent = '⚠️ Chưa dán link Web App Google Apps Script (.../exec).'; return formulaBank; }
+    try {
+      if (!silent) stEl.textContent = '⏳ Đang đồng bộ 2 chiều với Google Sheet...';
+      const sep = url.includes('?') ? '&' : '?';
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
+      const res = await fetch(`${url}${sep}action=list&sheetId=${encodeURIComponent(sheetId)}&_t=${Date.now()}`, { signal: ctrl.signal });
+      clearTimeout(timer);
+      const json = await parseGasJsonResponse(res);
+      if (!json.ok || !Array.isArray(json.items)) throw new Error(json.error || 'Sheet trả về lỗi.');
+
+      const remoteIds = new Set(json.items.map(it => String(it.id || it.name)));
+      const localOnly = formulaBank.filter(it => !remoteIds.has(String(it.id || it.name)));
+      let pushedCount = 0;
+      if (localOnly.length > 0) {
+        const postRes = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'syncBatch', sheetId, items: localOnly }) });
+        const postJson = await parseGasJsonResponse(postRes);
+        if (!postJson.ok) throw new Error(postJson.error || 'Không ghi được lên Sheet.');
+        pushedCount = postJson.added || localOnly.length;
+      }
+
+      const map = new Map();
+      formulaBank.forEach(it => map.set(String(it.id || it.name), it));
+      json.items.forEach(it => map.set(String(it.id || it.name), it));
+      formulaBank = Array.from(map.values());
+      persistFormulaBankLocal();
+
+      const linkHtml = json.sheetUrl ? ` — <a href="${json.sheetUrl}" target="_blank">🔗 Mở "${json.fileName || 'Lamvideo'}" (${json.tabName || 'KhoCongThuc'})</a>` : '';
+      if (!silent || pushedCount > 0) stEl.innerHTML = `✅ Đồng bộ xong! Sheet có ${json.items.length} dòng${pushedCount ? `, vừa đẩy thêm ${pushedCount} mẫu` : ''} (Tổng: ${formulaBank.length})${linkHtml}`;
+    } catch (err) {
+      if (!silent) stEl.textContent = `❌ Lỗi đồng bộ Sheet: ${err.message}`;
+    }
+    return formulaBank;
+  }
+
+  async function saveFormulaToSheet(item) {
+    if (!item) return false;
+    const entry = {
+      id: item.id || `f_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      createdAt: new Date().toISOString(), type: item.type || 'both',
+      name: item.name || 'Mẫu AI mới học', category: item.category || 'TikTok',
+      hookDna: item.hookDna || null, scenePattern: item.scenePattern || null, notes: item.notes || ''
+    };
+    const idx = formulaBank.findIndex(x => x.name === entry.name && x.type === entry.type);
+    if (idx >= 0) formulaBank[idx] = entry; else formulaBank.push(entry);
+    persistFormulaBankLocal();
+
+    const url = document.getElementById('sheetUrlInput').value.trim();
+    const sheetId = extractSheetId(document.getElementById('sheetFileIdInput').value);
+    const stEl = document.getElementById('sheetSyncStatus');
+    if (!url) return false;
+
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', sheetId, item: entry }) });
+      const json = await parseGasJsonResponse(res);
+      if (!json.ok) throw new Error(json.error || 'Apps Script từ chối ghi.');
+      const linkHtml = json.sheetUrl ? ` <a href="${json.sheetUrl}" target="_blank">🔗 Mở "${json.fileName}"</a>` : '';
+      stEl.innerHTML = `☁️ Đã ghi thật lên "${json.fileName || 'Lamvideo'} / ${json.tabName || 'KhoCongThuc'}"!${linkHtml}`;
+      return true;
+    } catch (e) {
+      stEl.textContent = `❌ Lưu Sheet thất bại: ${e.message}`;
+      return false;
+    }
+  }
+
+  // =========================================================================
+  // BIẾN TRẠNG THÁI CHÍNH
+  // =========================================================================
+  const FRAMES_PER_VIDEO = 20;
+
+  let rawFullBuffer = null, decodedBuffer = null, wavBlob = null, finalMp4Blob = null;
+  let rawAudioBlob = null, rawAudioName = '';
+  let trimMusicStart = 0, trimMusicEnd = 0, wavePeaks = [], userManuallyTrimmed = false;
+  let isTrimPlaying = false, trimAnimId = null;
+
+  let videoQueueMeta = [];
+  let blobStore = {}, blobUrlMap = {}, stripCache = {}, videoDurationCache = {};
+  let audioMetricsCache = null, bassBreathData = null;
+  let plan = [], lastCritiqueText = '';
+  let mediabunnyPromise = null, scanQueue = Promise.resolve();
+
+  let sampleHookImgB64 = null, sampleHookImgDataUrl = null, sampleHookImgName = '';
+  let sampleRefVideoMeta = null;
+
+  let isPlayingPreview = false, previewTime = 0, lastWallTs = 0, animId = null, lastPlayingIdx = -1, currentStageBlobKey = null, switchingStage = false;
+  let activeSingleSeg = null;
+  let prevBeatIdxRender = -1, hasValidPrevFrame = false, prevBeatFrameCanvas = null, workCanvas = null;
+
+  const sharedStageVideo = document.getElementById('sharedStageVideo');
+  const scannerVideo = document.getElementById('scannerVideo');
+  const exportVideo = document.getElementById('exportVideo');
+  const musicAudioEl = document.getElementById('musicAudioEl');
+  const trimPreviewAudioEl = document.getElementById('trimPreviewAudioEl');
+  const previewCanvas = document.getElementById('previewCanvas');
+  const pCtx = previewCanvas.getContext('2d');
+  const waveCanvas = document.getElementById('waveCanvas');
+  const wCtx = waveCanvas.getContext('2d');
+  const previewSeekBar = document.getElementById('previewSeekBar');
+  const previewTimeLabel = document.getElementById('previewTimeLabel');
+  const playAllBtn = document.getElementById('playAllBtn');
+  const statusText = document.getElementById('statusText');
+  const tkStatus = document.getElementById('tkStatus');
+  const exportStatus = document.getElementById('exportStatus');
+  const draftStatus = document.getElementById('draftStatus');
+  const aiAzStatus = document.getElementById('aiAzStatus');
+  const aiReportBox = document.getElementById('aiReportBox');
+  const templateSelect = document.getElementById('templateSelect');
+  const dynamicFields = document.getElementById('dynamicFields');
+  const vizStyleSelect = document.getElementById('vizStyleSelect');
+  const vizColorSelect = document.getElementById('vizColorSelect');
+  const subPosSelect = document.getElementById('subPosSelect');
+  const geminiKeyInput = document.getElementById('geminiKeyInput');
+  const geminiModelSelect = document.getElementById('geminiModelSelect');
+  const sheetUrlInput = document.getElementById('sheetUrlInput');
+  const sheetFileIdInput = document.getElementById('sheetFileIdInput');
+  const bossIdeaInput = document.getElementById('bossIdeaInput');
+  const trimStartSlider = document.getElementById('trimStartSlider');
+  const trimEndSlider = document.getElementById('trimEndSlider');
+  const borrowRefHookChk = document.getElementById('borrowRefHookChk');
+
+  window.clearField = function (id, saveKey = false) {
+    const el = document.getElementById(id); if (!el) return;
+    el.value = ''; el.focus();
+    if (saveKey && id === 'geminiKeyInput') localStorage.removeItem('catamthanh_gemini_key');
+    if (saveKey && id === 'sheetUrlInput') localStorage.removeItem('catamthanh_sheet_url');
+    if (saveKey && id === 'sheetFileIdInput') localStorage.removeItem('catamthanh_sheet_file_id');
+    scheduleAutoSave();
+  };
+  window.setBossIdea = function (txt) { bossIdeaInput.value = txt; scheduleAutoSave(); };
+
+  function renderCritiqueBox(review) {
+    const box = document.getElementById('aiCritiqueBox'), scoreEl = document.getElementById('aiCritiqueScore'), bodyEl = document.getElementById('aiCritiqueBody');
+    if (!review || (!review.score && !(review.appUpgradeSuggestions || []).length && !(review.auditIssues || []).length && !review.oneSentenceRule)) {
+      box.style.display = 'none'; lastCritiqueText = ''; return;
+    }
+    const score = review.score || '8.8/10';
+    const auditIssues = Array.isArray(review.auditIssues) ? review.auditIssues : [];
+    const strengths = Array.isArray(review.strengths) ? review.strengths : [];
+    const weaknesses = Array.isArray(review.weaknesses) ? review.weaknesses : [];
+    const suggestions = Array.isArray(review.appUpgradeSuggestions) ? review.appUpgradeSuggestions : [];
+    const oneRule = review.oneSentenceRule || '';
+
+    scoreEl.textContent = `🎯 Giám Đốc Hậu Kỳ Tự Soi (${score}) & Tự Sửa Ngầm`;
+    let html = '';
+    if (auditIssues.length) html += `<div style="color:#fdba74;"><b>🔧 Đã tự bắt & sửa trước khi xuất:</b> ${auditIssues.join(' • ')}</div>`;
+    if (oneRule) html += `<div style="color:#6ee7b7;margin-top:3px;"><b>📌 Quy tắc đúc kết:</b> ${oneRule}</div>`;
+    if (strengths.length) html += `<div style="margin-top:3px;"><b>✅ Điểm đạt:</b> ${strengths.join(' • ')}</div>`;
+    if (weaknesses.length) html += `<div style="color:#fca5a5;"><b>⚠️ Hạn chế kỹ thuật:</b> ${weaknesses.join(' • ')}</div>`;
+    if (suggestions.length) html += `<div style="margin-top:4px;"><b>🚀 Đề xuất nâng cấp App:</b></div><ul>${suggestions.map(s => `<li>${s}</li>`).join('')}</ul>`;
+    bodyEl.innerHTML = html; box.style.display = 'block';
+    lastCritiqueText = [
+      `ĐÁNH GIÁ THẨM MỸ (${score}):`,
+      auditIssues.length ? `- Lỗi đã tự sửa: ${auditIssues.join('; ')}` : '',
+      oneRule ? `- Quy tắc đúc kết: ${oneRule}` : '',
+      strengths.length ? `- Điểm đạt: ${strengths.join('; ')}` : '',
+      weaknesses.length ? `- Hạn chế: ${weaknesses.join('; ')}` : '',
+      suggestions.length ? `ĐỀ XUẤT NÂNG CẤP APP:\n${suggestions.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : ''
+    ].filter(Boolean).join('\n');
+  }
+
+  function getBlobUrl(key) { if (!key || !blobStore[key]) return null; if (!blobUrlMap[key]) blobUrlMap[key] = URL.createObjectURL(blobStore[key]); return blobUrlMap[key]; }
+  function getExportFps() { return parseInt(document.getElementById('fpsSelect').value || '30', 10); }
+  function fmtSec(s) { const m = Math.floor(s / 60), r = (s % 60).toFixed(1).padStart(4, '0'); return `${String(m).padStart(2, '0')}:${r}`; }
+
+  function getMediabunny() {
+    if (!mediabunnyPromise) {
+      mediabunnyPromise = (async () => {
+        const mb = await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.4/+esm');
+        const { registerAacEncoder } = await import('https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1.66.4/+esm');
+        if (!(await mb.canEncodeAudio('aac'))) registerAacEncoder();
+        return mb;
+      })();
+    }
+    return mediabunnyPromise;
+  }
+
+  function openStudioDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('CatAmThanhStudioDB', 2);
+      req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts'); };
+      req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+    });
+  }
+
+  let saveTimer = null;
+  function scheduleAutoSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDraftNow, 500); }
+
+  async function saveDraftNow() {
+    if (!rawAudioBlob) return;
+    try {
+      const db = await openStudioDB();
+      const usedKeys = new Set(videoQueueMeta.map(v => v.key));
+      if (sampleRefVideoMeta?.key) usedKeys.add(sampleRefVideoMeta.key);
+      plan.forEach(s => { if (s.blobKey) usedKeys.add(s.blobKey); });
+      const savedBlobs = {}; usedKeys.forEach(k => { if (blobStore[k]) savedBlobs[k] = blobStore[k]; });
+
+      const payload = {
+        savedAt: Date.now(), rawAudioBlob, rawAudioName, videoBlobs: savedBlobs,
+        videoQueueMeta: videoQueueMeta.map(v => ({ key: v.key, name: v.name, dur: v.dur, thumbUrl: v.thumbUrl })),
+        sampleHookImgB64, sampleHookImgDataUrl, sampleHookImgName,
+        sampleRefVideoMeta, borrowRefHook: borrowRefHookChk.checked,
+        activeHookDna: window.ACTIVE_HOOK_DNA || null,
+        hookItemStyles, selectedHookTarget,
+        trimMusicStart, trimMusicEnd, userManuallyTrimmed, bossIdea: bossIdeaInput.value,
+        templateId: templateSelect.value, hookData: getHookData(),
+        vizStyle: vizStyleSelect.value, vizColor: vizColorSelect.value, subPos: subPosSelect.value,
+        quality: document.getElementById('qualitySelect').value, fps: document.getElementById('fpsSelect').value,
+        deviceMeta: document.getElementById('deviceMetaSelect').value, topic: document.getElementById('topicInput').value,
+        reportHtml: aiReportBox.innerHTML, lastCritiqueObj: window.LAST_CRITIQUE_OBJ || null,
+        planMeta: plan.map(s => ({
+          idx: s.idx, numStr: s.numStr, start: s.start, end: s.end, dur: s.dur, musicStart: s.musicStart, energy: s.energy || 0.5,
+          isHook: !!s.isHook, playMusic: s.playMusic !== false, lockedDur: !!s.lockedDur, flipX: !!s.flipX, borrowedHook: !!s.borrowedHook,
+          origVol: s.origVol, musicVol: s.musicVol, subTitle: s.subTitle || '', motionMode: s.motionMode || 'gimbal-sway',
+          transIn: s.transIn || 'cut', filterId: s.filterId || '4k-sharp', filterAmt: s.filterAmt ?? 65,
+          trimStart: s.trimStart, hasPicked: !!s.hasPicked, customVideo: !!s.customVideo, blobKey: s.blobKey || null, aiReason: s.aiReason || ''
+        }))
+      };
+      await new Promise((res, rej) => {
+        const tx = db.transaction('drafts', 'readwrite'); tx.objectStore('drafts').put(payload, 'current');
+        tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+      });
+      const hm = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      draftStatus.textContent = `💾 Đã lưu nháp lúc ${hm}`;
+    } catch (e) { console.warn('AutoSave skip:', e); }
+  }
+
+  async function restoreDraftOnLoad() {
+    try {
+      const db = await openStudioDB();
+      const draft = await new Promise((res) => {
+        const tx = db.transaction('drafts', 'readonly'); const r = tx.objectStore('drafts').get('current');
+        r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+      });
+      if (!draft || !draft.rawAudioBlob) return;
+
+      draftStatus.textContent = '⏳ Đang khôi phục dự án...';
+      rawAudioBlob = draft.rawAudioBlob; rawAudioName = draft.rawAudioName || 'Nhạc đã lưu';
+      blobStore = draft.videoBlobs || {}; videoQueueMeta = draft.videoQueueMeta || [];
+      userManuallyTrimmed = !!draft.userManuallyTrimmed;
+      videoQueueMeta.forEach(v => { if (v.dur) videoDurationCache[v.key] = v.dur; });
+      renderVideoQueueUI();
+
+      if (draft.sampleHookImgB64) { sampleHookImgB64 = draft.sampleHookImgB64; sampleHookImgDataUrl = draft.sampleHookImgDataUrl; sampleHookImgName = draft.sampleHookImgName || 'Ảnh mẫu Hook'; updateSampleHookImgUI(); }
+      if (draft.sampleRefVideoMeta && blobStore[draft.sampleRefVideoMeta.key]) {
+        sampleRefVideoMeta = draft.sampleRefVideoMeta; if (sampleRefVideoMeta.dur) videoDurationCache[sampleRefVideoMeta.key] = sampleRefVideoMeta.dur; updateSampleRefVideoUI();
+      }
+      borrowRefHookChk.checked = !!draft.borrowRefHook;
+
+      if (draft.activeHookDna) { window.ACTIVE_HOOK_DNA = normalizeDnaSchema(draft.activeHookDna); document.getElementById('hookDnaJsonInput').value = JSON.stringify(window.ACTIVE_HOOK_DNA, null, 2); }
+      if (draft.hookItemStyles) hookItemStyles = draft.hookItemStyles;
+      if (draft.selectedHookTarget) selectedHookTarget = draft.selectedHookTarget;
+
+      if (draft.bossIdea) bossIdeaInput.value = draft.bossIdea;
+      if (draft.templateId && Array.from(templateSelect.options).some(o => o.value === draft.templateId)) templateSelect.value = draft.templateId;
+      renderTemplateFields();
+      if (draft.hookData) document.querySelectorAll('.tpl-field').forEach(el => { if (draft.hookData[el.dataset.key] !== undefined) el.value = draft.hookData[el.dataset.key]; });
+      if (draft.vizStyle && Array.from(vizStyleSelect.options).some(o => o.value === draft.vizStyle)) vizStyleSelect.value = draft.vizStyle;
+      if (draft.vizColor) vizColorSelect.value = draft.vizColor;
+      if (draft.subPos) subPosSelect.value = draft.subPos;
+      if (draft.quality && Array.from(document.getElementById('qualitySelect').options).some(o => o.value === draft.quality)) document.getElementById('qualitySelect').value = draft.quality;
+      if (draft.fps) document.getElementById('fpsSelect').value = draft.fps;
+      if (draft.deviceMeta) document.getElementById('deviceMetaSelect').value = draft.deviceMeta;
+      if (draft.topic) document.getElementById('topicInput').value = draft.topic;
+      if (draft.reportHtml) aiReportBox.innerHTML = draft.reportHtml;
+      if (draft.lastCritiqueObj) { window.LAST_CRITIQUE_OBJ = draft.lastCritiqueObj; renderCritiqueBox(draft.lastCritiqueObj); }
+
+      await loadAudioFromBlob(rawAudioBlob, rawAudioName, false, draft.trimMusicStart, draft.trimMusicEnd);
+
+      if (draft.planMeta && draft.planMeta.length) {
+        wavBlob = encodeWAV(decodedBuffer); musicAudioEl.src = URL.createObjectURL(wavBlob);
+        plan = draft.planMeta.map(m => ({
+          ...m, isHook: !!m.isHook, playMusic: m.playMusic !== undefined ? m.playMusic : true, lockedDur: !!m.lockedDur,
+          flipX: !!m.flipX, borrowedHook: !!m.borrowedHook, origVol: m.origVol ?? 0, musicVol: m.musicVol ?? 100,
+          subTitle: m.subTitle || '', motionMode: m.motionMode || 'gimbal-sway', transIn: m.transIn || 'cut',
+          filterId: m.filterId || '4k-sharp', filterAmt: m.filterAmt ?? 65, musicStart: m.musicStart ?? m.start, thumbCanvas: null
+        }));
+        syncPreviewBarRange(); renderBeatsUI();
+        document.getElementById('reviewCard').style.display = 'block';
+        document.getElementById('exportCard').style.display = 'block';
+        await document.fonts.ready;
+        if (plan[0].blobKey) await loadStageVideoKey(plan[0].blobKey, plan[0].trimStart);
+        drawMainPreview(0);
+      }
+      const hm = new Date(draft.savedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      draftStatus.textContent = `📂 Đã khôi phục bản nháp lúc ${hm}`;
+    } catch (e) { console.warn('Restore skip:', e); }
+  }
+
+  function initTemplates() {
+    try {
+      const list = window.HOOK_TEMPLATES || [];
+      templateSelect.innerHTML = list.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+      renderTemplateFields();
+    } catch (e) { showWarn('Lỗi nạp mẫu chữ: ' + e.message); }
+  }
+  function getCurrentTemplate() { const list = window.HOOK_TEMPLATES || []; return list.find(t => t.id === templateSelect.value) || list[0]; }
+  function renderTemplateFields() {
+    const tpl = getCurrentTemplate();
+    document.getElementById('dnaEditorBox').style.display = (tpl && tpl.id === 'dynamic-ai-dna') ? 'block' : 'none';
+    if (!tpl || !tpl.fields) { dynamicFields.innerHTML = ''; renderHookTargetPills(); return; }
+    dynamicFields.innerHTML = tpl.fields.map(f => `
+      <div>
+        <label>${f.label}</label>
+        <div class="input-x">
+          <input type="text" class="tpl-field" data-key="${f.key}" value="${(f.default || '').replace(/"/g, '&quot;')}" />
+          <button type="button" class="clear-x" onclick="this.previousElementSibling.value='';this.previousElementSibling.dispatchEvent(new Event('input'));">✕</button>
+        </div>
+      </div>
+    `).join('');
+    document.querySelectorAll('.tpl-field').forEach(el => el.addEventListener('input', () => {
+      if (templateSelect.value === 'dynamic-ai-dna') syncFieldsBackIntoActiveDna();
+      if (plan.length) {
+        const hookSeg = plan.find(s => s.isHook) || plan[0];
+        drawMainPreview(hookSeg ? hookSeg.start + 0.35 : (previewTime || 0));
+      }
+      scheduleAutoSave();
+    }));
+    renderHookTargetPills();
+  }
+  function getHookData() { const obj = {}; document.querySelectorAll('.tpl-field').forEach(el => obj[el.dataset.key] = el.value); return obj; }
+
+  function getQualitySpec() {
+    const q = document.getElementById('qualitySelect').value, fps = getExportFps(), fpsMult = fps === 60 ? 1.35 : 1.0;
+    if (q === '1080_ultra') return { W: 1080, H: 1920, bitrate: Math.round(18_000_000 * fpsMult), fps };
+    if (q === '1080') return { W: 1080, H: 1920, bitrate: Math.round(12_000_000 * fpsMult), fps };
+    return { W: 720, H: 1280, bitrate: Math.round(8_500_000 * fpsMult), fps };
+  }
+
+  async function appendVideosToQueue(fileList) {
+    const files = Array.from(fileList || []);
+    for (const f of files) {
+      const key = `vq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      blobStore[key] = f;
+      const item = { key, name: f.name || 'Video từ máy', dur: 0, thumbUrl: '' };
+      videoQueueMeta.push(item); renderVideoQueueUI();
+      const strip = await enqueueScanStrip(key);
+      item.dur = videoDurationCache[key] || 5;
+      if (strip && strip.length) item.thumbUrl = strip[0].dataUrl;
+      renderVideoQueueUI();
+    }
+    updateButtonsState(); scheduleAutoSave();
+  }
+
+  function renderVideoQueueUI() {
+    const box = document.getElementById('vQueueList');
+    if (!videoQueueMeta.length) {
+      box.innerHTML = '<div style="font-size:12px;color:#64748b;text-align:center;padding:8px;border:1px dashed #334155;border-radius:10px;">Chưa có video nào. Bấm "+ Thêm Video" để chọn từng file từ Tệp hoặc Ảnh!</div>';
+      updateButtonsState(); return;
+    }
+    box.innerHTML = '';
+    videoQueueMeta.forEach((v, idx) => {
+      const row = document.createElement('div'); row.className = 'vqueue-item';
+      row.innerHTML = `<img class="vqueue-thumb" src="${v.thumbUrl || ''}" /><div class="vqueue-info"><b>File ${idx + 1} (${v.dur ? v.dur.toFixed(1) + 's' : '...'})</b><span>${v.name}</span></div>`;
+      const acts = document.createElement('div'); acts.className = 'vqueue-actions';
+      const upBtn = document.createElement('button'); upBtn.type = 'button'; upBtn.className = 'dark'; upBtn.textContent = '⬆️'; upBtn.disabled = idx === 0;
+      upBtn.onclick = () => { [videoQueueMeta[idx - 1], videoQueueMeta[idx]] = [videoQueueMeta[idx], videoQueueMeta[idx - 1]]; renderVideoQueueUI(); scheduleAutoSave(); };
+      const dnBtn = document.createElement('button'); dnBtn.type = 'button'; dnBtn.className = 'dark'; dnBtn.textContent = '⬇️'; dnBtn.disabled = idx === videoQueueMeta.length - 1;
+      dnBtn.onclick = () => { [videoQueueMeta[idx + 1], videoQueueMeta[idx]] = [videoQueueMeta[idx], videoQueueMeta[idx + 1]]; renderVideoQueueUI(); scheduleAutoSave(); };
+      const rmBtn = document.createElement('button'); rmBtn.type = 'button'; rmBtn.className = 'red'; rmBtn.textContent = '🗑️';
+      rmBtn.onclick = () => { videoQueueMeta.splice(idx, 1); renderVideoQueueUI(); scheduleAutoSave(); };
+      acts.append(upBtn, dnBtn, rmBtn); row.appendChild(acts); box.appendChild(row);
+    });
+    updateButtonsState();
+  }
+
+  function updateButtonsState() {
+    const hasAudio = !!decodedBuffer, hasVid = videoQueueMeta.length > 0;
+    document.getElementById('aiProDirectorBtn').disabled = !(hasAudio && hasVid);
+    document.getElementById('aiZeroDirectorBtn').disabled = !(hasAudio && hasVid);
+  }
+
+  function updateSampleHookImgUI() {
+    const prev = document.getElementById('sampleHookImgPreview'), learnBtn = document.getElementById('learnOnlyHookImgBtn');
+    if (sampleHookImgB64) {
+      document.getElementById('sampleHookImgThumb').src = sampleHookImgDataUrl || '';
+      document.getElementById('sampleHookImgName').textContent = `✅ ${sampleHookImgName}`;
+      prev.style.display = 'grid'; learnBtn.style.display = 'block';
+    } else { prev.style.display = 'none'; learnBtn.style.display = 'none'; }
+  }
+
+  function updateSampleRefVideoUI() {
+    const prev = document.getElementById('sampleRefVideoPreview');
+    if (sampleRefVideoMeta) {
+      document.getElementById('sampleRefVideoThumb').src = sampleRefVideoMeta.thumbUrl || '';
+      document.getElementById('sampleRefVideoInfo').textContent = `✅ ${sampleRefVideoMeta.name} (${(sampleRefVideoMeta.dur || 0).toFixed(1)}s)`;
+      prev.style.display = 'grid';
+    } else prev.style.display = 'none';
+  }
+
+  async function compressSampleImageToB64(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+      const maxW = 720, scale = Math.min(1, maxW / img.width), c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const dataUrl = c.toDataURL('image/jpeg', 0.85);
+      return { dataUrl, b64: dataUrl.split(',')[1] };
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  function sliceAudioBuffer(buffer, startSec, endSec) {
+    const sr = buffer.sampleRate, s0 = Math.max(0, Math.floor(startSec * sr)), s1 = Math.min(buffer.length, Math.ceil(endSec * sr));
+    const len = Math.max(1, s1 - s0), ch = Math.min(2, buffer.numberOfChannels);
+    const out = new AudioBuffer({ length: len, numberOfChannels: ch, sampleRate: sr });
+    for (let c = 0; c < ch; c++) out.copyToChannel(buffer.getChannelData(c).subarray(s0, s0 + len), c);
+    return out;
+  }
+
+  function computeWavePeaks(buffer) {
+    const d = buffer.getChannelData(0), bins = 180, step = Math.max(1, Math.floor(d.length / bins)), peaks = [];
+    for (let i = 0; i < bins; i++) {
+      let max = 0; const start = i * step, end = Math.min(d.length, start + step);
+      for (let j = start; j < end; j += 4) { const v = Math.abs(d[j]); if (v > max) max = v; }
+      peaks.push(max);
+    }
+    const maxP = Math.max(...peaks, 0.01); return peaks.map(p => p / maxP);
+  }
+
+  function drawWaveformTrimmer(playCursorSec = null) {
+    if (!rawFullBuffer || !wavePeaks.length) return;
+    const W = waveCanvas.width, H = waveCanvas.height, dur = rawFullBuffer.duration;
+    wCtx.fillStyle = '#020617'; wCtx.fillRect(0, 0, W, H);
+    const xStart = (trimMusicStart / dur) * W, xEnd = (trimMusicEnd / dur) * W;
+    wCtx.fillStyle = 'rgba(56, 189, 248, 0.16)'; wCtx.fillRect(xStart, 0, Math.max(2, xEnd - xStart), H);
+    const bw = W / wavePeaks.length;
+    for (let i = 0; i < wavePeaks.length; i++) {
+      const bx = i * bw, inZone = bx >= xStart && bx <= xEnd, bh = Math.max(4, wavePeaks[i] * (H - 14));
+      wCtx.fillStyle = inZone ? '#38bdf8' : '#334155'; wCtx.fillRect(bx, (H - bh) / 2, Math.max(1.5, bw - 1), bh);
+    }
+    wCtx.fillStyle = '#fde047'; wCtx.fillRect(xStart, 0, 3, H);
+    wCtx.fillStyle = '#10b981'; wCtx.fillRect(Math.max(0, xEnd - 3), 0, 3, H);
+    if (playCursorSec !== null) { wCtx.fillStyle = '#fff'; wCtx.fillRect((playCursorSec / dur) * W, 0, 2, H); }
+  }
+
+  function updateTrimLabels() {
+    document.getElementById('trimStartLbl').textContent = `${trimMusicStart.toFixed(1)}s`;
+    document.getElementById('trimEndLbl').textContent = `${trimMusicEnd.toFixed(1)}s`;
+    document.getElementById('trimDurSpan').textContent = `${Math.max(0.5, trimMusicEnd - trimMusicStart).toFixed(1)}s`;
+    drawWaveformTrimmer(isTrimPlaying ? trimPreviewAudioEl.currentTime : null);
+  }
+
+  async function applyTrimmedMusicToApp(autoRebalance = false) {
+    if (!rawFullBuffer) return;
+    decodedBuffer = sliceAudioBuffer(rawFullBuffer, trimMusicStart, trimMusicEnd);
+    wavBlob = encodeWAV(decodedBuffer);
+    musicAudioEl.src = URL.createObjectURL(wavBlob);
+    await analyzeAudioMetrics(decodedBuffer);
+    if (window.AUDIO_VIZ && window.AUDIO_VIZ.analyze) window.AUDIO_VIZ.analyze(decodedBuffer);
+    if (autoRebalance && plan.length) { rebalancePlanDurations(); renderBeatsUI(); drawMainPreview(0); }
+    statusText.textContent = `✅ Đã sẵn sàng đoạn nhạc ${decodedBuffer.duration.toFixed(1)}s (${trimMusicStart.toFixed(1)}s ➔ ${trimMusicEnd.toFixed(1)}s).`;
+    updateButtonsState(); scheduleAutoSave();
+  }
+
+  async function loadAudioFromBlob(blob, label, shouldSave = true, savedStart = null, savedEnd = null) {
+    rawAudioBlob = blob; rawAudioName = label;
+    const actx = new (window.AudioContext || window.webkitAudioContext)();
+    rawFullBuffer = await actx.decodeAudioData(await blob.arrayBuffer());
+    await actx.close();
+
+    const dur = rawFullBuffer.duration;
+    if (savedStart == null && savedEnd == null) userManuallyTrimmed = false;
+    trimMusicStart = savedStart != null ? Math.max(0, Math.min(dur - 0.5, savedStart)) : 0;
+    trimMusicEnd = savedEnd != null ? Math.max(trimMusicStart + 0.5, Math.min(dur, savedEnd)) : dur;
+    trimStartSlider.max = Math.max(0, dur - 0.5).toFixed(1); trimEndSlider.max = dur.toFixed(1);
+    trimStartSlider.value = trimMusicStart.toFixed(1); trimEndSlider.value = trimMusicEnd.toFixed(1);
+
+    wavePeaks = computeWavePeaks(rawFullBuffer);
+    trimPreviewAudioEl.src = URL.createObjectURL(encodeWAV(rawFullBuffer));
+    document.getElementById('audioTrimBox').style.display = 'block';
+    document.getElementById('waveHeaderLabel').textContent = `🌊 Sóng âm "${label}" (Dài ${dur.toFixed(1)}s):`;
+    updateTrimLabels();
+    await applyTrimmedMusicToApp(false);
+    if (shouldSave) scheduleAutoSave();
+  }
+
+  async function analyzeAudioMetrics(buffer) {
+    const sr = buffer.sampleRate, off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, buffer.length, sr);
+    const src = off.createBufferSource(); src.buffer = buffer;
+    const f = off.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 160;
+    src.connect(f); f.connect(off.destination); src.start(0);
+    const out = await off.startRendering(), d = out.getChannelData(0), hop = Math.floor(sr * 0.02), e = [];
+    for (let i = 0; i < d.length; i += hop) {
+      let s = 0, end = Math.min(i + hop, d.length);
+      for (let j = i; j < end; j++) s += d[j] * d[j];
+      e.push(Math.sqrt(s / (end - i)));
+    }
+    const onset = e.map((v, i) => i === 0 ? 0 : Math.max(0, v - e[i - 1]));
+    let bestLag = 25, bestCorr = -1;
+    for (let lag = 20; lag <= 46; lag++) {
+      let corr = 0; for (let i = lag; i < onset.length; i++) corr += onset[i] * onset[i - lag];
+      const w = (lag >= 21 && lag <= 32) ? 1.15 : 1.0;
+      if (corr * w > bestCorr) { bestCorr = corr * w; bestLag = lag; }
+    }
+    const bpm = Math.round(3000 / bestLag), meanE = e.reduce((a, b) => a + b, 0) / (e.length || 1);
+    const sortedE = [...e].sort((a, b) => a - b), p95 = sortedE[Math.floor(sortedE.length * 0.95)] || meanE || 0.1;
+
+    const anchors = [];
+    for (let i = 10; i < e.length - 10; i++) {
+      let loc = 0; for (let k = i - 15; k <= i + 15; k++) loc += e[Math.max(0, Math.min(e.length - 1, k))];
+      loc /= 31;
+      if (e[i] > e[i - 1] && e[i] > e[i + 1] && e[i] > loc * 1.25) {
+        const t = Number((i * 0.02).toFixed(2));
+        if (!anchors.length || t - anchors[anchors.length - 1] >= 1.2) anchors.push(t);
+      }
+    }
+    const curve = new Float32Array(e.length); let env = 0;
+    for (let i = 0; i < e.length; i++) {
+      const level = Math.min(1.2, e[i] / (p95 + 1e-6)), kick = Math.min(1.5, onset[i] / (p95 * 0.35 + 1e-6));
+      const target = Math.min(1.0, Math.max(0, kick * 0.72 + Math.max(0, level - 0.35) * 0.45));
+      if (target > env) env += (target - env) * 0.58; else env = env * 0.85 + target * 0.15;
+      curve[i] = Math.max(0, Math.min(1, env));
+    }
+    bassBreathData = { hopSec: 0.02, curve }; audioMetricsCache = { e, bpm, meanE, anchors };
+    return audioMetricsCache;
+  }
+
+  function getBreathAt(t) {
+    if (!bassBreathData || !bassBreathData.curve.length) return 0;
+    const pos = Math.max(0, t / bassBreathData.hopSec);
+    const i0 = Math.min(bassBreathData.curve.length - 1, Math.floor(pos)), i1 = Math.min(bassBreathData.curve.length - 1, i0 + 1);
+    return bassBreathData.curve[i0] * (1 - (pos - i0)) + bassBreathData.curve[i1] * (pos - i0);
+  }
+
+  function rebalancePlanDurations() {
+    if (!decodedBuffer || !plan.length) return;
+    const totalMusicDur = decodedBuffer.duration, e = audioMetricsCache ? audioMetricsCache.e : [], meanE = audioMetricsCache ? audioMetricsCache.meanE : 0.1;
+    const musicScenes = plan.filter(s => s.playMusic);
+    if (musicScenes.length > 0) {
+      let unlocked = musicScenes.filter(s => !s.lockedDur);
+      if (unlocked.length === 0) { musicScenes[musicScenes.length - 1].lockedDur = false; unlocked = [musicScenes[musicScenes.length - 1]]; }
+      const lockedSum = musicScenes.filter(s => s.lockedDur).reduce((a, b) => a + b.dur, 0), minAllow = 0.4 * unlocked.length;
+      if (lockedSum > totalMusicDur - minAllow) {
+        const sc = Math.max(0.1, (totalMusicDur - minAllow) / Math.max(0.1, lockedSum));
+        musicScenes.filter(s => s.lockedDur).forEach(s => { s.dur = Number(Math.max(0.4, s.dur * sc).toFixed(2)); });
+      }
+      const finalLockedSum = musicScenes.filter(s => s.lockedDur).reduce((a, b) => a + b.dur, 0);
+      const remMusic = Math.max(0.4 * unlocked.length, totalMusicDur - finalLockedSum);
+      const unlockedCurSum = unlocked.reduce((a, b) => a + Math.max(0.4, b.dur), 0);
+      let assigned = 0;
+      unlocked.forEach((s, idx) => {
+        if (idx === unlocked.length - 1) s.dur = Number(Math.max(0.4, remMusic - assigned).toFixed(2));
+        else { const d = Number(Math.max(0.4, (Math.max(0.4, s.dur) / unlockedCurSum) * remMusic).toFixed(2)); s.dur = d; assigned += d; }
+      });
+    }
+    let vCursor = 0, mCursor = 0;
+    plan.forEach((s, idx) => {
+      s.idx = idx + 1; s.numStr = String(s.idx).padStart(2, '0');
+      s.start = Number(vCursor.toFixed(3)); s.end = Number((vCursor + s.dur).toFixed(3)); vCursor = s.end;
+      if (s.blobKey && videoDurationCache[s.blobKey]) {
+        const maxS = Math.max(0, videoDurationCache[s.blobKey] - s.dur);
+        if (s.trimStart > maxS) s.trimStart = Number(maxS.toFixed(2));
+      }
+      if (s.playMusic) {
+        s.musicStart = Number(mCursor.toFixed(3)); mCursor += s.dur;
+        if (e.length) {
+          const i0 = Math.floor(s.musicStart / 0.02), i1 = Math.max(i0 + 1, Math.floor((s.musicStart + s.dur) / 0.02));
+          let sum = 0; for (let k = i0; k < Math.min(i1, e.length); k++) sum += e[k];
+          s.energy = (sum / Math.max(1, i1 - i0)) / (meanE || 1);
+        }
+      } else { s.musicStart = null; s.energy = 0.4; }
+    });
+    syncPreviewBarRange();
+  }
+
+  function syncPreviewBarRange() {
+    const tot = plan.length ? plan[plan.length - 1].end : 0;
+    previewSeekBar.max = tot.toFixed(2);
+    if (previewTime > tot) previewTime = 0;
+    previewSeekBar.value = previewTime.toFixed(2);
+    previewTimeLabel.textContent = `${fmtSec(previewTime)} / ${fmtSec(tot)}`;
+  }
+
+  function getHookGroupTiming(seg, t) {
+    if (!seg || !seg.isHook) return null;
+    const myIdx = seg.idx - 1;
+    let gStart = myIdx, gEnd = myIdx;
+    while (gStart > 0 && plan[gStart - 1].isHook) gStart--;
+    while (gEnd < plan.length - 1 && plan[gEnd + 1].isHook) gEnd++;
+    return { localT: Math.max(0, t - plan[gStart].start), groupDur: Math.max(0.2, plan[gEnd].end - plan[gStart].start) };
+  }
+
+  function getNonHookIndex(seg) { let cnt = 0; for (const s of plan) { if (s.idx === seg.idx) return cnt; if (!s.isHook) cnt++; } return cnt; }
+
+  async function ensureVideoReady(video) {
+    if (!video || !video.src) return;
+    if (video.readyState >= 2 && video.videoWidth > 0) return;
+    await new Promise((resolve) => {
+      let done = false;
+      const fin = () => { if (!done) { done = true; video.removeEventListener('canplay', fin); video.removeEventListener('loadeddata', fin); resolve(); } };
+      video.addEventListener('canplay', fin); video.addEventListener('loadeddata', fin);
+      try { video.load(); } catch {} setTimeout(fin, 1500);
+    });
+  }
+
+  async function seekVideo(video, targetTime, fastMode = false) {
+    if (!video || !video.src) return;
+    await ensureVideoReady(video);
+    if (!video.duration || !isFinite(video.duration)) return;
+    const clamped = Math.max(0, Math.min(targetTime, Math.max(0, video.duration - 0.04)));
+    if (Math.abs(video.currentTime - clamped) >= 0.008) {
+      await new Promise((resolve) => {
+        let done = false;
+        const fin = () => { if (!done) { done = true; video.removeEventListener('seeked', fin); resolve(); } };
+        video.addEventListener('seeked', fin); video.currentTime = clamped; setTimeout(fin, 650);
+      });
+    }
+    if (!fastMode) await new Promise(r => requestAnimationFrame(r));
+  }
+
+  async function loadStageVideoKey(blobKey, targetTime = 0) {
+    if (!blobKey || !blobStore[blobKey]) { currentStageBlobKey = null; return false; }
+    if (currentStageBlobKey !== blobKey) { currentStageBlobKey = blobKey; sharedStageVideo.src = getBlobUrl(blobKey); await ensureVideoReady(sharedStageVideo); }
+    await seekVideo(sharedStageVideo, targetTime, false);
+    return true;
+  }
+
+  async function extractSamplesFast(blobKey, count, W, H, jpegQuality) {
+    const runMediabunny = async () => {
+      const MB = await getMediabunny();
+      const input = new MB.Input({ formats: MB.ALL_FORMATS, source: new MB.BlobSource(blobStore[blobKey]) });
+      try {
+        const track = await input.getPrimaryVideoTrack();
+        if (track && await track.canDecode()) {
+          const dur = await input.computeDuration() || 10;
+          videoDurationCache[blobKey] = dur;
+          const sink = new MB.VideoSampleSink(track), timestamps = [];
+          for (let i = 0; i < count; i++) timestamps.push(Number(((i / Math.max(1, count - 1)) * Math.max(0.1, dur - 0.3)).toFixed(2)));
+          const c = document.createElement('canvas'); c.width = W; c.height = H;
+          const cctx = c.getContext('2d', { willReadFrequently: true });
+          cctx.imageSmoothingEnabled = true; cctx.imageSmoothingQuality = 'high';
+          const results = []; let idx = 0;
+          for await (const sample of sink.samplesAtTimestamps(timestamps)) {
+            const t = timestamps[idx++];
+            if (sample) {
+              const sw = sample.displayWidth, sh = sample.displayHeight, sc = Math.max(W / sw, H / sh);
+              sample.draw(cctx, (W - sw * sc) / 2, (H - sh * sc) / 2, sw * sc, sh * sc); sample.close();
+            }
+            results.push({ t, dataUrl: c.toDataURL('image/jpeg', jpegQuality) });
+          }
+          if (results.length > 0) return { dur, results };
+        }
+      } finally { input.dispose(); }
+      return null;
+    };
+
+    try {
+      const res = await Promise.race([runMediabunny(), new Promise(r => setTimeout(() => r(null), 10000))]);
+      if (res) return res;
+    } catch {}
+
+    scannerVideo.src = getBlobUrl(blobKey);
+    await ensureVideoReady(scannerVideo);
+    const dur = scannerVideo.duration || 10; videoDurationCache[blobKey] = dur;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const cctx = c.getContext('2d', { willReadFrequently: true });
+    const results = [];
+    for (let i = 0; i < count; i++) {
+      const t = Number(((i / Math.max(1, count - 1)) * Math.max(0.1, dur - 0.3)).toFixed(2));
+      await seekVideo(scannerVideo, t, false); drawCover(cctx, scannerVideo, W, H);
+      results.push({ t, dataUrl: c.toDataURL('image/jpeg', jpegQuality) });
+    }
+    scannerVideo.pause(); scannerVideo.removeAttribute('src'); scannerVideo.load();
+    return { dur, results };
+  }
+
+  function enqueueScanStrip(blobKey) {
+    scanQueue = scanQueue.then(async () => {
+      if (!blobKey || !blobStore[blobKey]) return [];
+      if (stripCache[blobKey] && stripCache[blobKey].length >= FRAMES_PER_VIDEO) return stripCache[blobKey];
+      const { results } = await extractSamplesFast(blobKey, FRAMES_PER_VIDEO, 160, 284, 0.65);
+      const items = results.map((r, i) => ({ t: r.t, dataUrl: r.dataUrl, score0d: i === 0 ? 0.6 : 0.8 }));
+      stripCache[blobKey] = items; return items;
+    }).catch(() => []);
+    return scanQueue;
+  }
+
+  async function getFramesForGemini(blobKey) {
+    const strip = await enqueueScanStrip(blobKey);
+    return strip.map((it, idx) => ({ idx, t: it.t, b64: it.dataUrl.split(',')[1] }));
+  }
+
+  // =========================================================================
+  // TỰ CHẤM & TỰ SỬA NGẦM (selfAuditAndFix) + HẬU XỬ LÝ JS (postProcessAiScenes)
+  // =========================================================================
+  const MOTION_POOL = ['gimbal-sway', 'dolly-in', 'dolly-out', 'ai-stabilize', 'smart-reframe', 'auto-pan', 'breath-all', 'smooth'];
+  const FILTER_POOL = ['fb-cinematic', 'tropical-sun', '4k-sharp', 'fresh-clear', 'rosy-skin', 'film-cinematic', 'warm-coffee', 'bw-moody'];
+
+  async function selfAuditAndFix(apiKey, draftPlan, gallery, musicDur, idea) {
+    const galleryShort = gallery.map(g => `Ảnh ${g.gIdx}: File ${g.vidIdx + 1} (${g.t.toFixed(2)}s)`).join(' | ');
+    const draftCompact = {
+      templateId: draftPlan.templateId,
+      hookFields: draftPlan.hookFields,
+      hookDna: draftPlan.hookDna || null,
+      scenes: (draftPlan.scenes || []).map((s, i) => ({
+        idx: i + 1, durationSec: s.durationSec, imageIdx: s.imageIdx, whatIsInImage: s.whatIsInImage || '',
+        isHook: !!s.isHook, playMusic: s.playMusic !== false, origVol: s.origVol ?? 0, musicVol: s.musicVol ?? 100,
+        subTitle: s.subTitle || '', motionMode: s.motionMode || 'gimbal-sway', transIn: s.transIn || 'cut',
+        filterId: s.filterId || '4k-sharp', filterAmt: s.filterAmt ?? 65, flipX: !!s.flipX, reason: s.reason || ''
+      }))
+    };
+
+    const auditPrompt = `Hãy đóng vai GIÁM ĐỐC HẬU KỲ chấm lại kịch bản vừa dựng cho video này:
+YÊU CẦU GỐC: "${idea}"
+TỔNG THỜI LƯỢNG NHẠC BẮT BUỘC: ${musicDur.toFixed(2)}s.
+DANH SÁCH ẢNH HỢP LỆ: ${galleryShort}
+
+NHÁP CẦN KIỂM TRA:
+${JSON.stringify(draftCompact)}
+
+NHIỆM VỤ TỰ CHẤM & SỬA NGẦM:
+1. Chỉ ra chính xác 2–3 điểm làm video dễ bị người xem lướt qua hoặc kém mượt (về Hook, nhịp cắt, độ khớp hình-chữ, lặp chuyển động/bộ lọc, hoặc cân bằng ASMR/nhạc).
+2. Sửa thẳng vào "hookFields" (ngắn gọn, đọc nhanh trong 1.5s, không sáo rỗng) và "scenes" (giữ nguyên imageIdx hợp lệ trong danh sách, không lặp motionMode/filterId liền kề, cảnh isHook luôn có subTitle="", cân bằng origVol/musicVol hợp lý, tổng durationSec của playMusic=true bằng đúng ${musicDur.toFixed(2)}s).
+3. Đúc kết đúng 1 quy tắc ngắn gọn (1 câu) để lần dựng video cùng thể loại sau không lặp lại lỗi này.
+
+Trả về JSON:
+{
+  "score": "8.9/10",
+  "auditIssues": ["Điểm sửa 1", "Điểm sửa 2"],
+  "strengths": ["Điểm mạnh 1", "Điểm mạnh 2"],
+  "weaknesses": ["Hạn chế kỹ thuật nếu có"],
+  "appUpgradeSuggestions": ["Đề xuất nâng cấp App 1", "Đề xuất 2", "Đề xuất 3"],
+  "oneSentenceRule": "1 câu quy tắc đúc kết...",
+  "hookFields": ${JSON.stringify(draftPlan.hookFields || {})},
+  "scenes": [ ... ]
+}`;
+
+    try {
+      const ctrl = new AbortController();
+      const tId = setTimeout(() => ctrl.abort(), 28000);
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModelSelect.value)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
+        body: JSON.stringify({ contents: [{ parts: [{ text: auditPrompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json' } })
+      });
+      clearTimeout(tId);
+      const data = await res.json();
+      if (!res.ok) return null;
+      const audited = JSON.parse(data.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      return (Array.isArray(audited.scenes) && audited.scenes.length) ? audited : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function postProcessAiScenes(rawScenes, gallery, totalMusicDur, borrowHook, sampleRefMeta, unifyFilter) {
+    let lastMotion = '';
+    let lastFilter = '';
+
+    const processed = rawScenes.map((sc, idx) => {
+      let motion = MOTION_POOL.includes(sc.motionMode) ? sc.motionMode : MOTION_POOL[idx % MOTION_POOL.length];
+      if (idx > 0 && motion === lastMotion) {
+        motion = MOTION_POOL.find(m => m !== lastMotion && m !== 'smooth') || 'dolly-in';
+      }
+      lastMotion = motion;
+
+      let filterId = (FILTER_POOL.includes(sc.filterId) || sc.filterId === 'none') ? sc.filterId : 'fb-cinematic';
+      if (!borrowHook && idx > 0 && filterId === lastFilter && rawScenes.length >= 3) {
+        const altPool = ['fb-cinematic', 'fresh-clear', '4k-sharp', 'tropical-sun'];
+        filterId = altPool.find(f => f !== lastFilter) || filterId;
+      }
+      lastFilter = filterId;
+
+      const filterAmt = Math.max(45, Math.min(85, Math.round(Number(sc.filterAmt) || 65)));
+      const flipX = Boolean(sc.flipX);
+
+      if (idx === 0 && borrowHook && sampleRefMeta) {
+        const maxRefDur = Math.max(1.2, (sampleRefMeta.dur || 5) - 0.1);
+        const hookDur = Math.min(maxRefDur, Math.max(1.2, Number(sc.durationSec) || 2.8));
+        return {
+          idx: 1, numStr: '01', start: 0, end: 0, dur: Number(hookDur.toFixed(2)), musicStart: 0, energy: 0.85,
+          isHook: true, playMusic: true, lockedDur: false, flipX: true, borrowedHook: true,
+          origVol: 0, musicVol: 100, subTitle: '',
+          motionMode: motion, transIn: 'cut', filterId: unifyFilter || filterId, filterAmt: 75,
+          blobKey: sampleRefMeta.key, trimStart: 0, hasPicked: true, customVideo: false,
+          aiReason: `🎬 Mượn Hook Video Mẫu (🪞 Lật gương + 🎨 Phủ màu ${unifyFilter || filterId})`, thumbCanvas: null
+        };
+      }
+
+      const gItem = gallery[Math.max(0, Math.min(gallery.length - 1, parseInt(sc.imageIdx, 10) || 0))];
+      const vDur = videoDurationCache[gItem.blobKey] || 10;
+      const dur = Math.max(0.45, Number(sc.durationSec) || 2.2);
+      const maxStart = Math.max(0, vDur - dur);
+      const exactTrim = Math.max(0, Math.min(maxStart, gItem.t - 0.15));
+
+      const isHook = !!sc.isHook;
+      const subTitle = isHook ? '' : String(sc.subTitle || '').trim();
+      const origVol = Math.max(0, Math.min(100, parseInt(sc.origVol ?? 0, 10)));
+      const musicVol = Math.max(0, Math.min(100, parseInt(sc.musicVol ?? 100, 10)));
+
+      return {
+        idx: idx + 1, numStr: String(idx + 1).padStart(2, '0'), start: 0, end: 0, dur, musicStart: 0, energy: 0.7,
+        isHook, playMusic: sc.playMusic !== false, lockedDur: false,
+        flipX, borrowedHook: false, origVol, musicVol, subTitle,
+        motionMode: motion, transIn: idx === 0 ? 'cut' : (sc.transIn || 'fade'),
+        filterId: borrowHook ? (unifyFilter || filterId) : filterId, filterAmt,
+        blobKey: gItem.blobKey, trimStart: Number(exactTrim.toFixed(2)), hasPicked: true, customVideo: false,
+        aiReason: `🤖 ${sc.whatIsInImage ? `[Thấy: ${sc.whatIsInImage}] ` : ''}${sc.reason || 'Khớp cảnh'}${flipX ? ' • 🪞 Đảo góc' : ''}${origVol > 0 ? ` • 🎧 Auto-ASMR ${origVol}%` : ''}`,
+        thumbCanvas: null
+      };
+    });
+
+    // Chuẩn hóa tổng thời lượng các cảnh có nhạc khớp chính xác với decodedBuffer.duration
+    const musicScenes = processed.filter(s => s.playMusic);
+    if (musicScenes.length > 0 && totalMusicDur > 0) {
+      const curSum = musicScenes.reduce((a, s) => a + s.dur, 0) || 1;
+      let acc = 0;
+      musicScenes.forEach((s, i) => {
+        if (i === musicScenes.length - 1) s.dur = Number(Math.max(0.4, totalMusicDur - acc).toFixed(2));
+        else {
+          s.dur = Number(Math.max(0.4, (s.dur / curSum) * totalMusicDur).toFixed(2));
+          acc += s.dur;
+        }
+        if (s.blobKey && videoDurationCache[s.blobKey]) {
+          const maxS = Math.max(0, videoDurationCache[s.blobKey] - s.dur);
+          if (s.trimStart > maxS) s.trimStart = Number(maxS.toFixed(2));
+        }
+      });
+    }
+    return processed;
+  }
+
+  async function learnHookDnaFromSampleImage(apiKey, ideaText) {
+    const parts = [
+      { inline_data: { mime_type: 'image/jpeg', data: sampleHookImgB64 } },
+      { text: `Phân tích ẢNH MẪU KIỂU CHỮ HOOK (yPercent 0.18..0.82, rows, spans: text, size, font: bold|condensed|script|serif|cute|tech, color, stroke, strokeW, bg). Chuyển thể sang nội dung mới: "${ideaText}". Trả về JSON: { "formulaName": "...", "category": "...", "hookDna": { "yPercent": 0.35, "rows": [ { "gapPx": 12, "spans": [ ... ] } ] } }` }
+    ];
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModelSelect.value)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.3, responseMimeType: 'application/json' } })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || 'Lỗi Gemini API.');
+    return JSON.parse(data.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+  }
+
+  document.getElementById('learnOnlyHookImgBtn').addEventListener('click', async () => {
+    const apiKey = geminiKeyInput.value.trim();
+    if (!apiKey) { document.getElementById('settingsCard').style.display = 'block'; return alert('Hãy dán Gemini API Key!'); }
+    if (!sampleHookImgB64) return alert('Chưa có ảnh mẫu!');
+    const btn = document.getElementById('learnOnlyHookImgBtn'); btn.disabled = true;
+    try {
+      aiAzStatus.textContent = '🧬 AI đang phân tích DNA kiểu chữ từ ảnh mẫu...';
+      const learned = await learnHookDnaFromSampleImage(apiKey, bossIdeaInput.value.trim() || document.getElementById('topicInput').value);
+      if (!learned.hookDna) throw new Error('AI chưa trích xuất được hookDna.');
+      applyHookDnaToUi(learned.hookDna);
+      await saveFormulaToSheet({ type: 'hook_dna', name: learned.formulaName || sampleHookImgName || 'Hook DNA từ ảnh mẫu', category: learned.category || 'Hook DNA', hookDna: normalizeDnaSchema(learned.hookDna), notes: 'Học trực tiếp từ ảnh mẫu chữ' });
+      if (plan.length) { const hookSeg = plan.find(s => s.isHook) || plan[0]; drawMainPreview(hookSeg ? hookSeg.start + 0.35 : 0); }
+      scheduleAutoSave(); aiAzStatus.textContent = `✅ Đã học & áp dụng Mẫu 11 ("${learned.formulaName || 'Hook DNA'}")!`;
+    } catch (e) { aiAzStatus.textContent = '❌ ' + e.message; }
+    finally { btn.disabled = false; }
+  });
+
+  // --- 1. SIÊU EDITOR AI PRO (ƯU TIÊN KHO + 5 CHUẨN MỰC + TỰ CHẤM & SỬA NGẦM + HẬU XỬ LÝ JS) ---
+  document.getElementById('aiProDirectorBtn').addEventListener('click', async () => {
+    const apiKey = geminiKeyInput.value.trim();
+    if (!apiKey) {
+      document.getElementById('settingsCard').style.display = 'block';
+      document.getElementById('settingsCard').scrollIntoView({ behavior: 'smooth' });
+      return alert('Hãy dán Gemini API Key (miễn phí tại aistudio.google.com) vào ô vừa mở!');
+    }
+    if (!rawFullBuffer || !videoQueueMeta.length) return alert('Hãy nạp Nhạc và Video Thô trước!');
+
+    const btn = document.getElementById('aiProDirectorBtn'); btn.disabled = true;
+    let waitInterval = null;
+    try {
+      await document.fonts.ready;
+      aiAzStatus.textContent = '📊 (1/5) Đang đồng bộ Kho Công Thức...';
+      await syncFormulasFromSheet(true);
+
+      aiAzStatus.textContent = '🎵 (2/5) Đang kiểm tra đoạn nhạc...';
+      const fullDur = rawFullBuffer.duration;
+      if (!userManuallyTrimmed && fullDur > 36) {
+        const mFull = await analyzeAudioMetrics(rawFullBuffer);
+        const winSec = 25, winSteps = Math.floor(winSec / 0.02);
+        let bestStart = 0, bestSum = -1;
+        for (let i = 0; i <= mFull.e.length - winSteps; i += 10) {
+          let sum = 0; for (let k = i; k < i + winSteps; k++) sum += mFull.e[k];
+          if (sum > bestSum) { bestSum = sum; bestStart = i; }
+        }
+        trimMusicStart = Number((bestStart * 0.02).toFixed(1));
+        trimMusicEnd = Number(Math.min(fullDur, trimMusicStart + winSec).toFixed(1));
+        trimStartSlider.value = trimMusicStart.toFixed(1); trimEndSlider.value = trimMusicEnd.toFixed(1);
+        updateTrimLabels(); await applyTrimmedMusicToApp(false);
+      }
+
+      const gallery = [], parts = [];
+      for (let vIdx = 0; vIdx < videoQueueMeta.length; vIdx++) {
+        aiAzStatus.textContent = `📸 (3/5) Đang gom 20 khung hình File ${vIdx + 1}/${videoQueueMeta.length}...`;
+        const vKey = videoQueueMeta[vIdx].key;
+        const frames = await getFramesForGemini(vKey);
+        frames.forEach(fr => {
+          const gIdx = gallery.length;
+          gallery.push({ gIdx, vidIdx: vIdx, blobKey: vKey, t: fr.t, b64: fr.b64 });
+          parts.push({ text: `[Ảnh ${gIdx} | File ${vIdx + 1} | ${fr.t.toFixed(2)}s]` });
+          parts.push({ inline_data: { mime_type: 'image/jpeg', data: fr.b64 } });
+        });
+      }
+
+      let sampleHookGuide = '';
+      if (sampleHookImgB64) {
+        parts.push({ text: `[ẢNH MẪU KIỂU CHỮ HOOK CẦN HỌC]` });
+        parts.push({ inline_data: { mime_type: 'image/jpeg', data: sampleHookImgB64 } });
+        sampleHookGuide = `\n⚠️ CÓ ẢNH MẪU KIỂU CHỮ HOOK: Học bố cục/màu/cỡ chữ, chọn "templateId": "dynamic-ai-dna" và trả về "hookDna": { "yPercent": 0.35, "rows": [ { "gapPx": 12, "spans": [...] } ] }.`;
+      }
+
+      let sampleRefGuide = '';
+      const hasRefVideo = !!(sampleRefVideoMeta && blobStore[sampleRefVideoMeta.key]);
+      const borrowHook = hasRefVideo && borrowRefHookChk.checked;
+      if (hasRefVideo) {
+        const refFrames = await getFramesForGemini(sampleRefVideoMeta.key);
+        refFrames.forEach((rf, i) => {
+          parts.push({ text: `[VIDEO MẪU #${i} | ${rf.t.toFixed(2)}s]` });
+          parts.push({ inline_data: { mime_type: 'image/jpeg', data: rf.b64 } });
+        });
+        sampleRefGuide = `\n⚠️ CÓ VIDEO MẪU HỌC CÁCH DỰNG (20 khung, ${(sampleRefVideoMeta.dur || 10).toFixed(1)}s): Học nhịp cắt & trả về "learnedRecipe".${borrowHook ? ` ĐẶC BIỆT: Cảnh 1 mượn đoạn đầu video mẫu ("refHookDuration", "unifyingFilter"), Cảnh 2 trở đi dùng "Ảnh X" từ video thô.` : ''}`;
+      }
+
+      const idea = bossIdeaInput.value.trim() || 'Chọn Hook đắt giá nhất.';
+      const topicHint = document.getElementById('topicInput').value.trim();
+      const prioritizedFormulas = selectRelevantFormulas(formulaBank, idea, topicHint, 10);
+      let khoPromptBlock = '';
+      if (prioritizedFormulas.length > 0) {
+        const compactKho = prioritizedFormulas.map((f, i) => ({
+          idx: i, type: f.type, name: f.name, category: f.category,
+          hookDna: f.hookDna || undefined, scenePattern: f.scenePattern || undefined, notes: f.notes || ''
+        }));
+        khoPromptBlock = `\n📚 KHO HOOK & CÔNG THỨC ĐÃ TÍCH LŨY (Đã lọc ưu tiên khớp chủ đề — Hãy tận dụng làm nguyên liệu kiểu chữ/nhịp cắt và biến tấu Hook thật ấn tượng ngay cả khi không có ảnh mẫu):\n${JSON.stringify(compactKho)}`;
+      }
+
+      const m = audioMetricsCache, musicDur = decodedBuffer.duration;
+      const tplListDesc = (window.HOOK_TEMPLATES || []).map(t => `- "${t.id}": ${t.name} (ô chữ: ${t.fields.map(f => f.key).join(', ')})`).join('\n');
+
+      const prompt = `Bạn là Siêu Editor dựng video ngắn (TikTok/Reels/Shorts) có tư duy giữ chân người xem (retention) cao.
+YÊU CẦU CỦA ÔNG CHỦ: "${idea}"
+BÀI NHẠC: Dài ${musicDur.toFixed(2)}s, nhịp ~${m.bpm} BPM. Mốc chuyển nhịp gợi ý: [${(m.anchors || []).slice(0, 24).join(', ')}]s.
+TẤT CẢ ẢNH ĐÃ GẮN NHÃN "[Ảnh X | File Y | Z.ZZs]" Ở NGAY TRƯỚC TỪNG ẢNH.
+
+DANH SÁCH MẪU CHỮ HOOK SẴN CÓ (kể cả fb-handwritten-menu, ngai-gia-hai-mau, dau-tu-5-ty, dynamic-ai-dna...):
+${tplListDesc}
+${sampleHookGuide}
+${sampleRefGuide}
+${khoPromptBlock}
+
+HÃY DỰNG KỊCH BẢN THEO ĐÚNG 5 CHUẨN MỰC SAU:
+1. HOOK 0–2.8s ĐÁNH TRÚNG TÂM LÝ: Chọn khung hình có độ tương phản/tò mò/thành phẩm bắt mắt nhất làm Hook. Chữ Hook ngắn gọn, dễ đọc nhanh trong 1.5s đầu, đánh trúng nỗi băn khoăn hoặc sự tò mò gắn liền với đúng vật thể/món/người trong ảnh. Luôn tận dụng Kho Hook cũ + danh sách mẫu chữ để biến tấu Hook thật cuốn kể cả khi không có ảnh mẫu!
+2. NHỊP CẮT CÓ CHỦ ĐÍCH (PACING): Cảnh mở đầu và cảnh cao trào/chuyển nhịp cắt dứt khoát ("cut" hoặc "flash"); cảnh khoe chi tiết đẹp/đồ ăn/thao tác giữ nhịp vừa phải và dùng chuyển động mượt ("dolly-in", "gimbal-sway", "dolly-out", "ai-stabilize", "smart-reframe", "breath-all", "auto-pan", "smooth"). KHÔNG lặp y chang 1 kiểu motionMode hoặc 1 bộ lọc ("fb-cinematic", "tropical-sun", "4k-sharp", "fresh-clear", "rosy-skin", "film-cinematic", "warm-coffee") cho các cảnh liền kề. Chủ động đặt "flipX" (boolean, chỉ dùng hạn chế khi cần đổi góc nhìn) và "filterAmt" (số 45–85) cho từng cảnh.
+3. TIÊU ĐỀ TỪNG CẢNH (subTitle) KHỚP 100% HÀNH ĐỘNG: Nhìn đúng hành động trong "[Ảnh X]" được chọn (rót, khuấy, thả đá, bóc/cắt, thành phẩm), ghi mô tả ngắn vào "whatIsInImage", rồi viết "subTitle" 3–5 chữ tự nhiên, không bịa sai. Cảnh Hook (isHook: true) để "subTitle": "".
+4. TRỘN ASMR & NHẠC THÔNG MINH: Chỉ bật "origVol" (75–95) và hạ "musicVol" (40–55) ở cảnh có âm thanh thực tế đáng nghe (rót chất lỏng, bỏ đá, khuấy, xèo xèo, thao tác tay rõ nét); các cảnh lướt/chuyển cảnh giữ "origVol": 0 để nhạc dẫn nhịp mượt.
+5. TỰ KIỂM TRA TRƯỚC KHI TRẢ JSON: Tổng durationSec các cảnh có "playMusic": true phải khớp sát ${musicDur.toFixed(2)}s, và thứ tự imageIdx trong cùng 1 video thô tiến triển tự nhiên thay vì nhảy lộn xộn.
+
+Trả về JSON đúng mẫu:
+{
+  "summaryForBoss": "...",
+  "templateId": "fb-handwritten-menu",
+  "hookFields": { ... },
+  "learnedHookName": "...", "learnedCategory": "...", "hookDna": null, "learnedRecipe": null,
+  "refHookDuration": 2.8, "unifyingFilter": "fb-cinematic",
+  "scenes": [
+    {
+      "durationSec": 2.6, "imageIdx": 15, "whatIsInImage": "Ly trà hoàn chỉnh",
+      "isHook": true, "playMusic": true, "origVol": 0, "musicVol": 100, "subTitle": "",
+      "motionMode": "dolly-in", "transIn": "cut", "filterId": "fb-cinematic", "filterAmt": 70, "flipX": false,
+      "reason": "..."
+    }
+  ]
+}`;
+
+      parts.push({ text: prompt });
+
+      let waitSec = 0;
+      aiAzStatus.textContent = `🤖 (4/5) Siêu Editor đang xem ${gallery.length} ảnh & dựng nháp (0s)...`;
+      waitInterval = setInterval(() => {
+        waitSec++;
+        aiAzStatus.textContent = `🤖 (4/5) Siêu Editor đang phân tích ${gallery.length} ảnh (${waitSec}s)...`;
+      }, 1000);
+
+      const ctrl = new AbortController();
+      const timeoutId = setTimeout(() => ctrl.abort(), 65000);
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModelSelect.value)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.25, responseMimeType: 'application/json' } })
+      });
+      clearTimeout(timeoutId);
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || 'Lỗi kết nối Gemini API.');
+
+      const draftPlan = JSON.parse(data.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      if (!Array.isArray(draftPlan.scenes) || !draftPlan.scenes.length) throw new Error('Thợ AI chưa trả về danh sách cảnh hợp lệ.');
+
+      // CƠ CHẾ TỰ CHẤM & TỰ SỬA NGẦM (selfAuditAndFix)
+      aiAzStatus.textContent = `🧐 (4.5/5) Giám Đốc Hậu Kỳ đang tự chấm & sửa ngầm kịch bản...`;
+      const audited = await selfAuditAndFix(apiKey, draftPlan, gallery, musicDur, idea);
+      clearInterval(waitInterval); waitInterval = null;
+
+      const finalAiPlan = {
+        ...draftPlan,
+        hookFields: (audited && audited.hookFields) ? audited.hookFields : draftPlan.hookFields,
+        scenes: (audited && Array.isArray(audited.scenes) && audited.scenes.length) ? audited.scenes : draftPlan.scenes
+      };
+
+      hookItemStyles = { _all: defaultItemStyle() }; selectedHookTarget = '_all';
+
+      if (finalAiPlan.hookDna) applyHookDnaToUi(finalAiPlan.hookDna);
+      else {
+        if (finalAiPlan.templateId && Array.from(templateSelect.options).some(o => o.value === finalAiPlan.templateId)) {
+          templateSelect.value = finalAiPlan.templateId; renderTemplateFields();
+        }
+        if (finalAiPlan.hookFields) {
+          document.querySelectorAll('.tpl-field').forEach(el => {
+            if (finalAiPlan.hookFields[el.dataset.key] !== undefined) el.value = finalAiPlan.hookFields[el.dataset.key];
+          });
+        }
+      }
+
+      const unifyFilter = finalAiPlan.unifyingFilter || 'fb-cinematic';
+      plan = postProcessAiScenes(finalAiPlan.scenes, gallery, musicDur, borrowHook, sampleRefVideoMeta, unifyFilter);
+
+      // Lưu công thức hoặc quy tắc tự học được lên Sheet
+      if (sampleHookImgB64 && finalAiPlan.hookDna) {
+        await saveFormulaToSheet({ type: 'hook_dna', name: finalAiPlan.learnedHookName || sampleHookImgName || 'Hook DNA từ ảnh mẫu', category: finalAiPlan.learnedCategory || 'Hook Viral', hookDna: normalizeDnaSchema(finalAiPlan.hookDna), notes: `Học tự động: ${idea.slice(0, 60)}` });
+      }
+      if (hasRefVideo && finalAiPlan.learnedRecipe) {
+        await saveFormulaToSheet({ type: 'edit_recipe', name: finalAiPlan.learnedRecipe.name || sampleRefVideoMeta.name || 'Công thức Video mẫu', category: finalAiPlan.learnedRecipe.category || 'Edit Pattern', scenePattern: finalAiPlan.learnedRecipe, notes: finalAiPlan.learnedRecipe.notes || '' });
+      }
+      if (audited && audited.oneSentenceRule) {
+        const ruleNote = audited.oneSentenceRule;
+        const ruleIdx = formulaBank.findIndex(f => f.notes === ruleNote);
+        if (ruleIdx < 0) {
+          formulaBank.push({
+            id: `rule_${Date.now()}`, createdAt: new Date().toISOString(), type: 'edit_recipe',
+            name: `Quy tắc AI (${(topicHint || idea).slice(0, 22)})`, category: topicHint || 'Kinh nghiệm dựng',
+            hookDna: null, scenePattern: { templateId: finalAiPlan.templateId, durs: plan.map(s => s.dur), motions: plan.map(s => s.motionMode) },
+            notes: ruleNote
+          });
+          persistFormulaBankLocal();
+        }
+      }
+
+      rebalancePlanDurations(); renderBeatsUI(); renderHookTargetPills();
+
+      const reviewObj = audited ? {
+        score: audited.score, auditIssues: audited.auditIssues, strengths: audited.strengths,
+        weaknesses: audited.weaknesses, appUpgradeSuggestions: audited.appUpgradeSuggestions, oneSentenceRule: audited.oneSentenceRule
+      } : null;
+      window.LAST_CRITIQUE_OBJ = reviewObj;
+      renderCritiqueBox(reviewObj);
+
+      const hookDurTotal = plan.filter(s => s.isHook).reduce((a, b) => a + b.dur, 0).toFixed(1);
+      aiReportBox.innerHTML = `<b>📋 Chiến lược Siêu Editor:</b> ${finalAiPlan.summaryForBoss || 'Đã dựng & tự kiểm duyệt xong.'}<br>• Tổng <b>${plan.length} cảnh</b> (Hook: <b>${hookDurTotal}s</b> • Auto-ASMR: <b>${plan.filter(s => s.origVol > 0).length} cảnh</b>) • Mẫu: <b>${getCurrentTemplate()?.name}</b>`;
+
+      document.getElementById('reviewCard').style.display = 'block';
+      document.getElementById('exportCard').style.display = 'block';
+      document.getElementById('saveButtonsBox').style.display = 'none';
+      previewTime = 0; prevBeatIdxRender = -1; hasValidPrevFrame = false;
+      if (plan[0].blobKey) await loadStageVideoKey(plan[0].blobKey, plan[0].trimStart);
+      drawMainPreview(0); saveDraftNow();
+
+      aiAzStatus.textContent = '🎉 (5/5) Siêu Editor đã dựng & tự sửa lỗi xong! Bấm Phát Duyệt để kiểm tra.';
+      document.getElementById('reviewCard').scrollIntoView({ behavior: 'smooth' });
+    } catch (err) {
+      if (waitInterval) clearInterval(waitInterval);
+      aiAzStatus.textContent = '❌ ' + (err.name === 'AbortError' ? 'Mạng phản hồi quá 65s — hãy bấm thử lại hoặc đổi Model.' : err.message);
+    } finally { btn.disabled = false; }
+  });
+
+  // --- 2. THỢ AI 0Đ OFFLINE ---
+  document.getElementById('aiZeroDirectorBtn').addEventListener('click', async () => {
+    if (!decodedBuffer || !videoQueueMeta.length) return alert('Hãy nạp Nhạc và Video Thô trước!');
+    await document.fonts.ready;
+    aiAzStatus.textContent = '⚡ Thợ AI 0đ đang dựng nhanh...';
+
+    const dur = decodedBuffer.duration, hasRefVideo = !!(sampleRefVideoMeta && blobStore[sampleRefVideoMeta.key]), borrowHook = hasRefVideo && borrowRefHookChk.checked;
+    const sceneCount = Math.max(2, Math.round(dur / 2.8)), motions = ['dolly-in', 'ai-stabilize', 'gimbal-sway', 'smart-reframe', 'dolly-out'], transList = ['cut', 'fade', 'slide', 'fade'], filters = ['fb-cinematic', 'fresh-clear', 'tropical-sun', '4k-sharp'];
+    const anchors = audioMetricsCache?.anchors || [], cuts = [0], stepTarget = dur / sceneCount;
+    for (let i = 1; i < sceneCount; i++) {
+      const target = i * stepTarget; let bestAnchor = target, minDist = 0.8;
+      for (const a of anchors) if (Math.abs(a - target) < minDist && a > cuts[cuts.length - 1] + 1.4 && a < dur - 1.2) { minDist = Math.abs(a - target); bestAnchor = a; }
+      cuts.push(Number(bestAnchor.toFixed(2)));
+    }
+    cuts.push(dur);
+
+    const lastEndByBlob = {}; plan = [];
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const sDur = Number(Math.max(0.6, cuts[i + 1] - cuts[i]).toFixed(2));
+      if (i === 0 && borrowHook) {
+        const refDur = Math.min(sDur, Math.max(1.2, (sampleRefVideoMeta.dur || 5) - 0.1));
+        plan.push({ idx: 1, numStr: '01', start: 0, end: 0, dur: Number(refDur.toFixed(2)), musicStart: 0, energy: 0.85, isHook: true, playMusic: true, lockedDur: false, flipX: true, borrowedHook: true, origVol: 0, musicVol: 100, subTitle: '', motionMode: 'dolly-in', transIn: 'cut', filterId: 'fb-cinematic', filterAmt: 75, blobKey: sampleRefVideoMeta.key, trimStart: 0, hasPicked: true, customVideo: false, aiReason: '⚡ Thợ 0đ: Mượn Hook đầu Video Mẫu', thumbCanvas: null });
+        continue;
+      }
+      const vIdx = videoQueueMeta.length >= sceneCount ? i % videoQueueMeta.length : Math.min(videoQueueMeta.length - 1, Math.floor((i * videoQueueMeta.length) / sceneCount));
+      const vMeta = videoQueueMeta[vIdx], vDur = videoDurationCache[vMeta.key] || vMeta.dur || 10, maxStart = Math.max(0, vDur - sDur);
+      const prevEnd = lastEndByBlob[vMeta.key] || 0, trimStart = Number(Math.min(maxStart, prevEnd).toFixed(2));
+      lastEndByBlob[vMeta.key] = trimStart + sDur;
+      const autoAsmr = (i === 1 || i === 2) ? 85 : 0;
+      plan.push({ idx: i + 1, numStr: String(i + 1).padStart(2, '0'), start: 0, end: 0, dur: sDur, musicStart: 0, energy: 0.7, isHook: i === 0, playMusic: true, lockedDur: false, flipX: false, borrowedHook: false, origVol: autoAsmr, musicVol: autoAsmr > 0 ? 55 : 100, subTitle: '', motionMode: motions[i % motions.length], transIn: i === 0 ? 'cut' : transList[i % transList.length], filterId: borrowHook ? 'fb-cinematic' : filters[i % filters.length], filterAmt: borrowHook ? 70 : 65, blobKey: vMeta.key, trimStart, hasPicked: true, customVideo: false, aiReason: `⚡ Thợ 0đ: Giữ ${sDur.toFixed(1)}s ${autoAsmr > 0 ? '+ Auto-ASMR 85%' : ''}`, thumbCanvas: null });
+    }
+
+    const ideaShort = (bossIdeaInput.value || 'trà sữa nhà làm').split(/[,.:]/)[0].slice(0, 26);
+    document.getElementById('topicInput').value = ideaShort;
+    const savedDna = [...selectRelevantFormulas(formulaBank, bossIdeaInput.value, ideaShort, 5)].find(f => f.hookDna);
+    if (savedDna) applyHookDnaToUi(savedDna.hookDna); else document.getElementById('aiFillBtn').click();
+
+    rebalancePlanDurations(); renderBeatsUI(); renderHookTargetPills();
+    window.LAST_CRITIQUE_OBJ = null; renderCritiqueBox(null);
+    aiReportBox.innerHTML = `<b>📋 Báo cáo Thợ AI (0đ Offline):</b> Đã chia <b>${plan.length} cảnh</b> + chống lặp chuyển động + Auto-ASMR ở Cảnh 2, 3.`;
+    document.getElementById('reviewCard').style.display = 'block';
+    document.getElementById('exportCard').style.display = 'block';
+    document.getElementById('saveButtonsBox').style.display = 'none';
+    previewTime = 0; prevBeatIdxRender = -1; hasValidPrevFrame = false;
+    if (plan[0].blobKey) await loadStageVideoKey(plan[0].blobKey, plan[0].trimStart);
+    drawMainPreview(0); saveDraftNow();
+    aiAzStatus.textContent = '✅ Đã dựng xong! Chạm trực tiếp vào từng chữ Hook trên video để kéo/chỉnh.';
+    document.getElementById('reviewCard').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  function drawBlackPlaceholder(c, seg, W, H) {
+    const sc = W / 720; c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = seg.isHook ? '#ef4444' : '#38bdf8'; c.lineWidth = 8 * sc; c.strokeRect(24 * sc, 24 * sc, W - 48 * sc, H - 48 * sc);
+    c.textAlign = 'center'; c.fillStyle = seg.isHook ? '#fca5a5' : '#7dd3fc'; c.font = `800 ${Math.round(30 * sc)}px "Be Vietnam Pro", sans-serif`;
+    c.fillText(seg.isHook ? 'CẢNH HOOK' : 'CẢNH NỀN ĐEN', W / 2, H * 0.34);
+    c.fillStyle = '#FDE047'; c.font = `900 ${Math.round(110 * sc)}px "Be Vietnam Pro", sans-serif`; c.fillText(`CẢNH ${seg.numStr}`, W / 2, H * 0.48);
+    c.fillStyle = '#FFFFFF'; c.font = `800 ${Math.round(42 * sc)}px "Be Vietnam Pro", sans-serif`; c.fillText(`${seg.dur.toFixed(2)} giây`, W / 2, H * 0.57);
+  }
+
+  function drawCover(ctx, video, W, H) {
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    const sc = Math.max(W / video.videoWidth, H / video.videoHeight);
+    ctx.drawImage(video, (W - video.videoWidth * sc) / 2, (H - video.videoHeight * sc) / 2, video.videoWidth * sc, video.videoHeight * sc);
+  }
+
+  function drawThumbFromStripOrBlack(seg) {
+    if (!seg.thumbCanvas) return;
+    const tc = seg.thumbCanvas.getContext('2d'), strip = seg.blobKey ? stripCache[seg.blobKey] : null;
+    if (strip && strip.length) {
+      let nearest = strip[0]; strip.forEach(it => { if (Math.abs(it.t - seg.trimStart) < Math.abs(nearest.t - seg.trimStart)) nearest = it; });
+      const im = new Image(); im.onload = () => tc.drawImage(im, 0, 0, 156, 276); im.src = nearest.dataUrl;
+    } else drawBlackPlaceholder(tc, seg, 156, 276);
+  }
+
+  function highlightStripNearest(stripWrap, trimStart, maxStart) {
+    const items = Array.from(stripWrap.querySelectorAll('.strip-item')); if (!items.length) return;
+    let bestEl = items[0], bestDiff = 9999;
+    items.forEach(el => {
+      const diff = Math.abs(Math.min(maxStart, parseFloat(el.dataset.time || '0')) - trimStart);
+      if (diff < bestDiff) { bestDiff = diff; bestEl = el; } el.classList.remove('active');
+    });
+    if (bestEl) bestEl.classList.add('active');
+  }
+
+  function renderBeatsUI() {
+    const box = document.getElementById('beatsContainer'); box.innerHTML = '';
+    plan.forEach((seg, arrIdx) => {
+      const card = document.createElement('div'); card.className = 'scene-card';
+      const top = document.createElement('div'); top.className = 'scene-top';
+      const thumb = document.createElement('canvas'); thumb.width = 156; thumb.height = 276; thumb.className = 'scene-thumb';
+      seg.thumbCanvas = thumb;
+
+      const lookNum = !seg.isHook ? (getNonHookIndex(seg) + 1) : 0;
+      const vFileNum = seg.blobKey ? (videoQueueMeta.findIndex(v => v.key === seg.blobKey) + 1) : 0;
+      const fileTag = seg.borrowedHook ? ' • Video Mẫu' : (vFileNum > 0 ? ` • File ${vFileNum}` : '');
+
+      const right = document.createElement('div');
+      right.innerHTML = `<div class="scene-head"><span><b>Cảnh ${seg.numStr}</b> <span class="badge ${seg.isHook ? 'hook' : ''}">${seg.isHook ? '💬 HOOK' : 'LOOK ' + lookNum}${fileTag}</span> ${seg.flipX ? '<span class="badge mirror">🪞 Lật gương</span>' : ''} ${seg.origVol > 0 ? `<span class="badge asmr">🎧 ASMR ${seg.origVol}%</span>` : ''} ${seg.lockedDur ? '<span class="badge locked">🔒 Khóa</span>' : ''}</span><span style="color:#fde047;font-weight:800;">${seg.start.toFixed(1)}s ➔ ${seg.end.toFixed(1)}s (${seg.dur.toFixed(2)}s)</span></div>`;
+
+      const btnGroup = document.createElement('div'); btnGroup.className = 'btn-group';
+      const pickInput = document.createElement('input'); pickInput.type = 'file'; pickInput.accept = 'video/*'; pickInput.style.display = 'none';
+      const pickBtn = document.createElement('button'); pickBtn.type = 'button'; pickBtn.className = 'small-btn dark'; pickBtn.textContent = '📹 Đổi Video'; pickBtn.onclick = () => pickInput.click();
+      const asmrBtn = document.createElement('button'); asmrBtn.type = 'button'; asmrBtn.className = 'small-btn ' + (seg.origVol > 0 ? 'green' : 'dark'); asmrBtn.textContent = seg.origVol > 0 ? '🎧 Tắt ASMR' : '🎧 Bật ASMR';
+      const mirrorBtn = document.createElement('button'); mirrorBtn.type = 'button'; mirrorBtn.className = 'small-btn ' + (seg.flipX ? 'purple' : 'dark'); mirrorBtn.textContent = seg.flipX ? '🪞 Đang Lật' : '🪞 Lật gương';
+      mirrorBtn.onclick = () => { seg.flipX = !seg.flipX; renderBeatsUI(); drawMainPreview(seg.start); scheduleAutoSave(); };
+      const playOneBtn = document.createElement('button'); playOneBtn.type = 'button'; playOneBtn.className = 'small-btn'; playOneBtn.textContent = '👁️ Xem'; playOneBtn.onclick = () => playSingleBeat(seg);
+      const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'small-btn red'; delBtn.textContent = '🗑️'; delBtn.disabled = plan.length <= 1;
+      delBtn.onclick = () => { if (plan.length <= 1) return; plan.splice(arrIdx, 1); rebalancePlanDurations(); renderBeatsUI(); drawMainPreview(0); scheduleAutoSave(); };
+      btnGroup.append(pickBtn, asmrBtn, mirrorBtn, playOneBtn, delBtn);
+
+      const ctrlBox = document.createElement('div'); ctrlBox.className = 'scene-ctrl-box';
+      const durRow = document.createElement('div'); durRow.className = 'dur-edit-row'; durRow.innerHTML = `<span>⏱️ Thời lượng:</span>`;
+      const durInput = document.createElement('input'); durInput.type = 'number'; durInput.step = '0.1'; durInput.min = '0.4'; durInput.value = seg.dur.toFixed(2);
+      const applyDurBtn = document.createElement('button'); applyDurBtn.type = 'button'; applyDurBtn.className = 'small-btn green'; applyDurBtn.textContent = '✓ Khóa giây';
+      applyDurBtn.onclick = () => { const val = parseFloat(durInput.value); if (isNaN(val) || val < 0.4) return alert('Nhập số giây >= 0.4s!'); seg.dur = Number(val.toFixed(2)); seg.lockedDur = true; rebalancePlanDurations(); renderBeatsUI(); drawMainPreview(seg.start); scheduleAutoSave(); };
+      const unlockDurBtn = document.createElement('button'); unlockDurBtn.type = 'button'; unlockDurBtn.className = 'small-btn dark'; unlockDurBtn.textContent = seg.lockedDur ? '🔓 Mở tự chia' : '🎵 Tự chia';
+      unlockDurBtn.onclick = () => { seg.lockedDur = false; rebalancePlanDurations(); renderBeatsUI(); scheduleAutoSave(); };
+      durRow.append(durInput, applyDurBtn, unlockDurBtn);
+
+      const fxGrid = document.createElement('div'); fxGrid.className = 'scene-fx-grid';
+      fxGrid.innerHTML = `
+        <div><label>🎞️ Chuyển cảnh</label><select class="sc-trans"><option value="cut">⚡ Cắt dứt khoát</option><option value="fade">🌫️ Hòa tan 0.2s</option><option value="slide">💨 Trượt mượt</option><option value="flash">📸 Flash</option></select></div>
+        <div><label>🎥 Quay ra/vô</label><select class="sc-motion"><option value="ai-stabilize">🧲 Chống rung AI</option><option value="smart-reframe">🖼️ Tự căn khung</option><option value="gimbal-sway">🎥 Gimbal tiến lùi</option><option value="dolly-in">🔍 Tiến sát vào</option><option value="dolly-out">🔭 Kéo lùi ra</option><option value="breath-all">🫁 Nhịp thở Bass</option><option value="auto-pan">📹 Lia ngang</option><option value="smooth">🌿 Đứng êm</option></select></div>
+        <div><label>✨ Bộ lọc</label><select class="sc-filter"><option value="fb-cinematic">🍽️ Cinematic F&B</option><option value="tropical-sun">🌴 Nắng Nhiệt Đới</option><option value="4k-sharp">🔥 4K Sắc Nét</option><option value="fresh-clear">✨ Tươi Mới</option><option value="rosy-skin">🌸 Da Hồng Hào</option><option value="film-cinematic">🎞️ Film</option><option value="warm-coffee">☕ Nâu Ấm</option><option value="bw-moody">🖤 Đen Trắng</option><option value="none">🚫 Màu Gốc</option></select></div>`;
+      const selTrans = fxGrid.querySelector('.sc-trans'), selMotion = fxGrid.querySelector('.sc-motion'), selFilter = fxGrid.querySelector('.sc-filter');
+      selTrans.value = seg.transIn || 'cut'; selMotion.value = seg.motionMode || 'gimbal-sway'; selFilter.value = seg.filterId || '4k-sharp';
+      selTrans.onchange = () => { seg.transIn = selTrans.value; drawMainPreview(seg.start + 0.08); scheduleAutoSave(); };
+      selMotion.onchange = () => { seg.motionMode = selMotion.value; drawMainPreview(seg.start + 0.2); scheduleAutoSave(); };
+      selFilter.onchange = () => { seg.filterId = selFilter.value; drawMainPreview(seg.start); scheduleAutoSave(); };
+
+      const hookOpts = document.createElement('div'); hookOpts.className = 'hook-opts';
+      const lblHook = document.createElement('label'), chkHook = document.createElement('input'); chkHook.type = 'checkbox'; chkHook.checked = !!seg.isHook;
+      chkHook.onchange = () => { seg.isHook = chkHook.checked; if (seg.isHook) seg.subTitle = ''; renderBeatsUI(); drawMainPreview(seg.start); scheduleAutoSave(); };
+      lblHook.append(chkHook, document.createTextNode('Hiện câu Hook ở cảnh này'));
+      const lblMusic = document.createElement('label'); lblMusic.style.color = '#7dd3fc';
+      const chkMusic = document.createElement('input'); chkMusic.type = 'checkbox'; chkMusic.checked = !!seg.playMusic; chkMusic.style.accentColor = '#38bdf8';
+      chkMusic.onchange = () => { seg.playMusic = chkMusic.checked; if (!seg.playMusic) seg.lockedDur = true; rebalancePlanDurations(); renderBeatsUI(); drawMainPreview(seg.start); scheduleAutoSave(); };
+      lblMusic.append(chkMusic, document.createTextNode(seg.playMusic ? 'Chạy nhạc bài hát' : '🔇 Tắt nhạc'));
+      hookOpts.append(lblHook, lblMusic);
+
+      const subWrap = document.createElement('div'); subWrap.className = 'input-x'; subWrap.style.marginBottom = '6px';
+      const subInput = document.createElement('input'); subInput.type = 'text'; subInput.style.fontSize = '12px'; subInput.style.padding = '7px 30px 7px 9px';
+      subInput.placeholder = '🏷️ Tiêu đề riêng của cảnh này...'; subInput.value = seg.subTitle || '';
+      subInput.oninput = () => { seg.subTitle = subInput.value; drawMainPreview(seg.start); scheduleAutoSave(); };
+      const subClear = document.createElement('button'); subClear.type = 'button'; subClear.className = 'clear-x'; subClear.textContent = '✕';
+      subClear.onclick = () => { seg.subTitle = ''; subInput.value = ''; drawMainPreview(seg.start); scheduleAutoSave(); };
+      subWrap.append(subInput, subClear);
+
+      const volGrid = document.createElement('div'); volGrid.className = 'vol-grid';
+      volGrid.innerHTML = `<div class="vol-item"><label>🎤 Tiếng gốc (Auto-ASMR): <b class="ov-lbl">${seg.origVol}%</b></label><input type="range" min="0" max="100" step="5" value="${seg.origVol}" class="ov-sl" /></div><div class="vol-item"><label>🎵 Tiếng nhạc: <b class="mv-lbl">${seg.musicVol}%</b></label><input type="range" min="0" max="100" step="5" value="${seg.musicVol}" class="mv-sl" ${!seg.playMusic ? 'disabled' : ''} /></div><div class="vol-item" style="grid-column:1/-1;"><label>🎨 Độ mạnh bộ lọc: <b class="fa-lbl">${seg.filterAmt ?? 65}%</b></label><input type="range" min="30" max="100" step="5" value="${seg.filterAmt ?? 65}" class="fa-sl" /></div>`;
+      const ovSl = volGrid.querySelector('.ov-sl'), ovLbl = volGrid.querySelector('.ov-lbl'), mvSl = volGrid.querySelector('.mv-sl'), mvLbl = volGrid.querySelector('.mv-lbl'), faSl = volGrid.querySelector('.fa-sl'), faLbl = volGrid.querySelector('.fa-lbl');
+      ovSl.oninput = () => { seg.origVol = parseInt(ovSl.value, 10); ovLbl.textContent = `${seg.origVol}%`; scheduleAutoSave(); };
+      mvSl.oninput = () => { seg.musicVol = parseInt(mvSl.value, 10); mvLbl.textContent = `${seg.musicVol}%`; scheduleAutoSave(); };
+      faSl.oninput = () => { seg.filterAmt = parseInt(faSl.value, 10); faLbl.textContent = `${seg.filterAmt}%`; drawMainPreview(seg.start); scheduleAutoSave(); };
+      asmrBtn.onclick = () => { if (seg.origVol > 0) { seg.origVol = 0; seg.musicVol = 100; } else { seg.origVol = 90; seg.musicVol = 50; } renderBeatsUI(); scheduleAutoSave(); };
+
+      ctrlBox.append(durRow, fxGrid, hookOpts, subWrap, volGrid);
+
+      const rangeLabel = document.createElement('label'); rangeLabel.style.marginTop = '6px';
+      const slider = document.createElement('input'); slider.type = 'range'; slider.min = 0; slider.step = 0.05;
+      const durKnown = seg.blobKey && videoDurationCache[seg.blobKey] ? videoDurationCache[seg.blobKey] : 10;
+      slider.max = Math.max(0, durKnown - seg.dur).toFixed(2); slider.value = seg.trimStart;
+      rangeLabel.textContent = seg.blobKey ? `Lấy từ giây ${seg.trimStart.toFixed(2)}s ➔ ${(seg.trimStart + seg.dur).toFixed(2)}s` : 'Đang dùng: Nền Đen';
+
+      const stripWrap = document.createElement('div'); stripWrap.className = 'strip-wrap';
+      const reasonBox = document.createElement('div'); reasonBox.className = 'ai-reason'; reasonBox.textContent = seg.aiReason || '';
+
+      function syncBeatUiAfterPick() {
+        const maxStart = Math.max(0, (videoDurationCache[seg.blobKey] || 10) - seg.dur);
+        slider.max = maxStart.toFixed(2); slider.value = seg.trimStart;
+        rangeLabel.textContent = `Lấy từ giây ${seg.trimStart.toFixed(2)}s ➔ ${(seg.trimStart + seg.dur).toFixed(2)}s`;
+        reasonBox.textContent = seg.aiReason || '';
+        highlightStripNearest(stripWrap, seg.trimStart, maxStart); drawThumbFromStripOrBlack(seg);
+      }
+
+      async function populateStrip() {
+        stripWrap.innerHTML = '';
+        if (!seg.blobKey || !blobStore[seg.blobKey]) { drawThumbFromStripOrBlack(seg); return; }
+        const items = await enqueueScanStrip(seg.blobKey);
+        const maxStart = Math.max(0, (videoDurationCache[seg.blobKey] || 10) - seg.dur);
+        slider.max = maxStart.toFixed(2); if (seg.trimStart > maxStart) seg.trimStart = 0; slider.value = seg.trimStart;
+        rangeLabel.textContent = `Lấy từ giây ${seg.trimStart.toFixed(2)}s ➔ ${(seg.trimStart + seg.dur).toFixed(2)}s`;
+        stripWrap.innerHTML = '';
+        items.forEach(it => {
+          const itemT = Math.min(maxStart, it.t), div = document.createElement('div');
+          div.className = 'strip-item'; div.dataset.time = itemT.toFixed(2);
+          div.innerHTML = `<img src="${it.dataUrl}" /><span class="strip-time">${itemT.toFixed(1)}s</span>`;
+          div.onclick = async () => {
+            seg.trimStart = Number(itemT.toFixed(2)); seg.hasPicked = true; syncBeatUiAfterPick();
+            await loadStageVideoKey(seg.blobKey, seg.trimStart); renderCompositeFrame(pCtx, seg.start, 720, 1280, seg, sharedStageVideo, true); scheduleAutoSave();
+          };
+          stripWrap.appendChild(div);
+        });
+        highlightStripNearest(stripWrap, seg.trimStart, maxStart); drawThumbFromStripOrBlack(seg);
+      }
+
+      pickInput.onchange = async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        const k = `custom_${seg.idx}_${Date.now()}`;
+        blobStore[k] = f; seg.blobKey = k; seg.customVideo = true; seg.borrowedHook = false; seg.trimStart = 0; seg.hasPicked = false;
+        await populateStrip(); await loadStageVideoKey(seg.blobKey, 0); renderCompositeFrame(pCtx, seg.start, 720, 1280, seg, sharedStageVideo, true); scheduleAutoSave();
+      };
+
+      let isSliding = false;
+      slider.oninput = async () => {
+        seg.trimStart = parseFloat(slider.value); seg.hasPicked = true;
+        const maxStart = Math.max(0, (videoDurationCache[seg.blobKey] || 10) - seg.dur);
+        rangeLabel.textContent = `Lấy từ giây ${seg.trimStart.toFixed(2)}s ➔ ${(seg.trimStart + seg.dur).toFixed(2)}s`;
+        highlightStripNearest(stripWrap, seg.trimStart, maxStart); scheduleAutoSave();
+        if (!seg.blobKey || isSliding) return; isSliding = true;
+        await loadStageVideoKey(seg.blobKey, seg.trimStart);
+        const tc = thumb.getContext('2d'); if (sharedStageVideo.videoWidth > 0) drawCover(tc, sharedStageVideo, 156, 276);
+        renderCompositeFrame(pCtx, seg.start, 720, 1280, seg, sharedStageVideo, true); isSliding = false;
+      };
+
+      right.append(btnGroup, pickInput, ctrlBox, rangeLabel, slider);
+      top.append(thumb, right); card.append(top, stripWrap, reasonBox); box.appendChild(card);
+      populateStrip();
+    });
+  }
+
+  function drawPerBeatSubtitle(ctx, seg, dt, W, H) {
+    const txt = (seg.subTitle || '').trim(); if (!txt) return;
+    const sc = W / 720, alpha = Math.min(1, dt / 0.15), pos = subPosSelect.value;
+    ctx.save(); ctx.globalAlpha = alpha; ctx.font = `800 ${Math.round(30 * sc)}px "Be Vietnam Pro", sans-serif`; ctx.textBaseline = 'middle';
+    const tw = Math.min(W - 80 * sc, ctx.measureText(txt).width + 44 * sc), th = 54 * sc;
+    let bx = 38 * sc, by = H * 0.78, align = 'left';
+    if (pos === 'top-left') by = H * 0.16; else if (pos === 'bottom-center') { bx = (W - tw) / 2; by = H * 0.80; align = 'center'; }
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.58)'; fillRoundedRectCompat(ctx, bx, by, tw, th, 14 * sc); ctx.fill();
+    ctx.lineWidth = 1.5 * sc; ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = align; ctx.fillText(txt, align === 'center' ? W / 2 : bx + 22 * sc, by + th / 2 + 1 * sc);
+    ctx.restore();
+  }
+
+  function ensureHelperCanvases(W, H) {
+    if (!workCanvas) workCanvas = document.createElement('canvas');
+    if (workCanvas.width !== W || workCanvas.height !== H) { workCanvas.width = W; workCanvas.height = H; }
+    if (!prevBeatFrameCanvas) prevBeatFrameCanvas = document.createElement('canvas');
+    if (prevBeatFrameCanvas.width !== W || prevBeatFrameCanvas.height !== H) { prevBeatFrameCanvas.width = W; prevBeatFrameCanvas.height = H; prevBeatIdxRender = -1; hasValidPrevFrame = false; }
+  }
+
+  function drawSourceToFrame(ctx, seg, t, W, H, drawFn, isPreviewStage = false) {
+    const tpl = getCurrentTemplate();
+    ensureHelperCanvases(W, H);
+
+    if (prevBeatIdxRender !== seg.idx) {
+      if (prevBeatIdxRender !== -1 && seg.idx === prevBeatIdxRender + 1) { prevBeatFrameCanvas.getContext('2d').drawImage(workCanvas, 0, 0, W, H); hasValidPrevFrame = true; }
+      else hasValidPrevFrame = false;
+      prevBeatIdxRender = seg.idx;
+    }
+
+    const wCtx2d = workCanvas.getContext('2d', { alpha: false });
+    if (!seg.blobKey || !drawFn) { drawBlackPlaceholder(wCtx2d, seg, W, H); ctx.drawImage(workCanvas, 0, 0, W, H); return; }
+
+    const mode = seg.motionMode || 'gimbal-sway', transMode = seg.transIn || 'cut', filterId = seg.filterId || '4k-sharp', filterAmt = seg.filterAmt ?? 65;
+    const dt = Math.max(0, t - seg.start), musicT = seg.playMusic && seg.musicStart !== null ? (seg.musicStart + dt) : 0, breath = seg.playMusic ? getBreathAt(musicT) : 0;
+    const hookInfo = getHookGroupTiming(seg, t), hookTotal = hookInfo ? hookInfo.groupDur : 2.5;
+    const fx = window.MOTION_FX.compute(mode, seg, t, W, H, breath, hookTotal);
+
+    wCtx2d.fillStyle = '#000'; wCtx2d.fillRect(0, 0, W, H);
+    wCtx2d.save(); wCtx2d.imageSmoothingEnabled = true; wCtx2d.imageSmoothingQuality = 'high';
+    if (tpl && tpl.bwFirst3s && seg.isHook) wCtx2d.filter = 'grayscale(100%)';
+    wCtx2d.translate(W / 2 + fx.tx, H / 2 + fx.ty);
+    if (fx.rotRad) wCtx2d.rotate(fx.rotRad);
+    const antiReupZoom = seg.borrowedHook ? 1.04 : 1.0;
+    wCtx2d.scale(fx.zoom * antiReupZoom * (seg.flipX ? -1 : 1), fx.zoom * antiReupZoom);
+    wCtx2d.translate(-W / 2, -H / 2); drawFn(wCtx2d, W, H); wCtx2d.restore();
+
+    if (seg.borrowedHook) { wCtx2d.fillStyle = 'rgba(255, 244, 230, 0.045)'; wCtx2d.fillRect(0, 0, W, H); }
+    if (fx.introDarkness > 0.01) { wCtx2d.fillStyle = `rgba(0,0,0,${fx.introDarkness.toFixed(2)})`; wCtx2d.fillRect(0, 0, W, H); }
+    if (fx.flashAlpha > 0.01 && !(tpl && tpl.bwFirst3s && seg.isHook)) { wCtx2d.fillStyle = `rgba(255,255,255,${Math.min(0.2, fx.flashAlpha).toFixed(2)})`; wCtx2d.fillRect(0, 0, W, H); }
+    if (filterId !== 'none' && window.FILTERS_WEBGL) window.FILTERS_WEBGL.applyToCanvas(workCanvas, wCtx2d, W, H, filterId, filterAmt);
+
+    window.MOTION_FX.drawTransition(ctx, transMode, dt, 0.22, W, H, hasValidPrevFrame ? prevBeatFrameCanvas : null, workCanvas);
+
+    // Gọi sóng nhạc trực tiếp từ visualizer.js
+    if (seg.playMusic && window.AUDIO_VIZ && window.AUDIO_VIZ.draw) {
+      window.AUDIO_VIZ.draw(ctx, musicT, W, H, vizStyleSelect.value, vizColorSelect.value);
+    }
+
+    const segForTpl = { ...seg, beatNote: seg.subTitle || '' }, segInfo = { seg: segForTpl, dt, bodyBeatIdx: getNonHookIndex(seg) };
+    if (tpl && tpl.render) {
+      if (seg.isHook && hookInfo) renderHookWithVisualStyle(ctx, tpl, hookInfo.localT, W, H, getHookData(), hookInfo.groupDur, segInfo, isPreviewStage);
+      else if (!seg.isHook && tpl.renderOnNonHook) tpl.render(ctx, t, W, H, getHookData(), 0, segInfo);
+    }
+    if (!seg.isHook && seg.subTitle && (!tpl || !tpl.renderOnNonHook)) drawPerBeatSubtitle(ctx, seg, dt, W, H);
+  }
+
+  function renderCompositeFrame(ctx, t, W, H, singleSegOverride, videoSourceEl, isPreviewStage = false) {
+    let seg = singleSegOverride || plan[0];
+    if (!singleSegOverride) for (const s of plan) if (t >= s.start && t < s.end) { seg = s; break; }
+    const hasVid = seg && seg.blobKey && videoSourceEl && videoSourceEl.videoWidth > 0;
+    if (seg) drawSourceToFrame(ctx, seg, t, W, H, hasVid ? (c, w, h) => drawCover(c, videoSourceEl, w, h) : null, isPreviewStage);
+  }
+
+  function drawMainPreview(t) { renderCompositeFrame(pCtx, t, 720, 1280, null, currentStageBlobKey ? sharedStageVideo : null, true); }
+
+  function stopPreviewPlayback() { isPlayingPreview = false; activeSingleSeg = null; playAllBtn.textContent = '▶️ Phát Duyệt'; musicAudioEl.pause(); sharedStageVideo.pause(); cancelAnimationFrame(animId); }
+
+  async function startPreviewFrom(startT, singleSeg = null) {
+    activeSingleSeg = singleSeg; previewTime = startT; lastPlayingIdx = -1; prevBeatIdxRender = -1; hasValidPrevFrame = false;
+    isPlayingPreview = true; playAllBtn.textContent = '⏸️ Tạm Dừng';
+    let seg = singleSeg || plan[0]; if (!singleSeg) for (const s of plan) if (startT >= s.start && startT < s.end) { seg = s; break; }
+    if (seg && seg.blobKey) {
+      sharedStageVideo.muted = seg.origVol <= 0; sharedStageVideo.volume = Math.max(0, Math.min(1, seg.origVol / 100));
+      await loadStageVideoKey(seg.blobKey, seg.trimStart + Math.max(0, startT - seg.start)); sharedStageVideo.play().catch(() => {});
+    }
+    if (seg && seg.playMusic && seg.musicStart !== null) {
+      musicAudioEl.volume = Math.max(0, Math.min(1, seg.musicVol / 100)); musicAudioEl.currentTime = seg.musicStart + Math.max(0, startT - seg.start); musicAudioEl.play().catch(() => {});
+    } else { try { const p = musicAudioEl.play(); if (p && p.then) p.then(() => { if (!seg?.playMusic) musicAudioEl.pause(); }).catch(() => {}); } catch {} }
+    lastWallTs = performance.now(); cancelAnimationFrame(animId); previewLoop();
+  }
+
+  async function playSingleBeat(seg) { previewCanvas.scrollIntoView({ behavior: 'smooth', block: 'center' }); await startPreviewFrom(seg.start, seg); }
+
+  function previewLoop() {
+    if (!isPlayingPreview || !plan.length) return;
+    const now = performance.now(), dtWall = Math.min(0.1, (now - lastWallTs) / 1000);
+    lastWallTs = now; previewTime += dtWall;
+    const totalDur = plan[plan.length - 1].end, stopLimit = activeSingleSeg ? activeSingleSeg.end : totalDur;
+    if (previewTime >= stopLimit) { previewTime = activeSingleSeg ? activeSingleSeg.start : 0; stopPreviewPlayback(); syncPreviewBarRange(); drawMainPreview(previewTime); return; }
+    previewSeekBar.value = previewTime.toFixed(2); previewTimeLabel.textContent = `${fmtSec(previewTime)} / ${fmtSec(totalDur)}`;
+    let seg = activeSingleSeg || plan[0]; if (!activeSingleSeg) for (const s of plan) if (previewTime >= s.start && previewTime < s.end) { seg = s; break; }
+    if (seg.idx !== lastPlayingIdx && !switchingStage) {
+      lastPlayingIdx = seg.idx; sharedStageVideo.muted = seg.origVol <= 0; sharedStageVideo.volume = Math.max(0, Math.min(1, seg.origVol / 100));
+      if (seg.playMusic && seg.musicStart !== null) {
+        musicAudioEl.volume = Math.max(0, Math.min(1, seg.musicVol / 100)); const targetM = seg.musicStart + Math.max(0, previewTime - seg.start);
+        if (Math.abs(musicAudioEl.currentTime - targetM) > 0.2 || musicAudioEl.paused) { musicAudioEl.currentTime = targetM; musicAudioEl.play().catch(() => {}); }
+      } else musicAudioEl.pause();
+      if (seg.blobKey) {
+        const targetV = seg.trimStart + Math.max(0, previewTime - seg.start);
+        if (currentStageBlobKey === seg.blobKey) { sharedStageVideo.currentTime = targetV; if (sharedStageVideo.paused) sharedStageVideo.play().catch(() => {}); }
+        else { switchingStage = true; loadStageVideoKey(seg.blobKey, targetV).then(() => { sharedStageVideo.play().catch(() => {}); switchingStage = false; }); }
+      } else sharedStageVideo.pause();
+    }
+    if (activeSingleSeg) renderCompositeFrame(pCtx, previewTime, 720, 1280, activeSingleSeg, activeSingleSeg.blobKey ? sharedStageVideo : null, true);
+    else drawMainPreview(previewTime);
+    animId = requestAnimationFrame(previewLoop);
+  }
+
+  async function to48kStereoBuffer(audioBuf) {
+    if (audioBuf.sampleRate === 48000 && audioBuf.numberOfChannels === 2) return audioBuf;
+    const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, Math.max(1, Math.ceil(audioBuf.duration * 48000)), 48000);
+    const src = off.createBufferSource(); src.buffer = audioBuf; src.connect(off.destination); src.start(0); return await off.startRendering();
+  }
+
+  // AUTO-ASMR ENHANCEMENT: Lọc bớt ù trầm nền (<155Hz), làm sáng trung-cao cho tiếng đá rơi/rót nước/xèo xèo
+  async function enhanceAsmrBuffer48k(rawBuf) {
+    const sr = 48000;
+    const len = Math.max(1, Math.ceil(rawBuf.duration * sr));
+    const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, len, sr);
+    const src = off.createBufferSource();
+    src.buffer = rawBuf;
+
+    const hp = off.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 155; hp.Q.value = 0.7;
+
+    const midBright = off.createBiquadFilter();
+    midBright.type = 'peaking'; midBright.frequency.value = 3600; midBright.Q.value = 0.9; midBright.gain.value = 4.5;
+
+    const airShelf = off.createBiquadFilter();
+    airShelf.type = 'highshelf'; airShelf.frequency.value = 7500; airShelf.gain.value = 3.0;
+
+    const comp = off.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 3.2; comp.attack.value = 0.004; comp.release.value = 0.12;
+
+    src.connect(hp); hp.connect(midBright); midBright.connect(airShelf); airShelf.connect(comp); comp.connect(off.destination);
+    src.start(0);
+    return await off.startRendering();
+  }
+
+  async function extractClipAsmr48k(blobKey, trimStart, dur) {
+    const startSec = Math.max(0, trimStart), endSec = startSec + Math.max(0.1, dur), sr = 48000, targetLen = Math.max(1, Math.round(dur * sr));
+    let rawAsmr = null;
+    try {
+      const MB = await getMediabunny(), inp = new MB.Input({ formats: MB.ALL_FORMATS, source: new MB.BlobSource(blobStore[blobKey]) });
+      try {
+        const aTrack = await inp.getPrimaryAudioTrack();
+        if (aTrack && await aTrack.canDecode()) {
+          const sink = new MB.AudioBufferSink(aTrack), chunks = [];
+          for await (const { buffer, timestamp } of sink.buffers(Math.max(0, startSec - 0.05), endSec + 0.05)) chunks.push({ buffer, timestamp });
+          if (chunks.length > 0) {
+            const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, targetLen, sr);
+            for (const ch of chunks) {
+              const src = off.createBufferSource(); src.buffer = ch.buffer; src.connect(off.destination);
+              const relStart = ch.timestamp - startSec;
+              if (relStart >= 0) src.start(relStart); else if (-relStart < ch.buffer.duration) src.start(0, -relStart);
+            }
+            rawAsmr = await off.startRendering();
+          }
+        }
+      } finally { inp.dispose(); }
+    } catch {}
+    if (!rawAsmr) {
+      try {
+        const tmpOff = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 48000, 48000);
+        const fullClip = await tmpOff.decodeAudioData(await blobStore[blobKey].arrayBuffer());
+        rawAsmr = sliceAudioBuffer(fullClip, startSec, endSec);
+      } catch { return null; }
+    }
+    return rawAsmr ? await enhanceAsmrBuffer48k(rawAsmr) : null;
+  }
+
+  async function buildMixedExportAudio(totalDur) {
+    const sr = 48000, totalSamples = Math.max(1, Math.round(totalDur * sr));
+    const outL = new Float32Array(totalSamples), outR = new Float32Array(totalSamples);
+    const music48k = await to48kStereoBuffer(decodedBuffer), mL = music48k.getChannelData(0), mR = music48k.getChannelData(1);
+    const fadeSamples = Math.round(0.01 * sr); let asmrMixedCount = 0;
+
+    for (const seg of plan) {
+      const sStart = Math.round(seg.start * sr), sEnd = Math.min(totalSamples, Math.round(seg.end * sr)), count = sEnd - sStart;
+      if (count <= 0) continue;
+      let hasRealAsmr = false, cL = null, cR = null, autoBoost = 1.0;
+      if (seg.blobKey && seg.origVol > 0) {
+        const asmrBuf = await extractClipAsmr48k(seg.blobKey, seg.trimStart, seg.dur);
+        if (asmrBuf) {
+          cL = asmrBuf.getChannelData(0); cR = asmrBuf.getChannelData(1);
+          let peak = 0; for (let i = 0; i < Math.min(count, cL.length); i++) peak = Math.max(peak, Math.abs(cL[i]), Math.abs(cR[i]));
+          if (peak > 0.003) { autoBoost = Math.min(5.2, 0.88 / peak); hasRealAsmr = true; asmrMixedCount++; }
+        }
+      }
+      if (seg.playMusic && seg.musicStart !== null && seg.musicVol > 0) {
+        let gain = seg.musicVol / 100; if (hasRealAsmr && gain > 0.62) gain *= 0.70;
+        const mStart = Math.round(seg.musicStart * sr);
+        for (let i = 0; i < count; i++) {
+          const mi = mStart + i;
+          if (mi >= 0 && mi < mL.length) {
+            let env = 1; if (i < fadeSamples) env = i / fadeSamples; else if (i > count - fadeSamples) env = (count - i) / fadeSamples;
+            outL[sStart + i] += mL[mi] * gain * env; outR[sStart + i] += mR[mi] * gain * env;
+          }
+        }
+      }
+      if (hasRealAsmr && cL) {
+        const gain = (seg.origVol / 100) * autoBoost;
+        for (let i = 0; i < Math.min(count, cL.length); i++) {
+          let env = 1; if (i < fadeSamples) env = i / fadeSamples; else if (i > count - fadeSamples) env = (count - i) / fadeSamples;
+          outL[sStart + i] += cL[i] * gain * env; outR[sStart + i] += cR[i] * gain * env;
+        }
+      }
+    }
+    for (let i = 0; i < totalSamples; i++) { outL[i] = Math.tanh(outL[i]); outR[i] = Math.tanh(outR[i]); }
+    const outBuf = new AudioBuffer({ length: totalSamples, numberOfChannels: 2, sampleRate: sr });
+    outBuf.copyToChannel(outL, 0); outBuf.copyToChannel(outR, 1);
+    return { buffer: outBuf, asmrMixedCount };
+  }
+
+  function updateExportProgressUI({ pct, label, cutText, cutState, renderText, renderState, audioText, audioState, sub }) {
+    document.getElementById('exportProgressBox').style.display = 'block';
+    document.getElementById('exportProgressLabel').textContent = label;
+    document.getElementById('exportProgressPct').textContent = `${pct}%`;
+    document.getElementById('exportProgressFill').style.width = `${pct}%`;
+    if (sub) document.getElementById('exportProgressSub').textContent = sub;
+    const cEl = document.getElementById('stepCutEl'), rEl = document.getElementById('stepRenderEl'), aEl = document.getElementById('stepAudioEl');
+    if (cutText) cEl.textContent = cutText; if (cutState !== undefined) cEl.className = `step-item ${cutState}`;
+    if (renderText) rEl.textContent = renderText; if (renderState !== undefined) rEl.className = `step-item ${renderState}`;
+    if (audioText) aEl.textContent = audioText; if (audioState !== undefined) aEl.className = `step-item ${audioState}`;
+  }
+
+  async function shareToIphonePhotos(blob, fileName) {
+    const file = new File([blob], fileName, { type: 'video/mp4' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: fileName }); } catch {} }
+    else alert('Hãy bấm nút Tải file rồi mở Tệp -> Chia sẻ -> Lưu video để vào Ảnh iPhone!');
+  }
+  function triggerDownload(blob, fileName) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName; a.click(); }
+
+  function encodeWAV(buf) {
+    const numCh = Math.min(buf.numberOfChannels, 2), sr = buf.sampleRate, len = buf.length, dataBytes = len * numCh * 2, ab = new ArrayBuffer(44 + dataBytes), v = new DataView(ab);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + dataBytes, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, numCh, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * numCh * 2, true); v.setUint16(32, numCh * 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, dataBytes, true);
+    const chs = Array.from({ length: numCh }, (_, c) => buf.getChannelData(c)); let off = 44;
+    for (let i = 0; i < len; i++) for (let c = 0; c < numCh; c++) { const s = Math.max(-1, Math.min(1, chs[c][i])); v.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true); off += 2; }
+    return new Blob([ab], { type: 'audio/wav' });
+  }
+
+  // =========================================================================
+  // TƯƠNG TÁC CHẠM & KÉO TỪNG MỤC CHỮ TRỰC TIẾP TRÊN MÀN HÌNH VIDEO
+  // =========================================================================
+  let draggingHook = false, dragStartX = 0, dragStartY = 0, dragBaseOx = 0, dragBaseOy = 0;
+
+  previewCanvas.addEventListener('pointerdown', (e) => {
+    if (!plan.length) return;
+    const rect = previewCanvas.getBoundingClientRect();
+    const cx = ((e.clientX - rect.left) / rect.width) * 720, cy = ((e.clientY - rect.top) / rect.height) * 1280;
+    let hit = null;
+    for (let i = lastHookHitBoxes.length - 1; i >= 0; i--) {
+      const b = lastHookHitBoxes[i];
+      if (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) { hit = b; break; }
+    }
+    if (hit) { selectedHookTarget = hit.key; renderHookTargetPills(); }
+    const st = getItemStyle(selectedHookTarget);
+    draggingHook = true; dragStartX = e.clientX; dragStartY = e.clientY; dragBaseOx = st.ox; dragBaseOy = st.oy;
+    previewCanvas.setPointerCapture(e.pointerId); previewCanvas.style.cursor = 'grabbing';
+    drawMainPreview(previewTime || 0);
+  });
+
+  previewCanvas.addEventListener('pointermove', (e) => {
+    if (!draggingHook) return;
+    const rect = previewCanvas.getBoundingClientRect();
+    const dx = (e.clientX - dragStartX) / rect.width, dy = (e.clientY - dragStartY) / rect.height;
+    const st = getItemStyle(selectedHookTarget);
+    st.ox = Math.max(-0.45, Math.min(0.45, Number((dragBaseOx + dx).toFixed(3))));
+    st.oy = Math.max(-0.45, Math.min(0.45, Number((dragBaseOy + dy).toFixed(3))));
+    syncHookStyleUI();
+    const hookSeg = plan.find(s => s.isHook) || plan[0];
+    drawMainPreview((previewTime <= (hookSeg?.end || 2)) ? previewTime : ((hookSeg?.start || 0) + 0.35));
+  });
+
+  function endCanvasDrag(e) {
+    if (!draggingHook) return;
+    draggingHook = false; previewCanvas.style.cursor = 'grab';
+    try { previewCanvas.releasePointerCapture(e.pointerId); } catch {}
+    scheduleAutoSave();
+  }
+  previewCanvas.addEventListener('pointerup', endCanvasDrag);
+  previewCanvas.addEventListener('pointercancel', endCanvasDrag);
+
+  function redrawHookAtCurrentOrHookTime() {
+    if (!plan.length) return;
+    const hookSeg = plan.find(s => s.isHook) || plan[0];
+    const t = (previewTime <= (hookSeg?.end || 2)) ? previewTime : ((hookSeg?.start || 0) + 0.35);
+    previewTime = t; syncPreviewBarRange(); drawMainPreview(t); scheduleAutoSave();
+  }
+
+  document.getElementById('hookScaleSlider').addEventListener('input', (e) => {
+    getItemStyle(selectedHookTarget).scale = Number((parseInt(e.target.value, 10) / 100).toFixed(2));
+    syncHookStyleUI(); redrawHookAtCurrentOrHookTime();
+  });
+  document.getElementById('hookOffsetYSlider').addEventListener('input', (e) => {
+    getItemStyle(selectedHookTarget).oy = Number((parseInt(e.target.value, 10) / 100).toFixed(2));
+    syncHookStyleUI(); redrawHookAtCurrentOrHookTime();
+  });
+  document.querySelectorAll('#hookColorSwatches [data-val]').forEach(btn => {
+    btn.addEventListener('click', () => { getItemStyle(selectedHookTarget).textColor = btn.dataset.val; syncHookStyleUI(); redrawHookAtCurrentOrHookTime(); });
+  });
+  document.getElementById('hookColorPicker').addEventListener('input', (e) => { getItemStyle(selectedHookTarget).textColor = e.target.value; syncHookStyleUI(); redrawHookAtCurrentOrHookTime(); });
+  document.querySelectorAll('#hookBgSwatches [data-val]').forEach(btn => {
+    btn.addEventListener('click', () => { getItemStyle(selectedHookTarget).bgColor = btn.dataset.val; syncHookStyleUI(); redrawHookAtCurrentOrHookTime(); });
+  });
+  document.getElementById('hookBgPicker').addEventListener('input', (e) => { getItemStyle(selectedHookTarget).bgColor = e.target.value; syncHookStyleUI(); redrawHookAtCurrentOrHookTime(); });
+  document.getElementById('resetHookStyleBtn').addEventListener('click', () => {
+    hookItemStyles = { _all: defaultItemStyle() }; selectedHookTarget = '_all';
+    renderHookTargetPills(); redrawHookAtCurrentOrHookTime();
+  });
+
+  // --- GẮN SỰ KIỆN CÒN LẠI ---
+  document.getElementById('toggleSettingsBtn').addEventListener('click', () => {
+    const c = document.getElementById('settingsCard'); c.style.display = c.style.display === 'none' ? 'block' : 'none';
+  });
+
+  geminiKeyInput.value = localStorage.getItem('catamthanh_gemini_key') || '';
+  if (localStorage.getItem('catamthanh_gemini_model')) geminiModelSelect.value = localStorage.getItem('catamthanh_gemini_model');
+  sheetUrlInput.value = localStorage.getItem('catamthanh_sheet_url') || '';
+  sheetFileIdInput.value = localStorage.getItem('catamthanh_sheet_file_id') || '';
+
+  geminiKeyInput.addEventListener('input', () => localStorage.setItem('catamthanh_gemini_key', geminiKeyInput.value.trim()));
+  geminiModelSelect.addEventListener('change', () => localStorage.setItem('catamthanh_gemini_model', geminiModelSelect.value));
+  sheetUrlInput.addEventListener('input', () => localStorage.setItem('catamthanh_sheet_url', sheetUrlInput.value.trim()));
+  sheetFileIdInput.addEventListener('input', () => localStorage.setItem('catamthanh_sheet_file_id', sheetFileIdInput.value.trim()));
+  bossIdeaInput.addEventListener('input', scheduleAutoSave);
+  borrowRefHookChk.addEventListener('change', scheduleAutoSave);
+
+  document.getElementById('toggleKeyBtn').addEventListener('click', () => { geminiKeyInput.type = geminiKeyInput.type === 'password' ? 'text' : 'password'; });
+  document.getElementById('syncSheetBtn').addEventListener('click', () => syncFormulasFromSheet(false));
+  document.getElementById('toggleSheetGuideBtn').addEventListener('click', () => { const b = document.getElementById('sheetGuideBox'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; });
+  document.getElementById('copyGasCodeBtn').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(GAS_TEMPLATE_CODE); document.getElementById('sheetSyncStatus').textContent = '📋 Đã copy Code Apps Script vào bộ nhớ tạm!'; }
+    catch { alert(GAS_TEMPLATE_CODE); }
+  });
+
+  document.getElementById('copyCritiqueBtn').addEventListener('click', async () => {
+    if (!lastCritiqueText) return;
+    try {
+      await navigator.clipboard.writeText(lastCritiqueText);
+      const b = document.getElementById('copyCritiqueBtn'); b.textContent = '✅ Đã Copy!';
+      setTimeout(() => { b.textContent = '📋 Copy Đề Xuất Gửi Cho Dev'; }, 1800);
+    } catch { alert(lastCritiqueText); }
+  });
+
+  document.getElementById('saveCurrentRecipeBtn').addEventListener('click', async () => {
+    if (!sheetUrlInput.value.trim()) {
+      document.getElementById('settingsCard').style.display = 'block';
+      document.getElementById('settingsCard').scrollIntoView({ behavior: 'smooth' });
+      return alert('Hãy dán link Web App Google Sheet vào phần Cài đặt trước nhé!');
+    }
+    const tpl = getCurrentTemplate(), topic = (document.getElementById('topicInput').value || 'Video TikTok').trim();
+    const ok = await saveFormulaToSheet({
+      type: 'both',
+      name: `${topic} (${tpl ? tpl.name.slice(0, 22) : 'Mẫu'})`,
+      category: topic,
+      hookDna: (tpl && tpl.id === 'dynamic-ai-dna') ? normalizeDnaSchema(window.ACTIVE_HOOK_DNA) : null,
+      scenePattern: {
+        templateId: tpl ? tpl.id : '',
+        hookFields: getHookData(),
+        hookItemStyles,
+        vizStyle: vizStyleSelect.value,
+        vizColor: vizColorSelect.value,
+        scenesCount: plan.length,
+        durs: plan.map(s => s.dur),
+        motions: plan.map(s => s.motionMode),
+        trans: plan.map(s => s.transIn),
+        filters: plan.map(s => s.filterId),
+        filterAmts: plan.map(s => s.filterAmt ?? 65)
+      },
+      notes: bossIdeaInput.value.slice(0, 120)
+    });
+    if (ok) alert('✅ Đã lưu mẫu chữ + vị trí kéo + màu sắc lên Google Sheet Lamvideo!');
+    else alert('❌ Chưa lưu được lên Sheet — mở phần ⚙️ API Key & Kho Google Sheet để xem chi tiết lỗi.');
+  });
+
+  document.getElementById('applyDnaJsonBtn').addEventListener('click', () => {
+    try {
+      const parsed = JSON.parse(document.getElementById('hookDnaJsonInput').value);
+      applyHookDnaToUi(parsed);
+      redrawHookAtCurrentOrHookTime();
+    } catch (e) {
+      alert('JSON Hook DNA chưa hợp lệ: ' + e.message);
+    }
+  });
+
+  const sampleHookImgInput = document.getElementById('sampleHookImgInput');
+  document.getElementById('pickSampleHookImgBtn').addEventListener('click', () => sampleHookImgInput.click());
+  sampleHookImgInput.addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const { dataUrl, b64 } = await compressSampleImageToB64(f);
+      sampleHookImgB64 = b64; sampleHookImgDataUrl = dataUrl; sampleHookImgName = f.name || 'Ảnh mẫu Hook';
+      updateSampleHookImgUI(); sampleHookImgInput.value = ''; scheduleAutoSave();
+    } catch (err) { alert('Không đọc được ảnh mẫu: ' + err.message); }
+  });
+  document.getElementById('clearSampleHookImgBtn').addEventListener('click', () => {
+    sampleHookImgB64 = null; sampleHookImgDataUrl = null; sampleHookImgName = '';
+    updateSampleHookImgUI(); scheduleAutoSave();
+  });
+
+  const sampleRefVideoInput = document.getElementById('sampleRefVideoInput');
+  document.getElementById('pickSampleRefVideoBtn').addEventListener('click', () => sampleRefVideoInput.click());
+  sampleRefVideoInput.addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const key = `refvid_${Date.now()}`;
+    blobStore[key] = f;
+    sampleRefVideoMeta = { key, name: f.name || 'Video mẫu dựng', dur: 0, thumbUrl: '' };
+    updateSampleRefVideoUI();
+    const strip = await enqueueScanStrip(key);
+    sampleRefVideoMeta.dur = videoDurationCache[key] || 5;
+    if (strip && strip.length) sampleRefVideoMeta.thumbUrl = strip[0].dataUrl;
+    updateSampleRefVideoUI(); sampleRefVideoInput.value = ''; scheduleAutoSave();
+  });
+  document.getElementById('clearSampleRefVideoBtn').addEventListener('click', () => {
+    sampleRefVideoMeta = null; borrowRefHookChk.checked = false;
+    updateSampleRefVideoUI(); scheduleAutoSave();
+  });
+
+  document.getElementById('pasteTkBtn').addEventListener('click', async () => {
+    try { const txt = await navigator.clipboard.readText(); if (txt) document.getElementById('tkUrlInput').value = txt.trim(); }
+    catch { alert('Hãy chạm vào ô Link rồi bấm Dán nhé!'); }
+  });
+
+  document.getElementById('clearDraftBtn').addEventListener('click', async () => {
+    if (!confirm('Xóa toàn bộ bản nháp hiện tại để làm video mới?')) return;
+    try {
+      const db = await openStudioDB();
+      await new Promise(res => { const tx = db.transaction('drafts', 'readwrite'); tx.objectStore('drafts').delete('current'); tx.oncomplete = res; });
+    } catch {}
+    location.reload();
+  });
+
+  trimStartSlider.addEventListener('input', () => {
+    userManuallyTrimmed = true;
+    trimMusicStart = Math.min(parseFloat(trimStartSlider.value), trimMusicEnd - 0.5);
+    trimStartSlider.value = trimMusicStart.toFixed(1); updateTrimLabels();
+  });
+  trimEndSlider.addEventListener('input', () => {
+    userManuallyTrimmed = true;
+    trimMusicEnd = Math.max(parseFloat(trimEndSlider.value), trimMusicStart + 0.5);
+    trimEndSlider.value = trimMusicEnd.toFixed(1); updateTrimLabels();
+  });
+
+  function setQuickTrim(sec) {
+    if (!rawFullBuffer) return;
+    userManuallyTrimmed = true;
+    const dur = rawFullBuffer.duration;
+    if (sec >= dur) { trimMusicStart = 0; trimMusicEnd = dur; }
+    else { trimMusicStart = Number(((dur - sec) / 2).toFixed(1)); trimMusicEnd = Number((trimMusicStart + sec).toFixed(1)); }
+    trimStartSlider.value = trimMusicStart.toFixed(1); trimEndSlider.value = trimMusicEnd.toFixed(1); updateTrimLabels();
+  }
+  document.getElementById('trimQuick15Btn').addEventListener('click', () => setQuickTrim(15));
+  document.getElementById('trimQuick30Btn').addEventListener('click', () => setQuickTrim(30));
+  document.getElementById('trimQuickFullBtn').addEventListener('click', () => setQuickTrim(99999));
+
+  function stopTrimPreview() {
+    isTrimPlaying = false; trimPreviewAudioEl.pause(); cancelAnimationFrame(trimAnimId);
+    document.getElementById('playTrimBtn').textContent = '▶️ Nghe Thử'; drawWaveformTrimmer(null);
+  }
+  document.getElementById('playTrimBtn').addEventListener('click', () => {
+    if (!rawFullBuffer) return;
+    if (isTrimPlaying) { stopTrimPreview(); return; }
+    isTrimPlaying = true; document.getElementById('playTrimBtn').textContent = '⏸️ Dừng';
+    trimPreviewAudioEl.currentTime = trimMusicStart; trimPreviewAudioEl.play().catch(() => {});
+    const tick = () => {
+      if (!isTrimPlaying) return;
+      if (trimPreviewAudioEl.currentTime >= trimMusicEnd || trimPreviewAudioEl.paused) { stopTrimPreview(); return; }
+      drawWaveformTrimmer(trimPreviewAudioEl.currentTime); trimAnimId = requestAnimationFrame(tick);
+    };
+    trimAnimId = requestAnimationFrame(tick);
+  });
+  document.getElementById('applyTrimBtn').addEventListener('click', async () => {
+    userManuallyTrimmed = true; stopTrimPreview(); await applyTrimmedMusicToApp(true);
+  });
+
+  const addVideoQueueInput = document.getElementById('addVideoQueueInput');
+  document.getElementById('addVideoQueueBtn').addEventListener('click', () => addVideoQueueInput.click());
+  addVideoQueueInput.addEventListener('change', async (e) => {
+    if (e.target.files && e.target.files.length) {
+      await appendVideosToQueue(e.target.files);
+      addVideoQueueInput.value = '';
+    }
+  });
+  document.getElementById('clearVideoQueueBtn').addEventListener('click', () => {
+    videoQueueMeta = []; renderVideoQueueUI(); scheduleAutoSave();
+  });
+
+  templateSelect.addEventListener('change', () => {
+    hookItemStyles = { _all: defaultItemStyle() };
+    selectedHookTarget = '_all';
+    renderTemplateFields();
+    if (plan.length) {
+      const hookSeg = plan.find(s => s.isHook) || plan[0];
+      drawMainPreview(hookSeg ? hookSeg.start + 0.35 : (previewTime || 0));
+    }
+    scheduleAutoSave();
+  });
+  ['qualitySelect', 'fpsSelect', 'deviceMetaSelect', 'vizStyleSelect', 'vizColorSelect', 'subPosSelect'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+      if (plan.length) drawMainPreview(previewTime || 0); scheduleAutoSave();
+    });
+  });
+
+  document.getElementById('aiFillBtn').addEventListener('click', async () => {
+    const tpl = getCurrentTemplate();
+    const tplId = tpl ? tpl.id : 'fallback';
+    const topicVal = document.getElementById('topicInput').value;
+    const generated = generateSmartHookByTopic(topicVal, tplId);
+
+    document.querySelectorAll('.tpl-field').forEach(el => {
+      if (generated[el.dataset.key] !== undefined) el.value = generated[el.dataset.key];
+    });
+
+    if (plan.length) {
+      stopPreviewPlayback();
+      const hookSeg = plan.find(s => s.isHook) || plan[0];
+      const hookT = hookSeg ? hookSeg.start + Math.min(0.45, hookSeg.dur * 0.4) : 0.4;
+      previewTime = hookT; syncPreviewBarRange();
+      if (hookSeg && hookSeg.blobKey) await loadStageVideoKey(hookSeg.blobKey, hookSeg.trimStart + Math.max(0, hookT - hookSeg.start));
+      drawMainPreview(hookT);
+    }
+    scheduleAutoSave();
+  });
+
+  document.getElementById('audioFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    statusText.textContent = '⏳ Đang giải mã & vẽ dãy sóng âm...';
+    try { await loadAudioFromBlob(f, f.name, true); }
+    catch (err) { statusText.textContent = '❌ Lỗi đọc âm thanh: ' + err.message; }
+  });
+
+  document.getElementById('fetchTkBtn').addEventListener('click', async () => {
+    const url = document.getElementById('tkUrlInput').value.trim(); if (!url) return;
+    tkStatus.textContent = '⏳ Đang lấy link video TikTok...';
+    document.getElementById('tkFallback').style.display = 'none';
+    try {
+      const res = await fetch(`https://www.tikwm.com/api/?url=${encodeURIComponent(url)}&hd=1`);
+      const json = await res.json();
+      if (json.code !== 0 || !json.data) throw new Error('Không lấy được dữ liệu.');
+      const fix = u => !u ? '' : (u.startsWith('http') ? u : 'https://www.tikwm.com' + u);
+      const vUrl = fix(json.data.hdplay || json.data.play), aUrl = fix(json.data.music);
+      document.getElementById('tkVidLink').href = vUrl; document.getElementById('tkAudLink').href = aUrl || vUrl;
+      document.getElementById('tkFallback').style.display = 'block';
+
+      tkStatus.textContent = '⏳ Đang kéo video add thẳng vào App...';
+      const vBlob = await (await fetch(vUrl)).blob();
+      await loadAudioFromBlob(vBlob, 'TikTok Không Logo', true);
+      await appendVideosToQueue([new File([vBlob], 'TikTok-Khong-Logo.mp4', { type: 'video/mp4' })]);
+      tkStatus.textContent = '🎉 Đã nạp Nhạc + add vào Danh sách Video (File 1)!';
+    } catch {
+      tkStatus.textContent = '⚠️ Trình duyệt chặn tải trực tiếp — dùng link bên dưới rồi nạp file vào.';
+      document.getElementById('tkFallback').style.display = 'block';
+    }
+  });
+
+  document.getElementById('addBeatBtn').addEventListener('click', () => {
+    if (!decodedBuffer) return;
+    const newIdx = plan.length + 1;
+    const fallbackKey = videoQueueMeta.length ? videoQueueMeta[(newIdx - 1) % videoQueueMeta.length].key : null;
+    plan.push({
+      idx: newIdx, numStr: String(newIdx).padStart(2, '0'), start: 0, end: 0, dur: 2.5,
+      musicStart: 0, energy: 0.7, isHook: false, playMusic: true, lockedDur: false,
+      flipX: false, borrowedHook: false, origVol: 0, musicVol: 100, subTitle: '',
+      motionMode: 'gimbal-sway', transIn: 'fade', filterId: 'fb-cinematic', filterAmt: 65,
+      blobKey: fallbackKey, trimStart: 0, hasPicked: false, customVideo: false, aiReason: '', thumbCanvas: null
+    });
+    rebalancePlanDurations(); renderBeatsUI(); scheduleAutoSave();
+  });
+
+  playAllBtn.addEventListener('click', async () => {
+    if (isPlayingPreview) stopPreviewPlayback();
+    else await startPreviewFrom(previewTime >= (plan[plan.length - 1]?.end || 0) - 0.1 ? 0 : previewTime, null);
+  });
+
+  previewSeekBar.addEventListener('input', async () => {
+    stopPreviewPlayback();
+    previewTime = parseFloat(previewSeekBar.value) || 0;
+    const tot = plan.length ? plan[plan.length - 1].end : 0;
+    previewTimeLabel.textContent = `${fmtSec(previewTime)} / ${fmtSec(tot)}`;
+    let seg = plan[0]; for (const s of plan) if (previewTime >= s.start && previewTime < s.end) { seg = s; break; }
+    if (seg && seg.blobKey) await loadStageVideoKey(seg.blobKey, seg.trimStart + Math.max(0, previewTime - seg.start));
+    drawMainPreview(previewTime);
+  });
+
+  document.getElementById('exportFinalBtn').addEventListener('click', async () => {
+    if (!plan.length || !decodedBuffer) return;
+    stopPreviewPlayback();
+    const btn = document.getElementById('exportFinalBtn'); btn.disabled = true;
+    document.getElementById('saveButtonsBox').style.display = 'none';
+    exportStatus.textContent = '';
+
+    const inputCache = {}, sinkCache = {}, durCache = {};
+    let activeFallbackBlobKey = null, lastValidSample = null;
+    prevBeatIdxRender = -1; hasValidPrevFrame = false;
+
+    try {
+      await document.fonts.ready;
+      const MB = await getMediabunny();
+      const { W, H, bitrate, fps } = getQualitySpec();
+
+      const beatRanges = []; let cumF = 0;
+      plan.forEach(s => {
+        const count = Math.max(2, Math.round(s.dur * fps));
+        beatRanges.push({ seg: s, startF: cumF, endF: cumF + count, count });
+        cumF += count;
+      });
+      const totalFrames = cumF, totalExportDur = totalFrames / fps;
+
+      updateExportProgressUI({
+        pct: 2, label: `🚀 Đang khởi tạo (${W}×${H} • ${fps} FPS)`,
+        cutText: `✂️ Bước 1 (Cắt từng cảnh): Đang mở ${plan.length} cảnh...`, cutState: 'active',
+        renderText: `🎬 Bước 2 (Gộp & Render hiệu ứng từng cảnh): 0% (0/${totalFrames})`, renderState: '',
+        audioText: `🎵 Bước 3 (Auto-ASMR Enhancement + nhạc): Đang chuẩn bị...`, audioState: '',
+        sub: 'Đang giải mã phần cứng độ nét cao...'
+      });
+      document.getElementById('exportProgressBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      const uniqueKeys = [...new Set(plan.map(s => s.blobKey).filter(Boolean))];
+      for (const k of uniqueKeys) {
+        try {
+          const inp = new MB.Input({ formats: MB.ALL_FORMATS, source: new MB.BlobSource(blobStore[k]) });
+          inputCache[k] = inp;
+          const vTrack = await inp.getPrimaryVideoTrack();
+          if (vTrack && await vTrack.canDecode()) {
+            sinkCache[k] = new MB.VideoSampleSink(vTrack);
+            durCache[k] = (await inp.computeDuration()) || 10;
+          }
+        } catch {}
+      }
+
+      const expCanvas = document.createElement('canvas'); expCanvas.width = W; expCanvas.height = H;
+      const eCtx = expCanvas.getContext('2d', { alpha: false });
+
+      const output = new MB.Output({
+        format: new MB.Mp4OutputFormat({ metadataFormat: 'mdta' }),
+        target: new MB.BufferTarget(),
+      });
+
+      const metaOpt = document.getElementById('deviceMetaSelect').value;
+      if (metaOpt !== 'none') {
+        const [make, model, sw] = metaOpt.split('|'), now = new Date();
+        try {
+          output.setMetadataTags({
+            date: now, creationTime: now,
+            raw: {
+              'com.apple.quicktime.make': make, 'com.apple.quicktime.model': model,
+              'com.apple.quicktime.software': sw, 'com.apple.quicktime.creationdate': now.toISOString(),
+            }
+          });
+        } catch {}
+      }
+
+      const videoSource = new MB.CanvasSource(expCanvas, { codec: 'avc', bitrate, keyFrameInterval: 1 });
+      output.addVideoTrack(videoSource, { frameRate: fps });
+
+      const audioSource = new MB.AudioBufferSource({ codec: 'aac', bitrate: 192_000 });
+      output.addAudioTrack(audioSource);
+
+      await output.start();
+
+      const tStart = performance.now();
+      let renderedFrames = 0;
+
+      for (let bIdx = 0; bIdx < beatRanges.length; bIdx++) {
+        const br = beatRanges[bIdx], seg = br.seg;
+        updateExportProgressUI({
+          pct: Math.max(5, Math.round((renderedFrames / totalFrames) * 90)),
+          label: `⚡ Đang dựng Cảnh ${seg.numStr}/${plan.length}`,
+          cutText: `✂️ Bước 1 (Cắt từng cảnh): Cảnh ${seg.numStr}/${plan.length} (${seg.dur.toFixed(2)}s • ${seg.filterId})`,
+          cutState: 'active'
+        });
+
+        if (seg.blobKey && sinkCache[seg.blobKey]) {
+          const maxVidT = Math.max(0.05, (durCache[seg.blobKey] || 10) - 0.04);
+          const timestamps = []; let lastT = 0;
+          for (let f = 0; f < br.count; f++) {
+            const tVal = Math.max(lastT, Math.min(maxVidT, seg.trimStart + (f / fps)));
+            lastT = tVal; timestamps.push(tVal);
+          }
+
+          let fLocal = 0;
+          if (lastValidSample) { try { lastValidSample.close(); } catch {} lastValidSample = null; }
+
+          for await (const sample of sinkCache[seg.blobKey].samplesAtTimestamps(timestamps)) {
+            const globalF = br.startF + fLocal;
+            if (sample) {
+              if (lastValidSample) { try { lastValidSample.close(); } catch {} }
+              lastValidSample = sample;
+            }
+
+            drawSourceToFrame(eCtx, seg, globalF / fps, W, H,
+              lastValidSample ? (c, w, h) => {
+                c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+                const sw = lastValidSample.displayWidth, sh = lastValidSample.displayHeight, sc = Math.max(w / sw, h / sh);
+                lastValidSample.draw(c, (w - sw * sc) / 2, (h - sh * sc) / 2, sw * sc, sh * sc);
+              } : null, false);
+
+            await videoSource.add(globalF / fps, 1 / fps);
+
+            fLocal++; renderedFrames++;
+            if (renderedFrames % 10 === 0 || renderedFrames === totalFrames) {
+              const pct = Math.min(92, Math.round((renderedFrames / totalFrames) * 92));
+              const elapsedSec = (performance.now() - tStart) / 1000, speedFps = renderedFrames / Math.max(0.2, elapsedSec);
+              const etaSec = Math.max(0, Math.round((totalFrames - renderedFrames) / Math.max(1, speedFps)));
+              updateExportProgressUI({
+                pct, label: `🎬 Đang render: ${pct}%`,
+                renderText: `🎬 Bước 2 (Gộp & Render + GPU): ${pct}% (${renderedFrames}/${totalFrames} • ~${Math.round(speedFps)} fps)`,
+                renderState: 'active', sub: `Ước tính còn khoảng ${etaSec} giây — Xin giữ sáng màn hình...`
+              });
+              await new Promise(r => setTimeout(r, 0));
+            }
+          }
+          if (lastValidSample) { try { lastValidSample.close(); } catch {} lastValidSample = null; }
+        } else {
+          for (let fLocal = 0; fLocal < br.count; fLocal++) {
+            const globalF = br.startF + fLocal;
+            if (seg.blobKey && blobStore[seg.blobKey]) {
+              if (activeFallbackBlobKey !== seg.blobKey) {
+                activeFallbackBlobKey = seg.blobKey; exportVideo.src = getBlobUrl(seg.blobKey); await ensureVideoReady(exportVideo);
+              }
+              await seekVideo(exportVideo, seg.trimStart + (fLocal / fps), true);
+            }
+            renderCompositeFrame(eCtx, globalF / fps, W, H, null, seg.blobKey ? exportVideo : null, false);
+            await videoSource.add(globalF / fps, 1 / fps);
+            renderedFrames++;
+
+            if (renderedFrames % 10 === 0 || renderedFrames === totalFrames) {
+              const pct = Math.min(92, Math.round((renderedFrames / totalFrames) * 92));
+              updateExportProgressUI({
+                pct, label: `🎬 Đang render: ${pct}%`,
+                renderText: `🎬 Bước 2 (Gộp & Render): ${pct}% (${renderedFrames}/${totalFrames})`, renderState: 'active'
+              });
+              await new Promise(r => setTimeout(r, 0));
+            }
+          }
+        }
+      }
+
+      updateExportProgressUI({
+        pct: 94, label: '🎵 Đang lọc ù trầm & làm sáng tiếng ASMR...',
+        cutText: `✂️ Bước 1 (Cắt từng cảnh): Đã cắt xong ${plan.length}/${plan.length} cảnh ✓`, cutState: 'done',
+        renderText: `🎬 Bước 2 (Gộp & Render): Đã gộp xong ${totalFrames}/${totalFrames} khung ✓`, renderState: 'done',
+        audioText: '🎵 Bước 3 (Auto-ASMR Enhancement + nhạc): Đang xử lý...', audioState: 'active', sub: 'Lọc nền trầm (<155Hz) & làm sáng dải trung-cao...'
+      });
+
+      const mixRes = await buildMixedExportAudio(totalExportDur);
+      await audioSource.add(mixRes.buffer);
+      await output.finalize();
+
+      finalMp4Blob = new Blob([output.target.buffer], { type: 'video/mp4' });
+      const totalSec = ((performance.now() - tStart) / 1000).toFixed(1);
+      const mbSize = (finalMp4Blob.size / (1024 * 1024)).toFixed(1);
+      updateExportProgressUI({
+        pct: 100, label: '🎉 Hoàn tất 100%!',
+        audioText: `🎵 Bước 3 (Auto-ASMR ${mixRes.asmrMixedCount} cảnh + nhạc): ${totalSec}s (${mbSize} MB) ✓`, audioState: 'done',
+        sub: `Đã xuất video ${W}×${H} siêu nét (${mbSize} MB)! Bấm lưu vào Ảnh iPhone.`
+      });
+
+      document.getElementById('saveButtonsBox').style.display = 'grid';
+      exportStatus.textContent = `🎉 Xuất thành công trong ${totalSec} giây (${mbSize} MB) • Có ${mixRes.asmrMixedCount} cảnh Auto-ASMR!`;
+    } catch (err) {
+      exportStatus.textContent = '❌ Lỗi xuất video: ' + err.message;
+    } finally {
+      if (lastValidSample) { try { lastValidSample.close(); } catch {} }
+      for (const inp of Object.values(inputCache)) { try { inp.dispose(); } catch {} }
+      exportVideo.pause(); exportVideo.removeAttribute('src'); exportVideo.load(); btn.disabled = false;
+    }
+  });
+
+  document.getElementById('saveIphonePhotosBtn').addEventListener('click', () => {
+    if (finalMp4Blob) shareToIphonePhotos(finalMp4Blob, 'IMG_EDIT_HD.mp4');
+  });
+  document.getElementById('downloadMp4Btn').addEventListener('click', () => {
+    if (finalMp4Blob) triggerDownload(finalMp4Blob, 'IMG_EDIT_HD.mp4');
+  });
+
+  renderVideoQueueUI();
+  initTemplates();
+  updateKhoUi();
+  window.addEventListener('DOMContentLoaded', async () => {
+    await restoreDraftOnLoad();
+    if (sheetUrlInput.value.trim()) syncFormulasFromSheet(true);
+  });
+</script>
+</body>
+</html>
