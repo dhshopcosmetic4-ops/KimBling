@@ -46,6 +46,17 @@ window.MOTION_FX = {
       }
     } else if (mode === 'beat-hit') {
       zoom = 1.0 + hitPulse * 0.06; flashAlpha = hitPulse * 0.10;
+    } else if (mode === 'ai-stabilize') {
+      // Chống rung thông minh: bù chuyển động rung cầm tay + zoom biên an toàn 1.08x + lướt êm
+      zoom = 1.08 + easeInOut * 0.07 + breath * 0.012;
+      tx = -Math.sin(t * 7.5) * (W * 0.008) + Math.sin(t * 1.3) * (W * 0.018);
+      ty = -Math.cos(t * 8.2) * (H * 0.006) + Math.cos(t * 1.1) * (H * 0.010);
+      rotRad = -Math.sin(t * 6.4) * 0.35 * (Math.PI / 180);
+    } else if (mode === 'smart-reframe') {
+      // Căn khung thông minh: zoom & dịch nhẹ vào vùng trung tâm/thao tác để giảm vùng tay/mép che khuất
+      zoom = 1.16 + easeInOut * 0.08;
+      tx = Math.sin(t * 0.8 + seg.idx) * (W * 0.032);
+      ty = -H * 0.025 + Math.cos(t * 0.7) * (H * 0.018);
     } else {
       zoom = 1.0 + prog * 0.03;
     }

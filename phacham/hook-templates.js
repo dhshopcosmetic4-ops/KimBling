@@ -137,7 +137,6 @@ window.renderDynamicHookDNA = function (ctx, t, W, H, dna, hookTotal) {
 };
 
 window.HOOK_TEMPLATES = [
-  // MẪU 9 (TỪ ẢNH 1 BẠN GỬI): THÍCH NHƯNG [NGẠI GIÁ ??]
   {
     id: 'ngai-gia-hai-mau',
     name: '💎 Mẫu 9: THÍCH NHƯNG [NGẠI GIÁ ??] (Hộp Vàng Nổi Bật)',
@@ -189,7 +188,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 10 (TỪ ẢNH 2 BẠN GỬI): Đầu tư 5 TỶ / làm Spa đến khi nào / thu hồi Vốn ?
   {
     id: 'dau-tu-5-ty',
     name: '🏢 Mẫu 10: Đầu Tư 5 TỶ / Viết Tay / Hồng Phấn (Y Hình 2)',
@@ -208,7 +206,6 @@ window.HOOK_TEMPLATES = [
 
       ctx.save(); ctx.globalAlpha = fade; ctx.textBaseline = 'middle';
 
-      // Hàng 1: Đầu tư (46px trắng) + 5 TỶ (96px vàng)
       let szLead = Math.round(46 * sc), szBig = Math.round(96 * sc);
       const measureR1 = () => {
         ctx.font = `900 ${szLead}px "Be Vietnam Pro", sans-serif`; const w1 = lead ? ctx.measureText(lead + ' ').width : 0;
@@ -229,7 +226,6 @@ window.HOOK_TEMPLATES = [
         ctx.fillText(big, x1 + r1.w1, y1);
       }
 
-      // Hàng 2: Viết tay vàng nhạt viền đen
       if (mid) {
         ctx.textAlign = 'center';
         const msz = fitFont(ctx, mid, '700 {S}px "Dancing Script", cursive', W - 50 * sc, Math.round(64 * sc), 26);
@@ -239,7 +235,6 @@ window.HOOK_TEMPLATES = [
         ctx.shadowBlur = 0; ctx.fillStyle = '#FEF08A'; ctx.fillText(mid, W / 2, H * 0.28);
       }
 
-      // Hàng 3: Siêu đậm màu hồng phấn nhạt
       if (bot) {
         ctx.textAlign = 'center';
         const bsz = fitFont(ctx, bot, '900 {S}px "Be Vietnam Pro", sans-serif', W - 50 * sc, Math.round(62 * sc), 26);
@@ -251,7 +246,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 11: BỘ VẼ TỰ HỌC TỪ ẢNH MẪU (AI JSON DNA)
   {
     id: 'dynamic-ai-dna',
     name: '🧠 Mẫu AI Tự Học Từ Ảnh Mẫu (Dynamic DNA)',
@@ -264,7 +258,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 1: KHỞI NGHIỆP (VÀNG - TRẮNG)
   {
     id: 'khoi-nghiep-y-hinh',
     name: '🥇 Mẫu 1: Khởi Nghiệp / Câu Chuyện (Vàng - Trắng)',
@@ -335,7 +328,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 8: OOTD GÓC TRÁI
   {
     id: 'ootd-lookbook-trai',
     name: '👗 Mẫu 8: OOTD / Lookbook Góc Trái (LOOK 1, 2, 3...)',
@@ -393,7 +385,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 2: CUTE HỒNG
   {
     id: 'cute-pink-milk',
     name: '🌸 Mẫu 2: Cute Hồng Kẹo Ngọt',
@@ -441,7 +432,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 3: XANH MATCHA
   {
     id: 'mint-matcha-fresh',
     name: '🍵 Mẫu 3: Xanh Matcha Tươi Mát',
@@ -482,7 +472,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 4: REMIX NEON
   {
     id: 'remix-den-trang-chop',
     name: '⚡ Mẫu 4: Remix Đèn Neon Đổi Màu',
@@ -514,7 +503,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 5: CAM RỰC
   {
     id: 'cam-nang-nang-dong',
     name: '🍊 Mẫu 5: Cam Vàng Review Quán Ăn',
@@ -549,7 +537,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 6: BĂNG ĐỎ TIN NÓNG
   {
     id: 'tieu-de-do-tin-nong',
     name: '🚨 Mẫu 6: Băng Đỏ Tin Nóng',
@@ -577,7 +564,6 @@ window.HOOK_TEMPLATES = [
     }
   },
 
-  // MẪU 7: SANG CHẢNH
   {
     id: 'sang-chanh-gold',
     name: '✨ Mẫu 7: Sang Chảnh Vàng Champagne',
@@ -599,6 +585,55 @@ window.HOOK_TEMPLATES = [
       wrapCenterText(ctx, data.main || '', W / 2, H * 0.51, W - 70 * sc, sz * 1.15);
       const ssz = fitFont(ctx, data.sub || '', '700 {S}px "Dancing Script", cursive', W - 70 * sc, Math.round(44 * sc), 22);
       ctx.font = `700 ${ssz}px "Dancing Script", cursive`; ctx.fillStyle = '#FDE68A'; ctx.fillText(data.sub || '', W / 2, H * 0.61);
+      ctx.restore();
+    }
+  },
+
+  {
+    id: 'fb-handwritten-menu',
+    name: '✍️ Mẫu 12: Chữ Viết Tay F&B (Quán Trà / Cà Phê / Món Ngon)',
+    hookDuration: 2.9,
+    fields: [
+      { key: 'badge', label: 'Nhãn nhỏ phía trên', default: '✨ MÓN MỚI LÊN KỆ' },
+      { key: 'main', label: 'Tên món / Câu Hook viết tay', default: 'Ngọt thanh mát lạnh từng ngụm' },
+      { key: 'sub', label: 'Điểm nhấn bên dưới', default: 'Pha chuẩn vị mỗi ngày • Thử ngay!' }
+    ],
+    render: function (ctx, t, W, H, data, hookTotal) {
+      const showUntil = Math.max(0.2, hookTotal); if (t > showUntil) return;
+      const sc = W / 720, fade = t > showUntil - 0.22 ? Math.max(0, (showUntil - t) / 0.22) : Math.min(1, t / 0.22);
+      const floatY = Math.sin(t * 3.2) * 3.5 * sc;
+      ctx.save(); ctx.globalAlpha = fade; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+      const badge = (data.badge || '').trim();
+      if (badge) {
+        const bsz = fitFont(ctx, badge, '800 {S}px "Be Vietnam Pro", sans-serif', W - 120 * sc, Math.round(24 * sc), 16);
+        ctx.font = `800 ${bsz}px "Be Vietnam Pro", sans-serif`;
+        const bw = Math.min(W - 80 * sc, ctx.measureText(badge).width + 44 * sc), bh = 42 * sc;
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.95)';
+        drawRoundBox(ctx, W / 2 - bw / 2, H * 0.37 - bh / 2 + floatY, bw, bh, 21 * sc); ctx.fill();
+        ctx.fillStyle = '#451A03';
+        ctx.fillText(badge, W / 2, H * 0.37 + 1 * sc + floatY);
+      }
+
+      const main = (data.main || '').trim();
+      if (main) {
+        const msz = fitFont(ctx, main, '700 {S}px "Dancing Script", cursive', W - 64 * sc, Math.round(68 * sc), 30);
+        ctx.font = `700 ${msz}px "Dancing Script", cursive`; ctx.lineJoin = 'round';
+        ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 14 * sc;
+        ctx.lineWidth = 7 * sc; ctx.strokeStyle = '#1C1917';
+        wrapCenterText(ctx, main, W / 2, H * 0.475 + floatY, W - 64 * sc, msz * 1.12);
+        ctx.shadowBlur = 0; ctx.fillStyle = '#FEF08A';
+        wrapCenterText(ctx, main, W / 2, H * 0.475 + floatY, W - 64 * sc, msz * 1.12);
+      }
+
+      const sub = (data.sub || '').trim();
+      if (sub) {
+        const ssz = fitFont(ctx, sub, '800 {S}px "Be Vietnam Pro", sans-serif', W - 80 * sc, Math.round(26 * sc), 17);
+        ctx.font = `800 ${ssz}px "Be Vietnam Pro", sans-serif`;
+        ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 10 * sc;
+        ctx.fillStyle = '#FFFFFF';
+        wrapCenterText(ctx, sub, W / 2, H * 0.575 + floatY, W - 80 * sc, ssz * 1.25);
+      }
       ctx.restore();
     }
   }

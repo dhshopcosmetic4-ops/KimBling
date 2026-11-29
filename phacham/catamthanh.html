@@ -439,6 +439,7 @@
             <option value="top-slim">🌊 Dải Mảnh Trên Đỉnh</option>
             <option value="bottom-mirror">✨ Dải Mảnh Gần Đáy</option>
             <option value="left-edge">⚡ Cột Mảnh Sát Mép Trái</option>
+            <option value="beat-flash">⚡ Sáng Theo Nhịp Beat (Flash Overlay)</option>
             <option value="none">🚫 Tắt Sóng Nhạc</option>
           </select>
         </div>
@@ -964,126 +965,6 @@
     const frac = pos - i0, f0 = remixSpecData.frames[i0], f1 = remixSpecData.frames[i1];
     for (let i = 0; i < N; i++) out[i] = f0[i] * (1 - frac) + f1[i] * frac;
     return out;
-  }
-
-  const SPARK_COLORS = ['#38BDF8', '#FB7185', '#FDE047', '#FB923C', '#22D3EE'];
-  function drawFallingNeonSparks(ctx, t, W, H, bass) {
-    const sc = W / 720;
-    ctx.save();
-    for (let i = 0; i < 12; i++) {
-      const seedX = ((i * 197 + 43) % 100) / 100, seedY = ((i * 313 + 79) % 100) / 100;
-      const speed = (0.16 + ((i * 37) % 10) * 0.022) * H, tailLen = (34 + ((i * 23) % 30)) * sc;
-      const x = (0.05 + seedX * 0.90) * W, y = ((seedY * (H + 200 * sc) + t * speed) % (H + 200 * sc)) - 60 * sc;
-      const col = SPARK_COLORS[i % SPARK_COLORS.length];
-      const grad = ctx.createLinearGradient(x, y - tailLen, x, y);
-      grad.addColorStop(0, 'rgba(255,255,255,0)'); grad.addColorStop(0.8, col); grad.addColorStop(1, '#FFFFFF');
-      ctx.globalAlpha = 0.34 + 0.28 * bass; ctx.strokeStyle = grad; ctx.lineWidth = 1.8 * sc;
-      ctx.beginPath(); ctx.moveTo(x, y - tailLen); ctx.lineTo(x, y); ctx.stroke();
-      ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(x, y, (2.2 + bass * 1.4) * sc, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  function getRemixCircleCenter(W, H, posKey) {
-    if (posKey === 'top-left') return { cx: W * 0.21, cy: H * 0.16 };
-    if (posKey === 'top-center') return { cx: W * 0.50, cy: H * 0.17 };
-    if (posKey === 'bottom-center') return { cx: W * 0.50, cy: H * 0.74 };
-    if (posKey === 'bottom-left') return { cx: W * 0.21, cy: H * 0.72 };
-    return { cx: W * 0.50, cy: H * 0.54 };
-  }
-
-  function drawTikTokRemixVisualizer(ctx, t, W, H, withSparks) {
-    const baseSc = W / 720;
-    const scalePct = Math.max(0.4, Math.min(1.15, (parseFloat(document.getElementById('remixScaleSlider')?.value || '58') / 100)));
-    const sc = baseSc * scalePct;
-    const posKey = document.getElementById('remixPosSelect')?.value || 'top-left';
-    const { cx, cy } = getRemixCircleCenter(W, H, posKey);
-
-    const bins = getRemixBinsAt(t), breath = getBreathAt(t);
-    let bass = 0; for (let i = 0; i < 6; i++) bass += bins[i];
-    bass = Math.min(1.0, (bass / 6) * 0.75 + breath * 0.55);
-
-    if (withSparks) drawFallingNeonSparks(ctx, t, W, H, bass);
-
-    const baseR = (92 + bass * 8) * sc;
-    ctx.save();
-
-    const totalPts = 64, pts = [];
-    for (let i = 0; i < totalPts; i++) {
-      const angle = -Math.PI / 2 + (i / totalPts) * Math.PI * 2;
-      const mirrorIdx = i <= 32 ? i : (64 - i);
-      const bVal = bins[Math.min(31, mirrorIdx)];
-      const lobeBoost = (mirrorIdx >= 2 && mirrorIdx <= 10) ? (bass * 0.6 + bVal * 0.8) : bVal;
-      const r = baseR + 4 * sc + Math.pow(Math.max(0, lobeBoost), 1.25) * (95 * sc) + bass * 10 * sc;
-      pts.push({ x: cx + Math.cos(angle) * r, y: cy + Math.sin(angle) * r });
-    }
-
-    const auraGrad = ctx.createLinearGradient(cx, cy - baseR - 105 * sc, cx, cy + baseR + 95 * sc);
-    auraGrad.addColorStop(0, '#FB923C'); auraGrad.addColorStop(0.32, '#FACC15');
-    auraGrad.addColorStop(0.58, '#22D3EE'); auraGrad.addColorStop(0.82, '#EC4899'); auraGrad.addColorStop(1, '#3B82F6');
-
-    ctx.save();
-    ctx.shadowColor = bass > 0.55 ? '#F97316' : '#22D3EE'; ctx.shadowBlur = (16 + bass * 12) * sc;
-    ctx.globalAlpha = 0.42 + bass * 0.30; ctx.fillStyle = auraGrad;
-    ctx.beginPath();
-    for (let i = 0; i < totalPts; i++) {
-      const p0 = pts[i], p1 = pts[(i + 1) % totalPts], mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2;
-      if (i === 0) ctx.moveTo(mx, my); else ctx.quadraticCurveTo(p0.x, p0.y, mx, my);
-    }
-    ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = 0.90; ctx.lineWidth = (3 + bass * 1.5) * sc; ctx.strokeStyle = auraGrad; ctx.stroke();
-    ctx.restore();
-
-    const barCount = 60;
-    for (let i = 0; i < barCount; i++) {
-      const angle = -Math.PI / 2 + (i / barCount) * Math.PI * 2;
-      const sym = i <= barCount / 2 ? i : barCount - i;
-      const bIdx = Math.min(31, Math.floor((sym / (barCount / 2)) * 31));
-      const r0 = baseR + 3 * sc, r1 = r0 + (8 + Math.pow(bins[bIdx], 1.15) * 72 + bass * 9) * sc;
-      const hue = (180 + (sym / (barCount / 2)) * 190 + t * 25) % 360;
-      ctx.strokeStyle = `hsla(${hue}, 95%, 64%, 0.90)`; ctx.lineWidth = Math.max(1.5, 2.8 * sc); ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(cx + Math.cos(angle) * r0, cy + Math.sin(angle) * r0);
-      ctx.lineTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1); ctx.stroke();
-    }
-
-    const discGrad = ctx.createRadialGradient(cx, cy - 16 * sc, 6 * sc, cx, cy, baseR);
-    discGrad.addColorStop(0, '#1e1b4b'); discGrad.addColorStop(0.65, '#090d1a'); discGrad.addColorStop(1, '#020617');
-    ctx.fillStyle = discGrad; ctx.beginPath(); ctx.arc(cx, cy, baseR, 0, Math.PI * 2); ctx.fill();
-
-    const ringGrad = ctx.createLinearGradient(cx - baseR, cy - baseR, cx + baseR, cy + baseR);
-    ringGrad.addColorStop(0, '#22D3EE'); ringGrad.addColorStop(0.5, '#F472B6'); ringGrad.addColorStop(1, '#FACC15');
-    ctx.lineWidth = Math.max(2, 4.5 * sc); ctx.strokeStyle = ringGrad;
-    ctx.beginPath(); ctx.arc(cx, cy, baseR - 2 * sc, 0, Math.PI * 2); ctx.stroke();
-
-    const miniBars = 7, mbW = 4 * sc, mbGap = 3.5 * sc, mbTotal = miniBars * mbW + (miniBars - 1) * mbGap;
-    for (let m = 0; m < miniBars; m++) {
-      const mv = bins[Math.min(31, m * 4)], mh = (5 + mv * 18 + bass * 7) * sc;
-      const mx = cx - mbTotal / 2 + m * (mbW + mbGap), my = cy - 40 * sc - mh / 2;
-      ctx.fillStyle = m % 2 === 0 ? '#38BDF8' : '#FB7185';
-      fillRoundedRectCompat(ctx, mx, my, mbW, mh, 2 * sc); ctx.fill();
-    }
-
-    const rawCenter = (document.getElementById('remixCenterTextInput')?.value || 'Nhạc TikTok | Remix Pro').trim();
-    const parts = rawCenter.split('|').map(s => s.trim()).filter(Boolean);
-    const l1 = parts[0] || 'Nhạc TikTok', l2 = parts[1] || '';
-
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const maxTxtW = baseR * 1.66;
-    let sz1 = Math.round((l2 ? 22 : 26) * sc);
-    ctx.font = `900 ${sz1}px "Be Vietnam Pro", sans-serif`;
-    while (ctx.measureText(l1).width > maxTxtW && sz1 > 9 * baseSc) { sz1 -= 1; ctx.font = `900 ${sz1}px "Be Vietnam Pro", sans-serif`; }
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3.5 * sc; ctx.strokeStyle = '#000000';
-    const y1 = l2 ? (cy + 2 * sc) : (cy + 12 * sc);
-    ctx.strokeText(l1, cx, y1); ctx.fillStyle = '#FFFFFF'; ctx.fillText(l1, cx, y1);
-
-    if (l2) {
-      let sz2 = Math.round(23 * sc);
-      ctx.font = `900 ${sz2}px "Be Vietnam Pro", sans-serif`;
-      while (ctx.measureText(l2).width > maxTxtW && sz2 > 9 * baseSc) { sz2 -= 1; ctx.font = `900 ${sz2}px "Be Vietnam Pro", sans-serif`; }
-      const y2 = cy + 28 * sc;
-      ctx.strokeText(l2, cx, y2); ctx.fillStyle = '#22D3EE'; ctx.fillText(l2, cx, y2);
-    }
-    ctx.restore();
   }
 
   // =========================================================================
@@ -2126,9 +2007,18 @@ function doPost(e) {
       }
 
       let khoPromptBlock = '';
-      if (!sampleHookImgB64 && !hasRefVideo && formulaBank.length > 0) {
-        const recentFormulas = formulaBank.slice(-12).map((f, i) => ({ idx: i, type: f.type, name: f.name, category: f.category, hookDna: f.hookDna || undefined, scenePattern: f.scenePattern || undefined }));
-        khoPromptBlock = `\n📚 KHO CÔNG THỨC ĐÃ LƯU (${recentFormulas.length} mẫu):\n${JSON.stringify(recentFormulas)}`;
+      if (formulaBank.length > 0) {
+        const recentFormulas = formulaBank.slice(-15).map((f, i) => ({
+          idx: i, type: f.type, name: f.name, category: f.category,
+          hookDna: f.hookDna || undefined,
+          scenePattern: f.scenePattern ? {
+            templateId: f.scenePattern.templateId,
+            hookFields: f.scenePattern.hookFields,
+            motions: f.scenePattern.motions,
+            filters: f.scenePattern.filters
+          } : undefined
+        }));
+        khoPromptBlock = `\n📚 KHO HOOK & CÔNG THỨC ĐÃ LƯU (${recentFormulas.length} mẫu — hãy tham khảo/biến tấu phong cách câu chữ & nhịp điệu từ kho để Hook ngắn gọn, cuốn hút hơn kể cả khi chỉ có video thô + nhạc):\n${JSON.stringify(recentFormulas)}`;
       }
 
       const m = audioMetricsCache, musicDur = decodedBuffer.duration;
@@ -2146,12 +2036,13 @@ ${sampleHookGuide}
 ${sampleRefGuide}
 ${khoPromptBlock}
 
-QUY TẮC:
+QUY TẮC & TỰ KIỂM TRA NGẦM TRƯỚC KHI TRẢ JSON:
 1. KHỚP 100% CẢNH & TIÊU ĐỀ: Nhìn kỹ "[Ảnh X]", ghi mô tả ngắn vào "whatIsInImage", rồi viết "subTitle" (3–5 chữ) mô tả ĐÚNG hành động trong "[Ảnh X]" đó! Cảnh thân bài cùng File phải có "imageIdx" tăng dần.
 2. TỔNG durationSec các cảnh có nhạc = ${musicDur.toFixed(2)}s.
-3. HOOK MỞ ĐẦU: Cảnh "isHook": true đặt "subTitle": "". Viết câu Hook CỤ THỂ đúng món/người trong ảnh.
-4. ASMR: Bật ("origVol": 85..95, "musicVol": 45..55) ở cảnh bỏ đá, rót nước, khuấy, xèo xèo, người nói.
-5. TỰ SOI THẨM MỸ & ĐỀ XUẤT NÂNG CẤP APP ("aestheticReview"): Chấm "score", nêu "strengths", "weaknesses", và 3–5 "appUpgradeSuggestions" cụ thể để nâng cấp app.
+3. HOOK MỞ ĐẦU: Cảnh "isHook": true đặt "subTitle": "". Viết câu Hook ngắn gọn, sắc bén, CỤ THỂ đúng món/người trong ảnh (tận dụng thêm cảm hứng từ Kho Hook đã lưu nếu có).
+4. ASMR: Bật ("origVol": 85..95, "musicVol": 45..55) ở cảnh bỏ đá, rót nước, khuấy, xèo xèo, người nói; các cảnh khác đặt "origVol": 0, "musicVol": 100.
+5. CHỐNG LẶP & ĐA DẠNG HÓA: Tránh lặp y hệt "motionMode" hoặc "filterId" ở 2 cảnh liền kề; dùng linh hoạt các hiệu ứng như "dolly-in", "dolly-out", "gimbal-sway", "breath-all", "auto-pan", "ai-stabilize", "smart-reframe" và bộ lọc "4k-sharp", "fresh-clear", "fb-cinematic", "tropical-sun", "film-cinematic", "warm-coffee".
+6. TỰ CHẤM & TỰ SỬA NGẦM: Trước khi xuất JSON, tự rà soát nháp xem Hook có bị dài dòng/chung chung không, "subTitle" có khớp từng cảnh không, tổng thời lượng có đúng ${musicDur.toFixed(2)}s không — nếu chưa đạt thì tự sửa thẳng trong JSON rồi điền kết quả kiểm duyệt vào "selfAudit" và "aestheticReview" ("score", "strengths", "weaknesses", 3–5 "appUpgradeSuggestions").
 
 Trả về JSON đúng mẫu:
 {
@@ -2208,7 +2099,13 @@ Trả về JSON đúng mẫu:
         await saveFormulaToSheet({ type: 'edit_recipe', name: aiPlan.learnedRecipe.name || sampleRefVideoMeta.name || 'Công thức Video mẫu', category: aiPlan.learnedRecipe.category || 'Edit Pattern', scenePattern: aiPlan.learnedRecipe, notes: aiPlan.learnedRecipe.notes || '' });
       }
 
-      const unifyFilter = aiPlan.unifyingFilter || 'fresh-clear';
+      // Hậu kiểm code-side: chống lặp chuyển động & bộ lọc liên tiếp, chuẩn hóa Hook & ASMR
+      const motionPool = ['dolly-in', 'gimbal-sway', 'dolly-out', 'breath-all', 'auto-pan', 'ai-stabilize', 'smart-reframe'];
+      const validMotions = new Set([...motionPool, 'smooth', 'pan-breath', 'beat-hit']);
+      const validFilters = new Set(['4k-sharp', 'fresh-clear', 'fb-cinematic', 'tropical-sun', 'rosy-skin', 'film-cinematic', 'warm-coffee', 'bw-moody', 'none']);
+      const unifyFilter = validFilters.has(aiPlan.unifyingFilter) ? aiPlan.unifyingFilter : 'fb-cinematic';
+      let prevMotion = '', prevFilter = '';
+
       plan = aiScenes.map((sc, idx) => {
         if (idx === 0 && borrowHook) {
           const maxRefDur = Math.max(1.2, (sampleRefVideoMeta.dur || 5) - 0.1);
@@ -2224,13 +2121,26 @@ Trả về JSON đúng mẫu:
         const gItem = gallery[Math.max(0, Math.min(gallery.length - 1, parseInt(sc.imageIdx, 10) || 0))];
         const vDur = videoDurationCache[gItem.blobKey] || 10, dur = Math.max(0.5, Number(sc.durationSec) || 2.2), maxStart = Math.max(0, vDur - dur);
         const exactTrim = Math.max(0, Math.min(maxStart, gItem.t - 0.15));
-        const origVol = Math.max(0, Math.min(100, parseInt(sc.origVol ?? 0, 10))), musicVol = Math.max(0, Math.min(100, parseInt(sc.musicVol ?? 100, 10)));
+        const origVol = Math.max(0, Math.min(100, parseInt(sc.origVol ?? 0, 10))), musicVol = Math.max(0, Math.min(100, parseInt(sc.musicVol ?? (origVol > 0 ? 50 : 100), 10)));
+
+        let chosenMotion = validMotions.has(sc.motionMode) ? sc.motionMode : motionPool[idx % motionPool.length];
+        if (chosenMotion === prevMotion) {
+          chosenMotion = motionPool.find(m => m !== prevMotion) || 'gimbal-sway';
+        }
+        prevMotion = chosenMotion;
+
+        let chosenFilter = borrowHook ? unifyFilter : (validFilters.has(sc.filterId) ? sc.filterId : '4k-sharp');
+        if (!borrowHook && chosenFilter === prevFilter && idx > 0) {
+          chosenFilter = chosenFilter === '4k-sharp' ? 'fb-cinematic' : '4k-sharp';
+        }
+        prevFilter = chosenFilter;
+
         return {
           idx: idx + 1, numStr: String(idx + 1).padStart(2, '0'), start: 0, end: 0, dur, musicStart: 0, energy: 0.7,
-          isHook: !!sc.isHook, playMusic: sc.playMusic !== false, lockedDur: false, flipX: false, borrowedHook: false,
-          origVol, musicVol, subTitle: sc.isHook ? '' : (sc.subTitle || ''),
-          motionMode: sc.motionMode || 'gimbal-sway', transIn: idx === 0 ? 'cut' : (sc.transIn || 'fade'),
-          filterId: borrowHook ? unifyFilter : (sc.filterId || '4k-sharp'), filterAmt: borrowHook ? 70 : 65,
+          isHook: !!sc.isHook, playMusic: sc.playMusic !== false, lockedDur: false, flipX: !!sc.flipX, borrowedHook: false,
+          origVol, musicVol, subTitle: sc.isHook ? '' : String(sc.subTitle || '').slice(0, 36),
+          motionMode: chosenMotion, transIn: idx === 0 ? 'cut' : (sc.transIn || 'fade'),
+          filterId: chosenFilter, filterAmt: Math.max(25, Math.min(100, Number(sc.filterAmt) || (borrowHook ? 72 : 68))),
           blobKey: gItem.blobKey, trimStart: Number(exactTrim.toFixed(2)), hasPicked: true, customVideo: false,
           aiReason: `🤖 ${sc.whatIsInImage ? `[Thấy: ${sc.whatIsInImage}] ` : ''}${sc.reason || 'Khớp cảnh'} ${origVol > 0 ? `(🎧 ASMR ${origVol}%)` : ''}`, thumbCanvas: null
         };
@@ -2377,7 +2287,7 @@ Trả về JSON đúng mẫu:
       durRow.append(durInput, applyDurBtn, unlockDurBtn);
 
       const fxGrid = document.createElement('div'); fxGrid.className = 'scene-fx-grid';
-      fxGrid.innerHTML = `<div><label>🎞️ Chuyển cảnh</label><select class="sc-trans"><option value="cut">⚡ Cắt dứt khoát</option><option value="fade">🌫️ Hòa tan 0.2s</option><option value="slide">💨 Trượt mượt</option><option value="flash">📸 Flash</option></select></div><div><label>🎥 Quay ra/vô</label><select class="sc-motion"><option value="gimbal-sway">🎥 Gimbal tiến lùi</option><option value="dolly-in">🔍 Tiến sát vào</option><option value="dolly-out">🔭 Kéo lùi ra</option><option value="breath-all">🫁 Nhịp thở Bass</option><option value="auto-pan">📹 Lia ngang</option><option value="smooth">🌿 Đứng êm</option></select></div><div><label>✨ Bộ lọc</label><select class="sc-filter"><option value="4k-sharp">🔥 4K Sắc Nét</option><option value="fresh-clear">✨ Tươi Mới</option><option value="rosy-skin">🌸 Da Hồng Hào</option><option value="film-cinematic">🎞️ Film</option><option value="warm-coffee">☕ Nâu Ấm</option><option value="bw-moody">🖤 Đen Trắng</option><option value="none">🚫 Màu Gốc</option></select></div>`;
+      fxGrid.innerHTML = `<div><label>🎞️ Chuyển cảnh</label><select class="sc-trans"><option value="cut">⚡ Cắt dứt khoát</option><option value="fade">🌫️ Hòa tan 0.2s</option><option value="slide">💨 Trượt mượt</option><option value="flash">📸 Flash</option></select></div><div><label>🎥 Quay ra/vô</label><select class="sc-motion"><option value="gimbal-sway">🎥 Gimbal tiến lùi</option><option value="dolly-in">🔍 Tiến sát vào</option><option value="dolly-out">🔭 Kéo lùi ra</option><option value="breath-all">🫁 Nhịp thở Bass</option><option value="auto-pan">📹 Lia ngang</option><option value="ai-stabilize">🛡️ Chống rung AI</option><option value="smart-reframe">🎯 Căn khung thông minh</option><option value="smooth">🌿 Đứng êm</option></select></div><div><label>✨ Bộ lọc</label><select class="sc-filter"><option value="4k-sharp">🔥 4K Sắc Nét</option><option value="fresh-clear">✨ Tươi Mới</option><option value="fb-cinematic">🧋 Cinematic F&amp;B</option><option value="tropical-sun">☀️ Nắng Nhiệt Đới</option><option value="rosy-skin">🌸 Da Hồng Hào</option><option value="film-cinematic">🎞️ Film</option><option value="warm-coffee">☕ Nâu Ấm</option><option value="bw-moody">🖤 Đen Trắng</option><option value="none">🚫 Màu Gốc</option></select></div>`;
       const selTrans = fxGrid.querySelector('.sc-trans'), selMotion = fxGrid.querySelector('.sc-motion'), selFilter = fxGrid.querySelector('.sc-filter');
       selTrans.value = seg.transIn || 'cut'; selMotion.value = seg.motionMode || 'gimbal-sway'; selFilter.value = seg.filterId || '4k-sharp';
       selTrans.onchange = () => { seg.transIn = selTrans.value; drawMainPreview(seg.start + 0.08); scheduleAutoSave(); };
@@ -2529,9 +2439,15 @@ Trả về JSON đúng mẫu:
     window.MOTION_FX.drawTransition(ctx, transMode, dt, 0.22, W, H, hasValidPrevFrame ? prevBeatFrameCanvas : null, workCanvas);
 
     const vz = vizStyleSelect.value;
-    if (seg.playMusic) {
-      if (vz === 'tiktok-remix-ring' || vz === 'tiktok-remix-clean') drawTikTokRemixVisualizer(ctx, musicT, W, H, vz === 'tiktok-remix-ring');
-      else if (window.AUDIO_VIZ && window.AUDIO_VIZ.draw) window.AUDIO_VIZ.draw(ctx, musicT, W, H, vz, vizColorSelect.value);
+    if (seg.playMusic && window.AUDIO_VIZ) {
+      const remixOpts = {
+        scalePct: parseFloat(document.getElementById('remixScaleSlider')?.value || '58'),
+        posKey: document.getElementById('remixPosSelect')?.value || 'top-left',
+        centerText: document.getElementById('remixCenterTextInput')?.value || 'Nhạc TikTok | Remix Pro',
+        breath: breath
+      };
+      if (window.AUDIO_VIZ.draw) window.AUDIO_VIZ.draw(ctx, musicT, W, H, vz, vizColorSelect.value, remixOpts);
+      if (vz === 'beat-flash' && window.AUDIO_VIZ.drawBeatFlashOverlay) window.AUDIO_VIZ.drawBeatFlashOverlay(ctx, musicT, W, H, breath);
     }
 
     const segForTpl = { ...seg, beatNote: seg.subTitle || '' }, segInfo = { seg: segForTpl, dt, bodyBeatIdx: getNonHookIndex(seg) };
@@ -2658,10 +2574,24 @@ Trả về JSON đúng mẫu:
         }
       }
       if (hasRealAsmr && cL) {
+        let eL = cL, eR = cR;
+        try {
+          const segBuf = new AudioBuffer({ length: count, numberOfChannels: 2, sampleRate: sr });
+          segBuf.copyToChannel(cL.subarray(0, count), 0);
+          segBuf.copyToChannel(cR.subarray(0, count), 1);
+          const asmOff = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, count, sr);
+          const asmSrc = asmOff.createBufferSource(); asmSrc.buffer = segBuf;
+          const hp = asmOff.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110; hp.Q.value = 0.7;
+          const presence = asmOff.createBiquadFilter(); presence.type = 'peaking'; presence.frequency.value = 3200; presence.Q.value = 1.1; presence.gain.value = 4.5;
+          asmSrc.connect(hp); hp.connect(presence); presence.connect(asmOff.destination);
+          asmSrc.start(0);
+          const enhanced = await asmOff.startRendering();
+          eL = enhanced.getChannelData(0); eR = enhanced.getChannelData(1);
+        } catch {}
         const gain = (seg.origVol / 100) * autoBoost;
-        for (let i = 0; i < Math.min(count, cL.length); i++) {
+        for (let i = 0; i < Math.min(count, eL.length); i++) {
           let env = 1; if (i < fadeSamples) env = i / fadeSamples; else if (i > count - fadeSamples) env = (count - i) / fadeSamples;
-          outL[sStart + i] += cL[i] * gain * env; outR[sStart + i] += cR[i] * gain * env;
+          outL[sStart + i] += eL[i] * gain * env; outR[sStart + i] += eR[i] * gain * env;
         }
       }
     }

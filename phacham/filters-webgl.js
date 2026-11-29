@@ -1,4 +1,3 @@
-
 // BỘ LỌC MÀU & LÀM NÉT 4K CHẠY TRÊN GPU WEBGL (HỖ TRỢ TỪNG CẢNH RIÊNG BIỆT)
 window.FILTERS_WEBGL = {
   _canvas: null, _gl: null, _prog: null, _tex: null, _locs: null,
@@ -61,6 +60,16 @@ window.FILTERS_WEBGL = {
             float g = dot(col, vec3(0.299, 0.587, 0.114));
             vec3 bw = vec3((g - 0.5) * 1.25 + 0.48);
             col = mix(col, bw, u_amt);
+          } else if (u_mode == 7) { // Cinematic F&B (Giảm lóa bàn pha chế, nổi bật lớp đồ uống)
+            vec3 delare = col - max(vec3(0.0), col - vec3(0.82)) * 0.45;
+            delare = (delare - 0.5) * (1.0 + 0.14 * u_amt) + 0.5;
+            float lum = dot(delare, vec3(0.299, 0.587, 0.114));
+            delare += mix(vec3(-0.01, 0.015, 0.02), vec3(0.035, 0.022, -0.015), lum) * u_amt;
+            col = adjustSat(delare, 1.0 + 0.24 * u_amt);
+          } else if (u_mode == 8) { // Nắng Nhiệt Đới (Tối ưu đồ uống dưới ánh nắng, cân bằng vùng cháy sáng)
+            vec3 sunLift = mix(col, pow(clamp(col, 0.0, 1.0), vec3(1.12)), 0.55 * u_amt);
+            sunLift += vec3(0.03, 0.025, -0.01) * u_amt;
+            col = adjustSat(sunLift, 1.0 + 0.20 * u_amt);
           }
           gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
         }
@@ -90,7 +99,7 @@ window.FILTERS_WEBGL = {
   },
 
   applyToCanvas: function (sourceCanvas, targetCtx, W, H, filterId, intensityPct) {
-    const modeMap = { '4k-sharp': 1, 'fresh-clear': 2, 'rosy-skin': 3, 'film-cinematic': 4, 'warm-coffee': 5, 'bw-moody': 6 };
+    const modeMap = { '4k-sharp': 1, 'fresh-clear': 2, 'rosy-skin': 3, 'film-cinematic': 4, 'warm-coffee': 5, 'bw-moody': 6, 'fb-cinematic': 7, 'tropical-sun': 8 };
     const modeNum = modeMap[filterId] || 0;
     const amt = Math.max(0, Math.min(1, (intensityPct ?? 75) / 100));
     if (!modeNum || amt <= 0.01 || !this._init(W, H)) { targetCtx.drawImage(sourceCanvas, 0, 0, W, H); return; }
