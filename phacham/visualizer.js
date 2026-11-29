@@ -232,7 +232,7 @@ window.AUDIO_VIZ = {
       this._roundRect(ctx, mx, my, mbW, mh, 2 * sc); ctx.fill();
     }
 
-    const rawCenter = String(cfg.centerText || 'Nhạc TikTok | Remix Pro').trim();
+    const rawCenter = String(cfg.centerText || 'KimBling | Coffee Tea').trim();
     const parts = rawCenter.split('|').map(s => s.trim()).filter(Boolean);
     const l1 = parts[0] || 'Nhạc TikTok', l2 = parts[1] || '';
 
