@@ -1763,6 +1763,7 @@
   function syncPreviewBarRange() { const tot = plan.length ? plan[plan.length - 1].end : 0; previewSeekBar.max = tot.toFixed(2); if (previewTime > tot) previewTime = 0; previewSeekBar.value = previewTime.toFixed(2); previewTimeLabel.textContent = `${fmtSec(previewTime)} / ${fmtSec(tot)}`; }
 
 
+
   function getHookGroupTiming(seg, t) { if (!seg || !seg.isHook) return null; const myIdx = seg.idx - 1; let gStart = myIdx, gEnd = myIdx; while (gStart > 0 && plan[gStart - 1].isHook) gStart--; while (gEnd < plan.length - 1 && plan[gEnd + 1].isHook) gEnd++; return { localT: Math.max(0, t - plan[gStart].start), groupDur: Math.max(0.2, plan[gEnd].end - plan[gStart].start) }; }
   function getNonHookIndex(seg) { let cnt = 0; for (const s of plan) { if (s.idx === seg.idx) return cnt; if (!s.isHook) cnt++; } return cnt; }
   async function ensureVideoReady(video) { if (!video || !video.src) return; if (video.readyState >= 2 && video.videoWidth > 0) return; await new Promise((resolve) => { let done = false; const fin = () => { if (!done) { done = true; video.removeEventListener('canplay', fin); video.removeEventListener('loadeddata', fin); resolve(); } }; video.addEventListener('canplay', fin); video.addEventListener('loadeddata', fin); try { video.load(); } catch {} setTimeout(fin, 1200); }); }
@@ -1850,7 +1851,7 @@
             return { icon: s?.icon || '🧋', label: String(s?.label || '').trim() };
           });
         } else if (typeof rawSt === 'string' && rawSt.trim()) {
-          fxObj.steps = rawSt.split(/[,|->]+/).map(x => x.trim()).filter(Boolean).slice(0, 6).map(str => {
+          fxObj.steps = rawSt.split(/\s*(?:,|->|\|)\s*/).map(x => x.trim()).filter(Boolean).slice(0, 6).map(str => {
             const p = str.split(/\s+/); return { icon: p[0] || '🧋', label: p.slice(1).join(' ') };
           });
         } else {
@@ -2331,7 +2332,7 @@ Trả JSON: { "summaryForBoss": "...", "generatedBlueprint": null, "fileFacts": 
       } else if (seg.fx?.type === 'ingredient-hand') {
         if (!Array.isArray(seg.fx.steps)) {
           if (typeof seg.fx.steps === 'string' && seg.fx.steps.trim()) {
-            seg.fx.steps = seg.fx.steps.split(/[,|->]+/).map(x => x.trim()).filter(Boolean).slice(0, 6).map(str => { const p = str.split(/\s+/); return { icon: p[0] || '🧋', label: p.slice(1).join(' ') }; });
+            seg.fx.steps = seg.fx.steps.split(/\s*(?:,|->|\|)\s*/).map(x => x.trim()).filter(Boolean).slice(0, 6).map(str => { const p = str.split(/\s+/); return { icon: p[0] || '🧋', label: p.slice(1).join(' ') }; });
           } else {
             seg.fx.steps = [{ icon: '🍵', label: 'Trà' }, { icon: '🍯', label: 'Syrup' }, { icon: '🧊', label: 'Đá' }, { icon: '🥛', label: 'Sữa' }];
           }
