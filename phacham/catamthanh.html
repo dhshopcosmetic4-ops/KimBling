@@ -1762,6 +1762,7 @@
   }
   function syncPreviewBarRange() { const tot = plan.length ? plan[plan.length - 1].end : 0; previewSeekBar.max = tot.toFixed(2); if (previewTime > tot) previewTime = 0; previewSeekBar.value = previewTime.toFixed(2); previewTimeLabel.textContent = `${fmtSec(previewTime)} / ${fmtSec(tot)}`; }
 
+
   function getHookGroupTiming(seg, t) { if (!seg || !seg.isHook) return null; const myIdx = seg.idx - 1; let gStart = myIdx, gEnd = myIdx; while (gStart > 0 && plan[gStart - 1].isHook) gStart--; while (gEnd < plan.length - 1 && plan[gEnd + 1].isHook) gEnd++; return { localT: Math.max(0, t - plan[gStart].start), groupDur: Math.max(0.2, plan[gEnd].end - plan[gStart].start) }; }
   function getNonHookIndex(seg) { let cnt = 0; for (const s of plan) { if (s.idx === seg.idx) return cnt; if (!s.isHook) cnt++; } return cnt; }
   async function ensureVideoReady(video) { if (!video || !video.src) return; if (video.readyState >= 2 && video.videoWidth > 0) return; await new Promise((resolve) => { let done = false; const fin = () => { if (!done) { done = true; video.removeEventListener('canplay', fin); video.removeEventListener('loadeddata', fin); resolve(); } }; video.addEventListener('canplay', fin); video.addEventListener('loadeddata', fin); try { video.load(); } catch {} setTimeout(fin, 1200); }); }
@@ -1838,7 +1839,25 @@
       if (!isHook && sc.scenePoster) { const migrated = migrateHookDnaToV2(sc.scenePoster); if (migrated && migrated.layers.some(l => String(l.text || '').trim())) scenePoster = migrated; }
       const rawSub = String(sc.subTitle || '').trim(), cleanSub = (isHook || safeWin.shifted || isClicheSubtitle(rawSub)) ? '' : rawSub;
 
-      let fxObj = (sc.fx && typeof sc.fx === 'object' && sc.fx.type && sc.fx.type !== 'none') ? { ...sc.fx } : null;
+      let fxObj = (sc.fx && typeof sc.fx === 'object' && sc.fx.type && sc.fx.type !== 'none')
+        ? { ...sc.fx }
+        : (typeof sc.fx === 'string' && sc.fx !== 'none' ? { type: sc.fx } : null);
+      if (fxObj && fxObj.type === 'ingredient-hand') {
+        const rawSt = fxObj.steps;
+        if (Array.isArray(rawSt) && rawSt.length) {
+          fxObj.steps = rawSt.map(s => {
+            if (typeof s === 'string') { const p = s.trim().split(/\s+/); return { icon: p[0] || '🧋', label: p.slice(1).join(' ') }; }
+            return { icon: s?.icon || '🧋', label: String(s?.label || '').trim() };
+          });
+        } else if (typeof rawSt === 'string' && rawSt.trim()) {
+          fxObj.steps = rawSt.split(/[,|->]+/).map(x => x.trim()).filter(Boolean).slice(0, 6).map(str => {
+            const p = str.split(/\s+/); return { icon: p[0] || '🧋', label: p.slice(1).join(' ') };
+          });
+        } else {
+          fxObj.steps = [{ icon: '🍵', label: 'Trà' }, { icon: '🍯', label: 'Syrup' }, { icon: '🧊', label: 'Đá' }, { icon: '🥛', label: 'Sữa' }];
+        }
+      }
+
       let blobKey2 = null, trimStart2 = 0;
       if (fxObj && fxObj.imageIdx2 !== undefined) {
         const g2 = gallery[Math.max(0, Math.min(gallery.length - 1, parseInt(fxObj.imageIdx2, 10) || 0))];
@@ -2131,7 +2150,7 @@ Trả JSON: { "grades": [ { "sceneIdx": 1, "presetName": "...", "reason": "...",
       const migratedKho = prioritizedFormulas.map(f => ({ type: f.type, name: f.name, category: f.category, hookDnaV2: f.hookDna ? migrateHookDnaToV2(f.hookDna) : undefined, colorGrade: f.type === 'color_grade_dna' ? f.scenePattern?.colorGrade : undefined, fxPattern: f.type === 'fx_blueprint' ? f.scenePattern : undefined, notes: f.notes || '' }));
       const khoPromptBlock = migratedKho.length ? `\n📚 MẪU CHỌN LỌC TỪ KHO (${migratedKho.length} mẫu):\n${JSON.stringify(migratedKho)}` : '';
       const antiRepeatBlock = recentHookSignatures.length ? `\n🚫 CHỮ KÝ HOOK ĐÃ DÙNG GẦN ĐÂY: ${JSON.stringify(recentHookSignatures)}` : '';
-      const fxCatalogBlock = window.FX_STUDIO ? `\n✨ TỪ ĐIỂN KỸ XẢO FX STUDIO (có thể gắn "fx": { "type": "...", ... } cho cảnh phù hợp, không lạm dụng mọi cảnh):\n${window.FX_STUDIO.getAiCatalogPrompt()}` : '';
+      const fxCatalogBlock = window.FX_STUDIO ? `\n✨ TỪ ĐIỂN KỸ XẢO FX STUDIO (gắn "fx": { "type": "...", ... } cho cảnh phù hợp, chú ý với "ingredient-hand" thì "steps" BẮT BUỘC là mảng object [{ "icon": "🍵", "label": "Trà" }, ...]):\n${window.FX_STUDIO.getAiCatalogPrompt()}` : '';
       const m = audioMetricsCache, musicDur = decodedBuffer.duration, energyMap = buildAudioEnergyMap(m, musicDur);
       const bpBlock = activeBlueprint ? `\n🔒 BLUEPRINT ĐÃ KHÓA: ${JSON.stringify(activeBlueprint)}` : `\n🔒 TỰ SINH BLUEPRINT: Trả "generatedBlueprint" và "fileFacts".`;
       const filterGuidance = useColorFilterChk.checked ? `User ĐÃ BẬT Bộ Chỉnh Màu GPU 4 Tầng: Trả "colorGrade" { exposure, contrast, highlights, shadows, skinBright, skinRosy, foodWarm, foliageGreen, skyBlue, sunsetGlow, skinSoft, sharpness, bwAmount } cho mỗi cảnh.` : `User ĐÃ TẮT Bộ Chỉnh Màu: Bắt buộc đặt "filterId": "none", "colorGrade": null!`;
@@ -2146,11 +2165,11 @@ ${bpBlock}${sampleHookGuide}${sampleRefGuide}${khoPromptBlock}${antiRepeatBlock}
 QUY TẮC:
 1. Chỉ chọn ảnh "Q=keep", mỗi cảnh 1 mốc giây khác nhau (>=1.5s).
 2. Hook (Cảnh 1, 2.2s–3.2s, "subTitle": ""). Các cảnh thân đi xuôi quy trình (mo_cua_don_khach -> chuan_bi -> pha_che -> hoan_thien_dong_nap -> thanh_pham), không 2 shotType giống nhau liền kề.
-3. File "4K-ZoomCậnOK" dùng zoom-close-up/zoom-punch-in/zoom-pull-out. Hook & ASMR bắt buộc "speed": 1.0. Chọn ASMR ưu tiên theo [ÂM THANH THÔ] ("origVol": 90, "musicVol": 45) và có thể đặt "musicDip": true nếu muốn tạo cú Drop ngắt nhạc cực đã!
+3. File "4K-ZoomCậnOK" dùng zoom-close-up/zoom-punch-in/zoom-pull-out. Hook & ASMR bắt buộc "speed": 1.0. Chọn ASMR ưu tiên theo [ÂM THANH THÔ] ("origVol": 90, "musicVol": 45) và có thể đặt "musicDip": true để tạo cú Drop ngắt nhạc.
 4. POSTER HOOK V2 ("hookDna"): đặt vùng an toàn y: 0.14..0.72, đúng tên món "${dishTruth || topicHint}".
 5. CHỮ ĐIỂM NHẤN ("scenePoster"): Chọn 2–4 cảnh đắt giá gắn "scenePoster" V2; các cảnh khác để null.
 6. PHỤ ĐỀ GỘP ("subTitle"): 3–5 chặng, mỗi chặng 2–4 cảnh dùng chung 1 câu 3–6 chữ tả hành động thật (có thể bọc *từ khóa* bằng dấu sao để nổ màu vàng).
-7. KỸ XẢO FX ("fx"): Nếu hợp (VD: quay ly rõ giữa bàn -> "orbit-3d-text"; chuỗi cảnh pha chế từng bước -> "ingredient-hand"; 2 góc so sánh -> "split-top-bottom" / "pip-corner"; thành phẩm -> "shutter-freeze"), gắn object "fx", cảnh thường để null.
+7. KỸ XẢO FX ("fx"): Nếu hợp gắn object "fx", cảnh thường để null.
 8. ${filterGuidance}
 9. NHỊP CẮT ${targetScenesCount} CẢNH: Tổng durationSec các cảnh "playMusic": true bằng đúng ${musicDur.toFixed(2)}s.
 
@@ -2275,11 +2294,10 @@ Trả JSON: { "summaryForBoss": "...", "generatedBlueprint": null, "fileFacts": 
       selMotion.onchange = () => { seg.motionMode = selMotion.value; seg.userEdited = true; drawMainPreview(seg.start + 0.2); scheduleAutoSave(); };
       selFilter.onchange = () => { seg.filterId = selFilter.value; seg.userEdited = true; if (seg.filterId !== 'none' && !useColorFilterChk.checked) syncColorFilterCheckboxes(true); if (seg.filterId === 'ai-custom' && !seg.colorGrade) seg.colorGrade = { ...window.FILTERS_WEBGL.PRESETS['4k-sharp'] }; renderBeatsUI(); drawMainPreview(seg.start); scheduleAutoSave(); };
 
-      // KỸ XẢO FX STUDIO TRÊN TỪNG CẢNH
       const fxStudioBox = document.createElement('div'); fxStudioBox.className = 'fx-scene-box';
       const fxTypeSel = document.createElement('select'); fxTypeSel.style.marginBottom = '6px'; fxTypeSel.style.padding = '7px';
       fxTypeSel.innerHTML = `<option value="none">✨ Kỹ xảo FX Studio: Không dùng</option><option value="orbit-3d-text">🌀 Chữ Xoay 3D Quanh Ly (Che sau ly)</option><option value="ingredient-hand">👆 Thanh Nguyên Liệu + Bàn Tay Chỉ</option><option value="split-top-bottom">➗ Chia 2 Khung Trên / Dưới</option><option value="split-left-right">◫ Chia 2 Khung Trái / Phải</option><option value="pip-corner">🖼️ Lồng Khung Nhỏ Ở Góc (PiP)</option><option value="step-bar">📊 Thanh Tiến Trình Bước</option><option value="shutter-freeze">📸 Chớp Ảnh Polaroid Thành Phẩm</option>`;
-      fxTypeSel.value = seg.fx?.type || 'none';
+      fxTypeSel.value = Array.from(fxTypeSel.options).some(o => o.value === (seg.fx?.type || 'none')) ? (seg.fx?.type || 'none') : 'none';
       fxTypeSel.onchange = () => {
         seg.userEdited = true; const t = fxTypeSel.value;
         if (t === 'none') { seg.fx = null; seg.blobKey2 = null; }
@@ -2311,16 +2329,23 @@ Trả JSON: { "summaryForBoss": "...", "generatedBlueprint": null, "fileFacts": 
         t2Sl.oninput = async () => { seg.trimStart2 = parseFloat(t2Sl.value) || 0; seg.userEdited = true; if (seg.blobKey2) await loadStageVideo2Key(seg.blobKey2, seg.trimStart2); drawMainPreview(seg.start + 0.3); scheduleAutoSave(); };
         fxStudioBox.append(f2Sel, t2Sl);
       } else if (seg.fx?.type === 'ingredient-hand') {
+        if (!Array.isArray(seg.fx.steps)) {
+          if (typeof seg.fx.steps === 'string' && seg.fx.steps.trim()) {
+            seg.fx.steps = seg.fx.steps.split(/[,|->]+/).map(x => x.trim()).filter(Boolean).slice(0, 6).map(str => { const p = str.split(/\s+/); return { icon: p[0] || '🧋', label: p.slice(1).join(' ') }; });
+          } else {
+            seg.fx.steps = [{ icon: '🍵', label: 'Trà' }, { icon: '🍯', label: 'Syrup' }, { icon: '🧊', label: 'Đá' }, { icon: '🥛', label: 'Sữa' }];
+          }
+        }
         const stRow = document.createElement('div'); stRow.style.display = 'grid'; stRow.style.gridTemplateColumns = '1fr auto'; stRow.style.gap = '6px';
         const iconsInp = document.createElement('input'); iconsInp.type = 'text'; iconsInp.style.marginBottom = '0'; iconsInp.style.padding = '6px'; iconsInp.placeholder = 'Bước (cách dấu phẩy, VD: 🍵 Trà, 🧊 Đá, 🥛 Sữa)';
-        iconsInp.value = (seg.fx.steps || []).map(s => `${s.icon} ${s.label}`).join(', ');
+        iconsInp.value = seg.fx.steps.map(s => (typeof s === 'string' ? s : `${s?.icon || '🧋'} ${s?.label || ''}`.trim())).join(', ');
         iconsInp.onchange = () => {
           seg.fx.steps = iconsInp.value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 6).map(str => { const p = str.split(/\s+/); return { icon: p[0] || '🧋', label: p.slice(1).join(' ') }; });
           seg.userEdited = true; drawMainPreview(seg.start + 0.25); scheduleAutoSave();
         };
         const idxSel = document.createElement('select'); idxSel.style.marginBottom = '0'; idxSel.style.padding = '6px';
         idxSel.innerHTML = [0, 1, 2, 3, 4, 5].map(n => `<option value="${n}">Chỉ ô #${n + 1}</option>`).join('');
-        idxSel.value = String(seg.fx.activeStep ?? 0);
+        idxSel.value = String(Math.max(0, Math.min(5, parseInt(seg.fx.activeStep ?? 0, 10) || 0)));
         idxSel.onchange = () => { seg.fx.prevStep = seg.fx.activeStep ?? 0; seg.fx.activeStep = parseInt(idxSel.value, 10); seg.userEdited = true; drawMainPreview(seg.start + 0.25); scheduleAutoSave(); };
         stRow.append(iconsInp, idxSel); fxStudioBox.appendChild(stRow);
       }
@@ -2422,7 +2447,6 @@ Trả JSON: { "summaryForBoss": "...", "generatedBlueprint": null, "fileFacts": 
 
     if (styleMode === 'clean-italic') {
       const rawTokens = txt.split(/\s+/).filter(Boolean), fontPx = Math.round(34 * sc), by = pos === 'top-left' ? H * 0.17 : H * 0.78;
-      // Hỗ trợ *từ khóa* nổi màu vàng + phóng nhẹ 15%
       let inStar = false;
       const tokens = rawTokens.map(tok => {
         let hi = inStar;
@@ -2484,7 +2508,6 @@ Trả JSON: { "summaryForBoss": "...", "generatedBlueprint": null, "fileFacts": 
 
     applyGpuColorGrade(wCtx2d, workCanvas, W, H, seg);
 
-    // KỸ XẢO FX STUDIO TRÊN HỆ TỌA ĐỘ VIDEO (CHỮ XOAY 3D QUANH LY / CHIA 2 KHUNG / PiP)
     if (window.FX_STUDIO && seg.fx && seg.fx.type && seg.fx.type !== 'none') {
       window.FX_STUDIO.renderWorkLayer(wCtx2d, workCanvas, seg, dt, W, H, fx, drawFn2);
     }
@@ -2497,7 +2520,6 @@ Trả JSON: { "summaryForBoss": "...", "generatedBlueprint": null, "fileFacts": 
     if (!seg.isHook && seg.scenePoster) renderScenePosterV2(ctx, seg, dt, W, H);
     if (!seg.isHook && seg.subTitle && (!tpl || !tpl.renderOnNonHook)) drawPerBeatSubtitle(ctx, seg, dt, W, H);
 
-    // OVERLAY TRÊN CÙNG (THANH NGUYÊN LIỆU + BÀN TAY CHỈ, STEP BAR, CHỚP ẢNH POLAROID)
     if (window.FX_STUDIO && seg.fx && seg.fx.type && seg.fx.type !== 'none') {
       window.FX_STUDIO.renderOverlay(ctx, seg, dt, W, H);
     }
