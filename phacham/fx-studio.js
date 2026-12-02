@@ -1,60 +1,60 @@
 // ============================================================================
-// FX STUDIO ENGINE — PHONG CÁCH CANDY HỒNG & PASTEL MACARON (VESPA PALETTE)
+// FX STUDIO ENGINE — CANDY BLACKPINK PASTEL & MACARON
 // Tối ưu 100% Canvas 2D siêu nhẹ cho iPhone Safari, không tràn RAM.
-// Sau này thêm kỹ xảo mới chỉ cần nâng cấp file này -> AI tự đọc FX_CATALOG!
 // ============================================================================
 window.FX_STUDIO = {
   _cupCanvas: null,
   _f2Canvas: null,
 
-  // BẢNG MÀU ĐỘC QUYỀN CANDY PASTEL (TRÍCH TỪ VESPA PASTEL + TƯƠNG PHẢN CAO)
+  // BẢNG MÀU CANDY BLACKPINK PASTEL (70% PASTEL DỊU + 30% BLACKPINK CHIC)
   CANDY_PALETTE: {
-    pink: '#F4A7BB',       // Hồng dâu kẹo (Chủ đạo)
+    pink: '#F4A7BB',       // Hồng dâu pastel
     pinkSoft: '#FCDCE5',   // Hồng phấn nhạt
-    pinkDeep: '#E57A9B',   // Hồng đậm nhấn viền
+    pinkDeep: '#FF5CA8',   // Hồng BlackPink nhấn
+    pinkNeon: '#FF85B3',   // Hồng K-Pop
     butter: '#F5EE9E',     // Vàng bơ kem
-    lavender: '#A89BE8',   // Tím khoai môn / Lavender
+    lavender: '#C4B5FD',   // Tím Lavender
     sky: '#73B9F0',        // Xanh trời baby
     mint: '#C2E5E2',       // Xanh bạc hà Mint
     cream: '#FFFDF7',      // Trắng kem sữa (Viền sticker)
-    ink: '#2D2338'         // Tím than socola (Chữ đọc siêu nét trên nền Pastel)
+    ink: '#160D1E'         // Đen Berry BlackPink (Chữ & viền đọc siêu nét)
   },
 
-  // 1. TỪ ĐIỂN KỸ XẢO (AI TỰ ĐỌC ĐỂ HỌC VIDEO MẪU & CHỌN LỌC TINH TẾ)
+  // 1. TỪ ĐIỂN KỸ XẢO
   FX_CATALOG: [
     {
       type: 'cute-sticker-tag',
-      name: 'Nhãn Sticker Candy Bo Tròn (Rất dễ thương)',
+      name: 'Nhãn Sticker Giấy Xé Candy (Rất dễ thương)',
       whenToUse: 'Cảnh khoe đồ uống đẹp, thành phẩm, giá/ưu đãi hoặc điểm nhấn vị ngon. Đặt gọn ở góc tránh che ly.',
       params: {
         text: 'Tên ngắn 2-4 chữ (VD: BÉO NGẬY ♡, BEST SELLER, DÂU TƯƠI 100%)',
         subText: 'Chữ phụ nhỏ (tùy chọn, VD: 29K, CHUẨN GU)',
         pos: '"bottom-left" | "bottom-right" | "top-left" | "top-right"',
-        bgColor: '"#F4A7BB" | "#F5EE9E" | "#A89BE8" | "#C2E5E2" | "#73B9F0"',
-        tapeColor: '"#F5EE9E" | "#A89BE8" | "#C2E5E2" | "none"',
+        bgColor: '"#F4A7BB" | "#F5EE9E" | "#C4B5FD" | "#C2E5E2" | "#73B9F0"',
+        tapeColor: '"#F5EE9E" | "#C4B5FD" | "#C2E5E2" | "none"',
         rotateDeg: '-4..4'
       }
     },
     {
       type: 'orbit-3d-text',
-      name: 'Chữ Kẹo Bo Tròn Xoay 3D Quanh Ly',
-      whenToUse: 'Cảnh quay ly nước đặt trên bàn hoặc cầm giữ ổn định ở giữa khung hình. Nửa chữ sau tự chui ra sau thân ly!',
+      name: 'Chữ Kẹo To Xoay 3D Giữa Thân Ly',
+      whenToUse: 'Cảnh quay ly nước đặt trên bàn hoặc cầm giữ ổn định ở giữa khung hình. Vòng chữ to xoay ôm đúng giữa thân ly, nửa sau tự chui ra sau thân ly!',
       params: {
         text: 'Tên món ngắn in hoa (VD: TRÀ SEN Ô LONG)',
-        cx: '0.50', cy: '0.56', topW: '0.27', botW: '0.19', h: '0.38',
-        maskRotate: '0', tiltDeg: '12', speed: '1.25',
+        cx: '0.50', cy: '0.63', topW: '0.34', botW: '0.25', h: '0.40',
+        maskRotate: '0', tiltDeg: '10', speed: '1.35',
         color: '"#FFFDF7" | "#F4A7BB" | "#F5EE9E"',
-        strokeColor: '"#2D2338"',
-        scale: '1.0'
+        strokeColor: '"#160D1E"',
+        scale: '1.25'
       }
     },
     {
       type: 'polaroid-pastel',
       name: 'Khung Nhật Ký Polaroid Pastel + Washi Tape',
-      whenToUse: 'Cảnh thành phẩm cuối video hoặc khoảnh khắc chụp hình chốt đơn (thay thế chớp ảnh khô cứng).',
+      whenToUse: 'Cảnh thành phẩm cuối video hoặc khoảnh khắc chụp hình chốt đơn.',
       params: {
         caption: 'Lời nhắn dễ thương dưới khung ảnh (VD: Ghé quán thử ngay nhé ♡)',
-        tapeColor1: '"#F4A7BB" | "#A89BE8"',
+        tapeColor1: '"#F4A7BB" | "#C4B5FD"',
         tapeColor2: '"#F5EE9E" | "#C2E5E2"',
         borderColor: '"#FFFDF7"'
       }
@@ -89,7 +89,7 @@ window.FX_STUDIO = {
         imageIdx2: 'Số thứ tự ảnh cho khung nhỏ PiP',
         corner: '"top-right" | "bottom-right" | "top-left" | "bottom-left"',
         label2: 'Nhãn nhỏ dễ thương (tùy chọn)',
-        borderColor: '"#F4A7BB" | "#A89BE8" | "#73B9F0"'
+        borderColor: '"#F4A7BB" | "#C4B5FD" | "#73B9F0"'
       }
     },
     {
@@ -100,13 +100,13 @@ window.FX_STUDIO = {
         stepIdx: '1..totalSteps',
         totalSteps: '3..5',
         stepLabel: 'Tên ngắn gọn của bước',
-        barColor: '"#F4A7BB" | "#A89BE8" | "#73B9F0"'
+        barColor: '"#F4A7BB" | "#C4B5FD" | "#73B9F0"'
       }
     },
     {
       type: 'ingredient-hand',
       name: 'Thanh Nguyên Liệu + Bàn Tay Chỉ (Chế độ Hướng Dẫn)',
-      whenToUse: 'TUYỆT ĐỐI KHÔNG tự ý dùng cho video chill/aesthetic thông thường! CHỈ dùng khi User yêu cầu rõ kiểu hướng dẫn cắt nhanh từng nguyên liệu.',
+      whenToUse: 'CHỈ dùng khi User chọn gu Hướng dẫn từng bước ("step-by-step") hoặc yêu cầu rõ.',
       params: {
         steps: 'Mảng object [{ "icon": "🍵", "label": "Trà" }, ...]',
         activeStep: '0..N-1',
@@ -115,13 +115,16 @@ window.FX_STUDIO = {
     }
   ],
 
-  getAiCatalogPrompt: function (styleMode = 'candy-cute') {
+  getAiCatalogPrompt: function (styleMode = 'candy-lively') {
     const P = this.CANDY_PALETTE;
-    const rule = styleMode === 'step-guide'
-      ? 'Có thể dùng "ingredient-hand" hoặc "step-bar" cho chuỗi cảnh pha chế từng bước.'
-      : 'QUY TẮC CHỐNG MÁY MÓC: Giữ 80% số cảnh sạch đẹp ("fx": null)! Chỉ chọn tối đa 1–2 cảnh đắt giá nhất gắn FX ("cute-sticker-tag", "orbit-3d-text", "polaroid-pastel" hoặc "split-*"). CẤM tự ý gắn "ingredient-hand" (icon trà/đá/giọt nước) lặp lại như cái máy!';
+    let rule = 'Chọn tinh tế 2–4 cảnh phù hợp gắn FX ("cute-sticker-tag", "orbit-3d-text" với cy=0.63 giữa thân ly, "polaroid-pastel", hoặc "split-*"). CẤM lạm dụng "ingredient-hand" khi không phải video hướng dẫn!';
+    if (styleMode === 'step-by-step' || styleMode === 'step-guide') {
+      rule = 'Gu Hướng dẫn từng bước: Có thể dùng "ingredient-hand" hoặc "step-bar" + "split-*" / "pip-corner" cho chuỗi cảnh pha chế.';
+    } else if (styleMode === 'candy-minimal') {
+      rule = 'Gu Tối giản: Giữ 90% cảnh tự nhiên sắc nét ("fx": null), tối đa 1 cảnh đắt giá dùng "polaroid-pastel" hoặc "orbit-3d-text" (cy=0.63).';
+    }
     const listTxt = this.FX_CATALOG.map(fx => `- "${fx.type}" (${fx.name}): ${fx.whenToUse} | Tham số fx: ${JSON.stringify(fx.params)}`).join('\n');
-    return `BẢNG MÀU CANDY VESPA BẮT BUỘC (CHỈ PHỐI TRONG CÁC MÀU NÀY): Hồng dâu ${P.pink}, Vàng bơ ${P.butter}, Tím Lavender ${P.lavender}, Xanh trời ${P.sky}, Mint ${P.mint}, Kem sữa ${P.cream}, Chữ tối ${P.ink}.
+    return `BẢNG MÀU CANDY BLACKPINK PASTEL (70% Pastel + 30% Chic): Hồng dâu ${P.pink}, Hồng sữa ${P.pinkSoft}, Vàng bơ ${P.butter}, Lavender ${P.lavender}, Xanh trời ${P.sky}, Mint ${P.mint}, Kem ${P.cream}, Đen Berry ${P.ink}, Hồng BP ${P.pinkDeep}.
 ${rule}
 DANH SÁCH KỸ XẢO:\n${listTxt}`;
   },
@@ -152,13 +155,12 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
 
   _pickCandyColor: function (c, fallback) {
     const P = this.CANDY_PALETTE;
-    const allowed = [P.pink, P.pinkSoft, P.butter, P.lavender, P.sky, P.mint, P.cream];
+    const allowed = [P.pink, P.pinkSoft, P.pinkDeep, P.pinkNeon, P.butter, P.lavender, P.sky, P.mint, P.cream, P.ink, '#A89BE8'];
     if (!c || c === 'none') return fallback || P.pink;
     const up = String(c).toUpperCase();
     return allowed.find(x => x.toUpperCase() === up) || fallback || P.pink;
   },
 
-  // Vẽ ngôi sao lấp lánh kawaii 4 cánh
   _drawSparkle: function (ctx, x, y, r, color, alpha = 1) {
     if (r <= 1 || alpha <= 0.02) return;
     ctx.save();
@@ -177,14 +179,13 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     ctx.restore();
   },
 
-  // Vẽ miếng băng dính Washi Tape Pastel răng cưa nhẹ ở 2 đầu
   _drawWashiTape: function (ctx, x, y, w, h, rotRad, color, sc) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rotRad);
     ctx.globalAlpha *= 0.90;
     ctx.fillStyle = color || this.CANDY_PALETTE.butter;
-    ctx.shadowColor = 'rgba(45, 35, 56, 0.18)';
+    ctx.shadowColor = 'rgba(22, 13, 30, 0.20)';
     ctx.shadowBlur = 5 * sc;
     ctx.shadowOffsetY = 2 * sc;
     ctx.beginPath();
@@ -199,12 +200,12 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     ctx.restore();
   },
 
-  // Vẽ nhãn Sticker kawaii (Nền pastel + Viền kem dày + Chữ Tím than đậm)
   _drawCandyStickerPill: function (ctx, text, cx, cy, sc, bgColor, rotRad = 0, subText = '') {
     const t = String(text || '').trim();
     if (!t) return;
     const P = this.CANDY_PALETTE;
     const fill = this._pickCandyColor(bgColor, P.pink);
+    const textCol = fill === P.ink ? P.pinkNeon : P.ink;
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -216,8 +217,7 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     const bw = Math.max(110 * sc, tw + padX * 2);
     const bh = 46 * sc + padY;
 
-    // Bóng kẹo mềm + Viền sticker Kem sữa dày
-    ctx.shadowColor = 'rgba(45, 35, 56, 0.28)';
+    ctx.shadowColor = 'rgba(22, 13, 30, 0.30)';
     ctx.shadowBlur = 12 * sc;
     ctx.shadowOffsetY = 5 * sc;
     ctx.fillStyle = P.cream;
@@ -229,15 +229,14 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     this._roundRect(ctx, -bw / 2, -bh / 2, bw, bh, bh / 2);
     ctx.fill();
 
-    // Đường chỉ nét đứt nhỏ bên trong tạo cảm giác nhãn dán thủ công
-    ctx.strokeStyle = 'rgba(255, 253, 247, 0.72)';
+    ctx.strokeStyle = (fill === P.cream || fill === P.butter || fill === P.pinkSoft) ? P.pinkDeep : 'rgba(255, 253, 247, 0.78)';
     ctx.lineWidth = 2 * sc;
     ctx.setLineDash([5 * sc, 4 * sc]);
     this._roundRect(ctx, -bw / 2 + 5 * sc, -bh / 2 + 5 * sc, bw - 10 * sc, bh - 10 * sc, (bh - 10 * sc) / 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = P.ink;
+    ctx.fillStyle = textCol;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(t, 0, 1 * sc);
@@ -274,7 +273,7 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     ctx.restore();
   },
 
-  // 2. BỘ VẼ WORK LAYER (SPLIT-SCREEN CANDY, PIP CANDY, CHỮ XOAY 3D)
+  // 2. BỘ VẼ WORK LAYER (SPLIT-SCREEN CANDY, PIP CANDY, CHỮ XOAY 3D GIỮA THÂN LY)
   renderWorkLayer: function (wCtx, workCanvas, seg, dt, W, H, motionFx, drawFn2) {
     const fx = seg && seg.fx;
     if (!fx || !fx.type || fx.type === 'none') return;
@@ -291,14 +290,13 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       f2Ctx.fillRect(0, 0, W, H);
       drawFn2(f2Ctx, W, H);
 
-      // Nền Candy Pastel nhẹ + 2 chấm trang trí góc
       wCtx.fillStyle = this._pickCandyColor(fx.frameBg, P.pinkSoft);
       wCtx.fillRect(0, 0, W, H);
 
       const pad = 22 * sc, gap = 18 * sc, rad = 30 * sc;
       const drawFramedSlot = (src, bx, by, bw, bh, tapeCol) => {
         wCtx.save();
-        wCtx.shadowColor = 'rgba(45, 35, 56, 0.22)';
+        wCtx.shadowColor = 'rgba(22, 13, 30, 0.24)';
         wCtx.shadowBlur = 16 * sc;
         wCtx.shadowOffsetY = 6 * sc;
         wCtx.fillStyle = P.cream;
@@ -345,14 +343,14 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       wCtx.save();
       wCtx.translate(px + pw / 2, py + ph / 2);
       wCtx.scale(pScale, pScale);
-      wCtx.shadowColor = 'rgba(45, 35, 56, 0.32)';
+      wCtx.shadowColor = 'rgba(22, 13, 30, 0.32)';
       wCtx.shadowBlur = 16 * sc;
       wCtx.fillStyle = P.cream;
       this._roundRect(wCtx, -pw / 2 - 8 * sc, -ph / 2 - 8 * sc, pw + 16 * sc, ph + 16 * sc, 28 * sc);
       wCtx.fill();
       wCtx.shadowBlur = 0;
       wCtx.fillStyle = borderCol;
-      this._roundRect(ctx = wCtx, -pw / 2 - 4 * sc, -ph / 2 - 4 * sc, pw + 8 * sc, ph + 8 * sc, 24 * sc);
+      this._roundRect(wCtx, -pw / 2 - 4 * sc, -ph / 2 - 4 * sc, pw + 8 * sc, ph + 8 * sc, 24 * sc);
       wCtx.fill();
 
       this._roundRect(wCtx, -pw / 2, -ph / 2, pw, ph, 20 * sc);
@@ -366,7 +364,7 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       return;
     }
 
-    // --- C. CHỮ KẸO XOAY 3D QUANH LY / VẬT THỂ (4 LỚP CHE KHUẤT SAU THÂN LY) ---
+    // --- C. CHỮ KẸO TO XOAY 3D NGAY GIỮA THÂN LY ---
     if (fx.type === 'orbit-3d-text') {
       this._drawOrbit3dText(wCtx, workCanvas, seg, dt, W, H, motionFx || { zoom: 1, tx: 0, ty: 0 });
     }
@@ -381,11 +379,13 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     const mapX = (nx) => W / 2 + (nx * W - W / 2) * zoom + tx;
     const mapY = (ny) => H / 2 + (ny * H - H / 2) * zoom + ty;
 
+    // Đặt tâm mặc định đúng GIỮA THÂN LY (cy = 0.63), tăng cỡ chữ & bán kính vòng xoay to rõ
+    const userScale = Math.max(0.85, Math.min(1.85, Number(fx.scale ?? 1.25)));
     const cx = mapX(Number(fx.cx ?? seg.focusX ?? 0.50));
-    const cy = mapY(Number(fx.cy ?? seg.focusY ?? 0.56));
-    const topW = Number(fx.topW ?? 0.27) * W * zoom;
-    const botW = Number(fx.botW ?? 0.19) * W * zoom;
-    const maskH = Number(fx.h ?? 0.38) * H * zoom;
+    const cy = mapY(Number(fx.cy ?? (seg.focusY && seg.focusY > 0.55 ? seg.focusY : 0.63)));
+    const topW = Number(fx.topW ?? 0.34) * W * zoom;
+    const botW = Number(fx.botW ?? 0.25) * W * zoom;
+    const maskH = Number(fx.h ?? 0.40) * H * zoom;
     const maskRotRad = ((Number(fx.maskRotate ?? 0)) * Math.PI) / 180;
 
     let rawTxt = String(fx.text || 'TRÀ SEN Ô LONG').trim().toUpperCase();
@@ -394,12 +394,13 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     else rawTxt = `${rawTxt} ♡ `;
     const chars = Array.from(rawTxt);
 
-    const ringRx = Math.max(topW * 0.72, 118 * sc * (Number(fx.scale) || 1) * zoom);
-    const tiltRad = ((Number(fx.tiltDeg ?? 12)) * Math.PI) / 180;
-    const ringRy = ringRx * Math.sin(tiltRad) * 1.45;
-    const spinSpeed = Number(fx.speed ?? 1.25);
-    const ringCy = cy - maskH * 0.04;
-    const fontPx = Math.round(58 * sc * (Number(fx.scale) || 1) * Math.min(1.25, zoom));
+    // Bán kính vòng chữ rộng ôm đẹp quanh giữa thân ly
+    const ringRx = Math.max(topW * 0.88, 152 * sc * userScale * zoom);
+    const tiltRad = ((Number(fx.tiltDeg ?? 10)) * Math.PI) / 180;
+    const ringRy = ringRx * Math.sin(tiltRad) * 1.38;
+    const spinSpeed = Number(fx.speed ?? 1.30);
+    const ringCy = cy + maskH * 0.02;
+    const fontPx = Math.round(68 * sc * userScale * Math.min(1.25, zoom));
     const txtColor = this._pickCandyColor(fx.color, P.cream);
     const strokeCol = fx.strokeColor || P.ink;
 
@@ -417,30 +418,30 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       if (absCos < 0.07) return;
       const px = cx + ringRx * item.sinT;
       const py = ringCy + ringRy * item.cosT;
-      const depthScale = 0.82 + 0.24 * ((item.cosT + 1) / 2);
+      const depthScale = 0.85 + 0.25 * ((item.cosT + 1) / 2);
 
       wCtx.save();
       wCtx.translate(px, py);
       if (isFront) {
         wCtx.rotate(Math.atan2(-ringRy * item.sinT, ringRx * absCos));
         wCtx.scale(absCos * depthScale, depthScale);
-        wCtx.globalAlpha = Math.min(1, 0.78 + absCos * 0.32);
-        wCtx.shadowColor = 'rgba(229, 122, 155, 0.45)';
-        wCtx.shadowBlur = 10 * sc;
+        wCtx.globalAlpha = Math.min(1, 0.84 + absCos * 0.24);
+        wCtx.shadowColor = 'rgba(255, 92, 168, 0.48)';
+        wCtx.shadowBlur = 12 * sc;
         wCtx.shadowOffsetY = 4 * sc;
       } else {
         wCtx.rotate(Math.atan2(ringRy * item.sinT, ringRx * absCos));
         wCtx.scale(-absCos * depthScale, depthScale);
         wCtx.globalAlpha = 0.72;
       }
-      wCtx.font = `800 ${fontPx}px "Baloo 2", "Be Vietnam Pro", sans-serif`;
+      wCtx.font = `900 ${fontPx}px "Baloo 2", "Be Vietnam Pro", sans-serif`;
       wCtx.textAlign = 'center';
       wCtx.textBaseline = 'middle';
-      wCtx.lineWidth = 8 * sc;
+      wCtx.lineWidth = 10 * sc;
       wCtx.lineJoin = 'round';
       wCtx.strokeStyle = strokeCol;
       wCtx.strokeText(item.ch, 0, 0);
-      wCtx.fillStyle = item.ch === '♡' ? P.pink : txtColor;
+      wCtx.fillStyle = item.ch === '♡' ? P.pinkNeon : txtColor;
       wCtx.fillText(item.ch, 0, 0);
       wCtx.restore();
     };
@@ -474,21 +475,20 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     if (!fx || !fx.type || fx.type === 'none') return;
     const sc = W / 720, P = this.CANDY_PALETTE;
 
-    // --- D. CUTE STICKER TAG (NHÃN KẸO NẢY MỀM + BĂNG DÍNH + SAO LẤP LÁNH) ---
     if (fx.type === 'cute-sticker-tag') {
       const popP = Math.min(1, dt / 0.28);
       const jellyScale = popP < 1 ? (0.62 + 0.48 * Math.sin(popP * Math.PI * 0.68)) : (1.0 + Math.sin(dt * 4.2) * 0.015);
-      const pos = fx.pos || 'bottom-left';
+      const pos = fx.pos || fx.corner || 'bottom-left';
       const cx = pos.includes('right') ? W * 0.70 : W * 0.30;
       const cy = pos.includes('top') ? H * 0.22 : H * 0.66;
       const rotRad = ((Number(fx.rotateDeg ?? (pos.includes('right') ? 3 : -3))) * Math.PI) / 180;
-      const bgCol = this._pickCandyColor(fx.bgColor, P.pink);
+      const bgCol = this._pickCandyColor(fx.bgColor || fx.bg, P.pink);
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.scale(jellyScale, jellyScale);
       ctx.translate(-cx, -cy);
-      this._drawCandyStickerPill(ctx, fx.text || 'NGON MÊ LY ♡', cx, cy, sc, bgCol, rotRad, fx.subText || '');
+      this._drawCandyStickerPill(ctx, fx.text || fx.label || 'NGON MÊ LY ♡', cx, cy, sc, bgCol, rotRad, fx.subText || '');
       if (fx.tapeColor !== 'none') {
         this._drawWashiTape(ctx, cx - 28 * sc, cy - 32 * sc, 64 * sc, 18 * sc, rotRad - 0.12, this._pickCandyColor(fx.tapeColor, P.butter), sc);
       }
@@ -499,7 +499,6 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       return;
     }
 
-    // --- E. POLAROID PASTEL (THAY CHO SHUTTER FREEZE KHÔ CỨNG) ---
     if (fx.type === 'polaroid-pastel' || fx.type === 'shutter-freeze') {
       if (dt < 0.18) {
         const a = (1 - dt / 0.18) * 0.52;
@@ -508,29 +507,26 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
         ctx.fillRect(0, 0, W, H);
         ctx.restore();
       }
-      const borderCol = this._pickCandyColor(fx.borderColor, P.cream);
-      const tape1 = this._pickCandyColor(fx.tapeColor1, P.pink);
+      const borderCol = this._pickCandyColor(fx.borderColor || fx.frameColor, P.cream);
+      const tape1 = this._pickCandyColor(fx.tapeColor1 || fx.tapeColor, P.pink);
       const tape2 = this._pickCandyColor(fx.tapeColor2, P.mint);
       const side = 22 * sc, botH = 128 * sc;
 
       ctx.save();
       ctx.fillStyle = borderCol;
-      ctx.shadowColor = 'rgba(45, 35, 56, 0.25)';
+      ctx.shadowColor = 'rgba(22, 13, 30, 0.25)';
       ctx.shadowBlur = 16 * sc;
-      // Khung trên + 2 bên + chân dày kiểu Polaroid
       ctx.fillRect(0, 0, W, side + 18 * sc);
       ctx.fillRect(0, 0, side, H);
       ctx.fillRect(W - side, 0, side, H);
       ctx.fillRect(0, H - botH, W, botH);
       ctx.shadowBlur = 0;
 
-      // Viền chỉ hồng pastel nhẹ bên trong khung
       ctx.strokeStyle = P.pink;
       ctx.lineWidth = 4 * sc;
       ctx.strokeRect(side, side + 18 * sc, W - side * 2, H - side - 18 * sc - botH);
       ctx.restore();
 
-      // 2 miếng Washi Tape dán chéo góc trên
       this._drawWashiTape(ctx, 74 * sc, 48 * sc, 108 * sc, 26 * sc, -0.45, tape1, sc);
       this._drawWashiTape(ctx, W - 74 * sc, 48 * sc, 108 * sc, 26 * sc, 0.45, tape2, sc);
 
@@ -550,7 +546,6 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       return;
     }
 
-    // --- F. THANH TIẾN TRÌNH BƯỚC CANDY PASTEL ---
     if (fx.type === 'step-bar') {
       const cur = Math.max(1, parseInt(fx.stepIdx ?? 1, 10));
       const tot = Math.max(cur, parseInt(fx.totalSteps ?? 4, 10));
@@ -559,7 +554,7 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       const fillCol = this._pickCandyColor(fx.barColor, P.pink);
 
       ctx.save();
-      ctx.shadowColor = 'rgba(45, 35, 56, 0.22)';
+      ctx.shadowColor = 'rgba(22, 13, 30, 0.22)';
       ctx.shadowBlur = 10 * sc;
       ctx.fillStyle = 'rgba(255, 253, 247, 0.92)';
       this._roundRect(ctx, bx - 16 * sc, by - 24 * sc, barW + 32 * sc, 58 * sc, 29 * sc);
@@ -590,7 +585,6 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       return;
     }
 
-    // --- G. THANH NGUYÊN LIỆU + BÀN TAY CHỈ (CHẾ ĐỘ HƯỚNG DẪN, PHỐI MÀU CANDY) ---
     if (fx.type === 'ingredient-hand' && Array.isArray(fx.steps) && fx.steps.length) {
       const steps = fx.steps.slice(0, 6), count = steps.length;
       const activeIdx = Math.max(0, Math.min(count - 1, parseInt(fx.activeStep ?? 0, 10)));
@@ -600,7 +594,7 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
 
       ctx.save();
       ctx.fillStyle = 'rgba(255, 253, 247, 0.86)';
-      ctx.shadowColor = 'rgba(45, 35, 56, 0.18)';
+      ctx.shadowColor = 'rgba(22, 13, 30, 0.18)';
       ctx.shadowBlur = 12 * sc;
       this._roundRect(ctx, startX - 12 * sc, centerY - 48 * sc, barW + 24 * sc, 104 * sc, 32 * sc);
       ctx.fill();
@@ -642,7 +636,7 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       ctx.save();
       ctx.translate(handX, centerY + 46 * sc - tapBounce);
       ctx.rotate(-0.22);
-      ctx.shadowColor = 'rgba(45, 35, 56, 0.35)'; ctx.shadowBlur = 6 * sc;
+      ctx.shadowColor = 'rgba(22, 13, 30, 0.35)'; ctx.shadowBlur = 6 * sc;
       ctx.font = `${Math.round(44 * sc)}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('👆', 0, 0);
@@ -661,8 +655,8 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     });
 
     parts.push({
-      text: `Bạn là Giám đốc Kỹ xảo phong cách Candy Hồng & Pastel dễ thương. Soi kỹ chuỗi khung hình Video Mẫu và bóc tách các kỹ xảo theo Từ điển FX:
-${this.getAiCatalogPrompt('candy-cute')}
+      text: `Bạn là Giám đốc Kỹ xảo phong cách Candy BlackPink Pastel dễ thương. Soi kỹ chuỗi khung hình Video Mẫu và bóc tách các kỹ xảo theo Từ điển FX:
+${this.getAiCatalogPrompt('candy-lively')}
 
 Trả JSON:
 {
@@ -671,7 +665,7 @@ Trả JSON:
   "detectedFxTypes": ["cute-sticker-tag"],
   "layoutStyle": "Mô tả bố cục",
   "speedAndCutGrammar": "Mô tả nhịp cắt & slow/fast",
-  "soundDropPattern": "Có ngắt/giảm nhạc để nhấn ASMR hay chêm pop/shutter không?",
+  "soundDropPattern": "Có chêm pop/wink/kiss/shutter không?",
   "fxTemplates": [ { "type": "cute-sticker-tag", "sampleParams": { "bgColor": "#F4A7BB" } } ],
   "oneLineRule": "Tóm tắt 1 câu công thức kỹ xảo để AI áp dụng tinh tế."
 }`
