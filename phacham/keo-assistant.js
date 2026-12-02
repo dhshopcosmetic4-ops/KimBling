@@ -1,4 +1,4 @@
-/* keo-assistant.js — Trợ Lý "Kẹo" Theo Lệnh (Im lặng mặc định • 25s Im lặng tự tắt • Bye tự tắt • Không spam ảnh • 100% Tiếng Việt) */
+/* keo-assistant.js — Trợ Lý "Kẹo" Theo Lệnh (Fix chatHistory Rollback • Auto-close chống đơ • reorder_scenes • 25s/Bye Auto-Off • Flash-Lite 500 RPD) */
 (function () {
   'use strict';
 
@@ -74,6 +74,33 @@
     return /\b(tam biet|bye|bye bye|pai pai|ngat di|tat mic|tat live|ngung di|thoi nghi|het roi)\b/.test(s);
   }
 
+  // ===== BẢO VỆ LỊCH SỬ CHAT: KHÔNG BAO GIỜ CẮT NGANG CẶP functionCall <-> functionResponse =====
+  function isPureUserTurn(turn) {
+    return !!(turn && turn.role === 'user' && Array.isArray(turn.parts) && turn.parts.some(p => !p.functionResponse));
+  }
+
+  function trimChatHistorySafely(arr, maxItems = 8) {
+    if (!Array.isArray(arr) || !arr.length) return [];
+    let startIdx = 0;
+    if (arr.length > maxItems) {
+      const targetStart = arr.length - maxItems;
+      let found = -1;
+      for (let i = targetStart; i < arr.length; i++) {
+        if (isPureUserTurn(arr[i])) { found = i; break; }
+      }
+      if (found < 0) {
+        for (let i = targetStart - 1; i >= 0; i--) {
+          if (isPureUserTurn(arr[i])) { found = i; break; }
+        }
+      }
+      startIdx = found >= 0 ? found : arr.length;
+    }
+    const sliced = arr.slice(startIdx);
+    // Đảm bảo phần tử đầu luôn là pure user turn
+    while (sliced.length && !isPureUserTurn(sliced[0])) sliced.shift();
+    return sliced;
+  }
+
   async function syncKeoFromSheet(silent = true) {
     const api = getApi(); if (!api) return false;
     const { sheetUrl, sheetId } = api.getSheetConfig(); if (!sheetUrl) return false;
@@ -83,7 +110,13 @@
       clearTimeout(tm);
       const json = await res.json().catch(() => null);
       if (json && json.ok && json.data) {
-        keoMem = { ...keoMem, ...json.data, bossTaste: { ...keoMem.bossTaste, ...(json.data.bossTaste || {}) }, teachingRules: Array.isArray(json.data.teachingRules) && json.data.teachingRules.length ? json.data.teachingRules : keoMem.teachingRules, pngStickerNotes: { ...keoMem.pngStickerNotes, ...(json.data.pngStickerNotes || {}) } };
+        keoMem = {
+          ...keoMem,
+          ...json.data,
+          bossTaste: { ...keoMem.bossTaste, ...(json.data.bossTaste || {}) },
+          teachingRules: Array.isArray(json.data.teachingRules) && json.data.teachingRules.length ? json.data.teachingRules : keoMem.teachingRules,
+          pngStickerNotes: { ...keoMem.pngStickerNotes, ...(json.data.pngStickerNotes || {}) }
+        };
         saveLocalMemory();
         if (isPopupOpen) renderProjector();
         return true;
@@ -139,7 +172,7 @@
       .keo-head-title{font-size:14px;font-weight:900;color:#ff9ec7}
       .keo-head-sub{font-size:10.5px;color:#f5ee9e;font-weight:700}
       .keo-head-btns{display:flex;gap:5px;flex-shrink:0}
-      .keo-mini-btn{width:auto;margin:0;padding:6px 10px;border-radius:99px;background:#334155;color:#fff;font-size:11.5px;font-weight:800}
+      .keo-mini-btn{width:auto;margin:0;padding:6px 9px;border-radius:99px;background:#334155;color:#fff;font-size:11px;font-weight:800}
       .keo-projector{background:#070b14;border-bottom:1px solid #334155;padding:9px 10px;max-height:245px;overflow-y:auto}
       .keo-proj-tabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}
       .keo-ptab{width:auto;margin:0;padding:4px 9px;font-size:11px;border-radius:99px;background:#1e293b;border:1px solid #475569;color:#cbd5e1;font-weight:800}
@@ -188,8 +221,9 @@
             <div class="keo-head-sub">Kêu gì làm nấy • Im lặng 25s tự tắt • Nói "bye" tự tắt</div>
           </div>
           <div class="keo-head-btns">
+            <button type="button" class="keo-mini-btn" id="keoClearChatBtn" style="background:#475569;">🧹 Mới</button>
             <button type="button" class="keo-mini-btn" id="keoPeekAppBtn" style="background:#0284c7;">👁️ Xem App</button>
-            <button type="button" class="keo-mini-btn" id="keoCloseBtn">✕ Đóng</button>
+            <button type="button" class="keo-mini-btn" id="keoCloseBtn">✕</button>
           </div>
         </div>
 
@@ -231,6 +265,13 @@
     document.body.appendChild(overlay);
 
     document.getElementById('keoCloseBtn').onclick = () => window.KEO_ASSISTANT.close();
+    document.getElementById('keoClearChatBtn').onclick = () => {
+      chatHistory = [];
+      const log = document.getElementById('keoChatLog');
+      if (log) log.innerHTML = '';
+      appendChatMsg('keo', '✨ Em đã làm mới cuộc trò chuyện rồi ạ! Ông Chủ cần em làm gì tiếp nào?');
+      setKeoStatus('🧹 Đã làm mới lịch sử chat Kẹo.');
+    };
     document.getElementById('keoPeekAppBtn').onclick = () => {
       isPopupOpen = false;
       document.getElementById('keoPopupOverlay').classList.remove('open');
@@ -238,12 +279,8 @@
     };
     overlay.addEventListener('click', (e) => { if (e.target === overlay) window.KEO_ASSISTANT.close(); });
 
-    overlay.querySelectorAll('.keo-ptab').forEach(btn => {
-      btn.onclick = () => switchProjectorTab(btn.dataset.ptab);
-    });
-    overlay.querySelectorAll('.keo-qchip').forEach(btn => {
-      btn.onclick = () => sendChatMessageToKeo(btn.dataset.q);
-    });
+    overlay.querySelectorAll('.keo-ptab').forEach(btn => { btn.onclick = () => switchProjectorTab(btn.dataset.ptab); });
+    overlay.querySelectorAll('.keo-qchip').forEach(btn => { btn.onclick = () => sendChatMessageToKeo(btn.dataset.q); });
     document.getElementById('keoSendBtn').onclick = () => {
       const inp = document.getElementById('keoTextInput'), txt = inp.value.trim();
       if (!txt) return;
@@ -359,7 +396,7 @@
     keoMem.lastTitlesPack = pack; saveLocalMemory(); return pack;
   }
 
-  // ===== KHO TOOL ĐIỀU KHIỂN TRỰC QUAN + TỰ CHỤP KHI CẦN + TỰ TẮT LIVE =====
+  // ===== KHO TOOL ĐIỀU KHIỂN TRỰC QUAN + ĐẢO CẢNH + TỰ ĐÓNG POPUP KHI DỰNG VIDEO =====
   const KEO_TOOL_DECLARATIONS = [
     { name: 'get_app_state', description: 'Đọc tóm tắt trạng thái App hiện tại.', parameters: { type: 'OBJECT', properties: {} } },
     { name: 'capture_fresh_view', description: 'Chụp ảnh màn hình Preview hiện tại để nhìn video (chỉ gọi khi Ông Chủ yêu cầu soi/xem hình).', parameters: { type: 'OBJECT', properties: { sceneIdx: { type: 'INTEGER' } } } },
@@ -367,9 +404,10 @@
     { name: 'set_theme_and_border', description: 'Đổi Theme hoặc Khung Viền (camcorder-rec, camera-viewfinder, candy-bp, none) và chiếu kết quả.', parameters: { type: 'OBJECT', properties: { themeMode: { type: 'STRING' }, ombreBorder: { type: 'STRING' }, fxStyleMode: { type: 'STRING' } } } },
     { name: 'update_hook_layers', description: 'Sửa chữ/cỡ/nền lớp Hook đầu clip và chiếu kết quả lên màn hình.', parameters: { type: 'OBJECT', properties: { badgeText: { type: 'STRING' }, headlineText: { type: 'STRING' }, highlightText: { type: 'STRING' }, sublineText: { type: 'STRING' }, highlightScale: { type: 'NUMBER' }, highlightBgStyle: { type: 'STRING' } } } },
     { name: 'edit_scene', description: 'Sửa 1 cảnh (1-based), tự nhảy tới cảnh đó & mở trực quan cho Ông Chủ xem.', parameters: { type: 'OBJECT', properties: { sceneIdx: { type: 'INTEGER' }, subTitle: { type: 'STRING' }, transIn: { type: 'STRING' }, sfx: { type: 'STRING' }, sfxDelay: { type: 'NUMBER' }, asmrOn: { type: 'BOOLEAN' }, addStickerKind: { type: 'STRING' }, addStickerText: { type: 'STRING' }, pngStickerIdx: { type: 'INTEGER' }, clearStickers: { type: 'BOOLEAN' }, posterText: { type: 'STRING' } }, required: ['sceneIdx'] } },
+    { name: 'reorder_scenes', description: 'Đổi chỗ, dời cảnh đầu ra sau hoặc xóa cảnh (mode: move | swap | delete; fromIdx, toIdx là số thứ tự cảnh 1-based).', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', description: 'move | swap | delete' }, fromIdx: { type: 'INTEGER' }, toIdx: { type: 'INTEGER' } }, required: ['mode', 'fromIdx'] } },
     { name: 'set_titles_and_hashtags', description: 'Lưu và chiếu 3 Tiêu đề theo Hook V2 + 5 Hashtag đăng TikTok.', parameters: { type: 'OBJECT', properties: { titles: { type: 'ARRAY', items: { type: 'STRING' } }, hashtags: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['titles', 'hashtags'] } },
     { name: 'save_boss_taste_and_rule', description: 'Ghi nhớ Gu & Luật mới dạy cho các AI khác, lưu lên Sheet KeoTroLy.', parameters: { type: 'OBJECT', properties: { hookShockLevel: { type: 'STRING' }, themePreference: { type: 'STRING' }, colorStyle: { type: 'STRING' }, captionVoice: { type: 'STRING' }, newTeachingRule: { type: 'STRING' } } } },
-    { name: 'run_app_action', description: 'Chạy nút App (scan_topics | run_pro_director | design_new_hook | regrade_colors | play_preview | stop_preview | seek_scene).', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, sceneIdx: { type: 'INTEGER' } }, required: ['action'] } },
+    { name: 'run_app_action', description: 'Chạy nút App (scan_topics | run_pro_director | design_new_hook | regrade_colors | play_preview | stop_preview | seek_scene). Lưu ý: scan_topics / run_pro_director sẽ tự đóng popup Kẹo để App dựng mượt.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, sceneIdx: { type: 'INTEGER' } }, required: ['action'] } },
     { name: 'end_live_session', description: 'Tắt mic & kết thúc phiên Gemini Live khi Ông Chủ nói tạm biệt / bye / xong rồi.', parameters: { type: 'OBJECT', properties: {} } }
   ];
 
@@ -378,23 +416,19 @@
     if (!api) return { ok: false, error: 'STUDIO_API chưa sẵn sàng.' };
 
     if (name === 'end_live_session') {
-      livePendingGoodbye = true;
-      clearTimeout(liveGoodbyeTimer);
+      livePendingGoodbye = true; clearTimeout(liveGoodbyeTimer);
       liveGoodbyeTimer = setTimeout(() => { if (liveActive) stopGeminiLive(false, '👋 Kẹo đã tạm biệt và tự tắt Mic!'); }, 2500);
       return { ok: true, closing: true };
     }
     if (name === 'get_app_state') return { ok: true, state: api.getStateSummary(), memory: keoMem };
     if (name === 'capture_fresh_view') {
-      if (args.sceneIdx) {
-        const s = api.getStateSummary().scenes.find(x => x.idx === parseInt(args.sceneIdx, 10));
-        if (s) await api.seekAndPreview(s.start + 0.25);
-      }
+      if (args.sceneIdx) { const s = api.getStateSummary().scenes.find(x => x.idx === parseInt(args.sceneIdx, 10)); if (s) await api.seekAndPreview(s.start + 0.25); }
       switchProjectorTab('scenes');
       const snap = api.capturePreviewDataUrl(224, 398);
       if (liveActive && liveWs && liveWs.readyState === WebSocket.OPEN && snap) {
         liveWs.send(JSON.stringify({ realtimeInput: { mediaChunks: [{ mimeType: 'image/jpeg', data: snap.split(',')[1] }] } }));
       }
-      return { ok: true, captured: !!snap, imageBase64Hint: snap ? 'Đã chụp gửi hình mới nhất' : 'Chưa có hình' };
+      return { ok: true, captured: !!snap };
     }
     if (name === 'project_on_screen') { switchProjectorTab(args.mode || 'scenes'); return { ok: true, projected: activeProjectorTab }; }
     if (name === 'set_theme_and_border') { api.setThemeAndBorder(args); switchProjectorTab('scenes'); return { ok: true, applied: args }; }
@@ -407,6 +441,14 @@
     if (name === 'edit_scene') {
       const res = await api.editScene(args);
       api.focusVisualTarget && api.focusVisualTarget({ sceneIdx: args.sceneIdx });
+      switchProjectorTab('scenes');
+      return res;
+    }
+    if (name === 'reorder_scenes') {
+      if (typeof api.reorderScenes !== 'function') {
+        return { ok: false, error: 'Bản catamthanh.html hiện tại chưa có hàm api.reorderScenes (cần cập nhật catamthanh.html ở phiên AI Studio tiếp theo hoặc chỉnh trực tiếp ở Bước 2).' };
+      }
+      const res = await api.reorderScenes(args);
       switchProjectorTab('scenes');
       return res;
     }
@@ -427,27 +469,46 @@
       await saveKeoToSheet(); switchProjectorTab('taste');
       return { ok: true, bossTaste: keoMem.bossTaste, teachingRules: keoMem.teachingRules };
     }
-    if (name === 'run_app_action') return await api.runAction(args.action, args);
+    if (name === 'run_app_action') {
+      const act = args.action, st = api.getStateSummary();
+      if (act === 'scan_topics' && !st.videoCount) return { ok: false, error: 'Chưa nạp Video thô ở Bước 1!' };
+      if (act === 'run_pro_director' && (!st.hasAudio || !st.videoCount)) return { ok: false, error: 'Cần nạp đủ Nhạc và Video thô ở Bước 1 trước khi dựng lại!' };
+      if ((act === 'design_new_hook' || act === 'regrade_colors') && !st.scenes?.length) return { ok: false, error: 'Chưa có bản dựng nào để chỉnh!' };
+
+      // Tự đóng popup Kẹo ngay khi chạy tiến trình AI nặng để tránh kẹt/đơ màn hình trên iPhone Safari!
+      if (['scan_topics', 'run_pro_director', 'design_new_hook', 'regrade_colors'].includes(act)) {
+        setTimeout(() => { window.KEO_ASSISTANT.close(); }, 350);
+      }
+      return await api.runAction(act, args);
+    }
     return { ok: false, error: `Tool không tồn tại: ${name}` };
   }
 
   function buildKeoSystemInstruction(compact = false) {
     const api = getApi(), state = api ? api.getStateSummary() : {};
-    const shortState = { dishTruth: state.dishTruth, themeMode: state.themeMode, ombreBorder: state.ombreBorder, hookText: state.hookText, sceneCount: state.scenes?.length || 0, totalDur: state.totalDur };
-    return `Bạn tên KẸO — trợ lý theo lệnh của Ông Chủ (khách hàng xem video là nữ 10–20 tuổi thích dễ thương).
+    const shortState = { dishTruth: state.dishTruth, themeMode: state.themeMode, ombreBorder: state.ombreBorder, hookText: state.hookText, hasAudio: state.hasAudio, videoCount: state.videoCount, sceneCount: state.scenes?.length || 0, totalDur: state.totalDur };
+    return `Bạn tên KẸO — trợ lý theo lệnh của Ông Chủ (khách xem video là nữ 10–20 tuổi thích dễ thương).
 ⚠️ LUÔN giao tiếp 100% TIẾNG VIỆT CÓ DẤU (xưng "em", gọi "Ông Chủ").
-NGUYÊN TẮC: Kêu gì làm nấy. Sửa mục nào gọi tool để hiển thị trực quan lên Máy Chiếu & màn hình App. Nếu Ông Chủ kêu xem hình -> gọi "capture_fresh_view". Nếu Ông Chủ nói "tạm biệt / bye / tắt mic" -> chào tạm biệt ngắn rồi gọi ngay "end_live_session".
+NGUYÊN TẮC:
+1. Kêu gì làm nấy. Sửa mục nào gọi tool để hiển thị trực quan lên Máy Chiếu & App.
+2. Nếu Ông Chủ kêu "xem/soi hình" -> gọi "capture_fresh_view".
+3. Nếu Ông Chủ kêu "đổi chỗ / dời cảnh" -> gọi "reorder_scenes" (nếu App trả lỗi chưa hỗ trợ thì báo thật cho Ông Chủ biết).
+4. Nếu Ông Chủ kêu "làm lại video / dựng lại" -> gọi "run_app_action({ action: 'run_pro_director' })" (popup Kẹo sẽ tự thu để App dựng mượt).
+5. Nếu Ông Chủ nói "tạm biệt / bye / tắt mic" -> chào ngắn rồi gọi "end_live_session".
 GU: ${JSON.stringify(keoMem.bossTaste)}
 LUẬT: ${JSON.stringify(keoMem.teachingRules)}
-TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
+APP: ${JSON.stringify(compact ? shortState : state)}`;
   }
 
-  // ===== CHAT CHỮ TIẾT KIỆM TOKEN (CHỈ GỬI ẢNH KHI USER TICK) =====
+  // ===== CHAT CHỮ AN TOÀN (AUTO ROLLBACK + SAFE SLICE) =====
   async function sendChatMessageToKeo(userText) {
     const api = getApi(); if (!api) return;
     if (!api.getGeminiKeys().length) { appendChatMsg('sys', '⚠️ Chưa có Gemini API Key!'); return; }
     appendChatMsg('user', userText);
     const sendBtn = document.getElementById('keoSendBtn'); if (sendBtn) sendBtn.disabled = true;
+
+    // Lưu snapshot an toàn để rollback nếu có bất kỳ lỗi nào
+    const backupHistory = chatHistory.slice();
 
     try {
       const parts = [{ text: `${userText}\n(Trả lời hoàn toàn bằng Tiếng Việt có dấu)` }];
@@ -455,8 +516,7 @@ TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
         const snap = api.capturePreviewDataUrl(224, 398);
         if (snap) parts.push({ inline_data: { mime_type: 'image/jpeg', data: snap.split(',')[1] } });
       }
-      chatHistory.push({ role: 'user', parts });
-      if (chatHistory.length > 6) chatHistory = chatHistory.slice(-6);
+      chatHistory = trimChatHistorySafely([...chatHistory, { role: 'user', parts }], 8);
 
       let finalReply = '', usedModelLabel = '';
       for (let round = 0; round < 3; round++) {
@@ -467,12 +527,15 @@ TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
           generationConfig: { temperature: 0.45 }
         }, KEO_CHAT_MODELS);
         usedModelLabel = modelUsed;
+
         const candParts = data.candidates?.[0]?.content?.parts || [];
-        chatHistory.push({ role: 'model', parts: candParts });
+        if (candParts.length) chatHistory.push({ role: 'model', parts: candParts });
+
         const fnCalls = candParts.filter(p => p.functionCall);
         const textParts = candParts.filter(p => p.text && !p.thought && !isEnglishThinkingBlock(p.text)).map(p => p.text).join('\n').trim();
         if (textParts) finalReply += (finalReply ? '\n' : '') + textParts;
         if (!fnCalls.length) break;
+
         const fnResponses = [];
         for (const fc of fnCalls) {
           const call = fc.functionCall;
@@ -482,11 +545,14 @@ TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
         }
         chatHistory.push({ role: 'user', parts: fnResponses });
       }
+      chatHistory = trimChatHistorySafely(chatHistory, 8);
       if (finalReply) appendChatMsg('keo', finalReply);
       setKeoStatus(`✨ Xong (${usedModelLabel})!`);
     } catch (err) {
+      // Rollback lại lịch sử sạch trước lượt bị lỗi để không bao giờ kẹt lỗi dây chuyền!
+      chatHistory = trimChatHistorySafely(backupHistory, 8);
       appendChatMsg('sys', '❌ Lỗi Kẹo: ' + err.message);
-      setKeoStatus('⚠️ Có lỗi kết nối.');
+      setKeoStatus('⚠️ Đã tự khôi phục lịch sử chat sạch.');
     } finally { if (sendBtn) sendBtn.disabled = false; }
   }
 
@@ -555,9 +621,8 @@ TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
         if (msg.setupComplete) {
           setupDone = true; liveActive = true; touchLiveActivity(); btn.disabled = false; btn.className = 'keo-live-btn on';
           setKeoStatus('🎙️ Kẹo Live đang bật — im lặng 25s hoặc nói "bye" sẽ tự tắt!');
-          appendChatMsg('sys', `🎙️ Đã bật Live (${modelName}). Im lặng 25s hoặc nói "tạm biệt/bye" sẽ tự tắt tiết kiệm Quota!`);
+          appendChatMsg('sys', `🎙️ Đã bật Live (${modelName}). Im lặng 25s hoặc nói "tạm biệt/bye" sẽ tự tắt!`);
           startMicAndIdleWatch();
-          // Chỉ gửi 1 ảnh duy nhất lúc mới mở NẾU user tick Gửi ảnh (không lặp lại mỗi 4s)
           if (document.getElementById('keoSendVisionChk')?.checked) {
             const snap = api.capturePreviewDataUrl(224, 398);
             if (snap) liveWs.send(JSON.stringify({ realtimeInput: { mediaChunks: [{ mimeType: 'image/jpeg', data: snap.split(',')[1] }] } }));
@@ -578,8 +643,7 @@ TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
         if (sc) {
           if (sc.interrupted) { liveNextPlayTime = 0; flushLiveTranscripts(); }
           if (sc.inputTranscription?.text) {
-            touchLiveActivity();
-            liveInTranscript += sc.inputTranscription.text;
+            touchLiveActivity(); liveInTranscript += sc.inputTranscription.text;
             setKeoStatus(`🗣️ Bạn: ${liveInTranscript.trim()}`);
             if (isGoodbyePhrase(liveInTranscript)) livePendingGoodbye = true;
           }
@@ -598,9 +662,7 @@ TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
           }
           if (sc.turnComplete) {
             flushLiveTranscripts();
-            if (livePendingGoodbye) {
-              setTimeout(() => { if (liveActive) stopGeminiLive(false, '👋 Kẹo đã tạm biệt & tự tắt Mic!'); }, 900);
-            }
+            if (livePendingGoodbye) setTimeout(() => { if (liveActive) stopGeminiLive(false, '👋 Kẹo đã tạm biệt & tự tắt Mic!'); }, 900);
           }
         }
       };
@@ -609,7 +671,7 @@ TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
       liveWs.onclose = (ev) => {
         flushLiveTranscripts();
         const wasSetup = setupDone; stopGeminiLive(true);
-        if (!wasSetup) { liveKeyIdx++; if (liveKeyIdx >= keys.length) { liveKeyIdx = 0; liveModelIdx++; } appendChatMsg('sys', `⚠️ Kết nối Live đóng (${ev.code}). Hãy thử bấm lại hoặc dùng Chat Flash-Lite!`); }
+        if (!wasSetup) { liveKeyIdx++; if (liveKeyIdx >= keys.length) { liveKeyIdx = 0; liveModelIdx++; } appendChatMsg('sys', `⚠️ Kết nối Live đóng (${ev.code}). Hãy thử lại hoặc dùng Chat Flash-Lite!`); }
         else appendChatMsg('sys', `🔇 Đã tắt Mic Gemini Live.`);
       };
     } catch (err) { stopGeminiLive(true); appendChatMsg('sys', '❌ Không mở được Mic: ' + err.message); }
@@ -624,8 +686,7 @@ TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
       if (!liveActive || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
       const inBuf = e.inputBuffer.getChannelData(0);
       let sumSq = 0; for (let i = 0; i < inBuf.length; i += 8) sumSq += inBuf[i] * inBuf[i];
-      const rms = Math.sqrt(sumSq / (inBuf.length / 8));
-      if (rms > 0.018) touchLiveActivity();
+      if (Math.sqrt(sumSq / (inBuf.length / 8)) > 0.018) touchLiveActivity();
       const pcm16 = downsampleFloatToInt16(inBuf, liveAudioCtx.sampleRate, 16000);
       liveWs.send(JSON.stringify({ realtimeInput: { mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: arrayBufferToB64(pcm16.buffer) }] } }));
     };
@@ -634,13 +695,10 @@ TÓM TẮT APP: ${JSON.stringify(compact ? shortState : state)}`;
     clearInterval(liveIdleTimer);
     liveIdleTimer = setInterval(() => {
       if (!liveActive) return;
-      const idleMs = Date.now() - liveLastActivityAt;
-      const remainSec = Math.max(0, Math.ceil((LIVE_IDLE_TIMEOUT_MS - idleMs) / 1000));
+      const idleMs = Date.now() - liveLastActivityAt, remainSec = Math.max(0, Math.ceil((LIVE_IDLE_TIMEOUT_MS - idleMs) / 1000));
       const btn = document.getElementById('keoLiveBtn');
       if (btn) btn.textContent = `⏹️ Tắt Live (Im lặng tự tắt: ${remainSec}s)`;
-      if (idleMs >= LIVE_IDLE_TIMEOUT_MS) {
-        stopGeminiLive(false, '⏳ Im lặng 25 giây — Kẹo tự tắt Mic để tiết kiệm Token!');
-      }
+      if (idleMs >= LIVE_IDLE_TIMEOUT_MS) stopGeminiLive(false, '⏳ Im lặng 25 giây — Kẹo tự tắt Mic để tiết kiệm Token!');
     }, 500);
   }
 
@@ -710,7 +768,6 @@ Trả JSON: { "titles": ["...", "...", "..."], "hashtags": ["#...", "#...", "#vi
       return offlinePack;
     },
 
-    // Kẹo KHÔNG tự ý chạy API hay nhảy popup sau khi dựng video nữa — chỉ chạy khi Ông Chủ gọi!
     async presentReview() {
       const api = getApi(), state = api ? api.getStateSummary() : {};
       const offlinePack = buildOfflineTitlesAndHashtags(state);
