@@ -1,4 +1,4 @@
-/* keo-assistant.js — Trợ Lý "Kẹo" Theo Lệnh (Fix chatHistory Rollback • Auto-close chống đơ • reorder_scenes • 25s/Bye Auto-Off • Flash-Lite 500 RPD) */
+/* keo-assistant.js — Trợ Lý "Kẹo" (Điều Hướng Trực Quan Toàn App • Miếng Vá Sheet KeoTroLy • Wake Lock MP4 • Flash-Lite) */
 (function () {
   'use strict';
 
@@ -7,8 +7,14 @@
   const KEO_LIVE_MODELS = ['gemini-3.1-flash-live-preview', 'gemini-2.5-flash-native-audio-preview-12-2025'];
   const LIVE_IDLE_TIMEOUT_MS = 25000;
 
+  const BUILTIN_PATCH_CATALOG = {
+    wakelock_always_and_export: '🔆 Giữ sáng màn hình (Wake Lock) toàn App & khi Xuất MP4',
+    hide_facebook_ui: '🚫 Ẩn bỏ phần lấy link Facebook (chỉ giữ TikTok)',
+    default_model_flash_lite: '⚡ Đặt mặc định Gemini 3.5 Flash-Lite (500 lượt/ngày)'
+  };
+
   const DEFAULT_MEMORY = {
-    version: 1,
+    version: 3,
     updatedAt: '',
     bossTaste: {
       audience: 'Nữ trẻ 10–20 tuổi (thích dễ thương, trend Hàn Quốc, cảm xúc tự nhiên, không sến sáo rỗng)',
@@ -23,6 +29,12 @@
       'Không rập khuôn 1 kiểu chữ/hiệu ứng cho mọi video; phải xem kỹ video thô có gì để chọn cốt truyện và FX phù hợp nhất cho khách nữ 10–20 tuổi.',
       'Các hộp phụ và sticker trong thân clip chỉ dùng 1 màu Pastel phẳng dịu mắt.'
     ],
+    installedSkills: [
+      { id: 'reorderScenes', name: 'Đổi chỗ / Dời / Xóa cảnh', enabled: true },
+      { id: 'focusVisualTarget', name: 'Tự nhảy Preview & Mở cảnh trực quan', enabled: true },
+      { id: 'navigateToSection', name: 'Đưa trực quan tới mọi mục trên App', enabled: true }
+    ],
+    appPatches: [],
     pngStickerNotes: {},
     lastTitlesPack: null,
     recentReviewNotes: []
@@ -37,15 +49,20 @@
   let liveInTranscript = '', liveOutTranscript = '', liveInCommitted = false;
   let liveLastActivityAt = 0, liveIdleTimer = null, livePendingGoodbye = false, liveGoodbyeTimer = null;
 
+  let keoWakeSentinel = null, keoWakeHooksBound = false, fbHooksBound = false;
+
   function loadLocalMemory() {
     try {
       const raw = JSON.parse(localStorage.getItem(KEO_STORAGE_KEY) || 'null');
       if (raw && typeof raw === 'object') {
+        const bt = raw.bossTaste || {};
+        const patches = Array.isArray(raw.appPatches) ? raw.appPatches : (Array.isArray(bt._appPatches) ? bt._appPatches : []);
+        const skills = Array.isArray(raw.installedSkills) && raw.installedSkills.length ? raw.installedSkills : (Array.isArray(bt._installedSkills) ? bt._installedSkills : [...DEFAULT_MEMORY.installedSkills]);
         return {
-          ...DEFAULT_MEMORY,
-          ...raw,
-          bossTaste: { ...DEFAULT_MEMORY.bossTaste, ...(raw.bossTaste || {}) },
+          ...DEFAULT_MEMORY, ...raw,
+          bossTaste: { ...DEFAULT_MEMORY.bossTaste, ...bt },
           teachingRules: Array.isArray(raw.teachingRules) && raw.teachingRules.length ? raw.teachingRules : [...DEFAULT_MEMORY.teachingRules],
+          installedSkills: skills, appPatches: patches,
           pngStickerNotes: raw.pngStickerNotes && typeof raw.pngStickerNotes === 'object' ? raw.pngStickerNotes : {}
         };
       }
@@ -55,48 +72,279 @@
 
   function saveLocalMemory() {
     keoMem.updatedAt = new Date().toISOString();
+    if (!keoMem.bossTaste || typeof keoMem.bossTaste !== 'object') keoMem.bossTaste = {};
+    keoMem.bossTaste._appPatches = keoMem.appPatches;
+    keoMem.bossTaste._installedSkills = keoMem.installedSkills;
     try { localStorage.setItem(KEO_STORAGE_KEY, JSON.stringify(keoMem)); } catch {}
   }
 
   function getApi() { return window.STUDIO_API || null; }
+  function getAppPlanRef() { try { if (typeof plan !== 'undefined' && Array.isArray(plan)) return plan; } catch {} return null; }
+
+  function hasPatch(id) {
+    return (keoMem.appPatches || []).some(p => p && p.id === id && p.enabled !== false);
+  }
+
+  function updateFabWakeBadge(customLabel = '') {
+    const fab = document.getElementById('keoFabBtn');
+    if (!fab) return;
+    if (customLabel) { fab.innerHTML = customLabel; return; }
+    const isPatchOn = hasPatch('wakelock_always_and_export');
+    const isLocked = !!(keoWakeSentinel && !keoWakeSentinel.released);
+    if (liveActive) fab.innerHTML = `🎙️ Kẹo Live (Bấm mở)`;
+    else if (isPatchOn) fab.innerHTML = isLocked ? `🍬 Kẹo 🔆` : `🍬 Kẹo (Chạm để giữ sáng)`;
+    else fab.innerHTML = `🍬 Kẹo (Chờ lệnh)`;
+  }
+
+  function minimizePopupForVisual(fabNote = '') {
+    isPopupOpen = false;
+    const ov = document.getElementById('keoPopupOverlay');
+    if (ov) ov.classList.remove('open');
+    updateFabWakeBadge(fabNote || (liveActive ? '🎙️ Kẹo đang Live (Bấm mở)' : '🍬 Kẹo vừa mở mục (Bấm quay lại)'));
+    setTimeout(() => { if (!isPopupOpen) updateFabWakeBadge(); }, 4500);
+  }
+
+  function flashHighlightEl(el) {
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const oldOutline = el.style.outline, oldShadow = el.style.boxShadow;
+    el.style.outline = '3px solid #ff5ca8';
+    el.style.boxShadow = '0 0 24px rgba(255, 92, 168, 0.72)';
+    setTimeout(() => { el.style.outline = oldOutline; el.style.boxShadow = oldShadow; }, 2800);
+  }
+
+  // ===== ĐIỀU HƯỚNG TRỰC QUAN TỚI MỌI MỤC TRÊN CATAMTHANH.HTML =====
+  async function navigateToSection(section, opts = {}) {
+    const sec = String(section || '').toLowerCase();
+    const api = getApi(), p = getAppPlanRef();
+    let targetEl = null;
+
+    if (sec === 'settings') {
+      const c = document.getElementById('settingsCard');
+      if (c) { c.style.display = 'block'; targetEl = c; }
+    } else if (sec === 'theme') {
+      targetEl = document.querySelector('.theme-studio-box') || document.getElementById('step1Card');
+    } else if (sec === 'music') {
+      targetEl = document.getElementById('musicMasterSection');
+    } else if (sec === 'music_bank') {
+      const c = document.getElementById('musicBankContainer'), b = document.getElementById('toggleMusicBankBtn');
+      if (c) { c.style.display = 'block'; if (b) b.textContent = '🙈 Ẩn Kho Nhạc'; targetEl = c; }
+    } else if (sec === 'videos') {
+      targetEl = document.getElementById('vQueueList') || document.getElementById('step1Card');
+    } else if (sec === 'learn' || sec === 'stickers_vault') {
+      const c = document.getElementById('learnBoxBody'), b = document.getElementById('toggleLearnBoxBtn');
+      if (c) { c.style.display = 'block'; if (b) b.textContent = '🙈 Ẩn Học Mẫu'; targetEl = document.querySelector('.learn-box') || c; }
+    } else if (sec === 'topics') {
+      const box = document.getElementById('aiTopicSuggestionsBox');
+      targetEl = (box && box.style.display !== 'none') ? box : document.getElementById('aiScanTopicsBtn');
+    } else if (sec === 'preview') {
+      const rc = document.getElementById('reviewCard');
+      if (!p || !p.length) return { ok: false, error: 'Chưa dựng video nên chưa có màn hình Preview (Bước 2).' };
+      if (rc) rc.style.display = 'block';
+      targetEl = document.getElementById('previewCanvas');
+    } else if (sec === 'hook') {
+      if (!p || !p.length) return { ok: false, error: 'Chưa dựng video nên chưa mở được phần chỉnh Hook.' };
+      document.getElementById('reviewCard').style.display = 'block';
+      const hs = p.find(s => s.isHook) || p[0];
+      if (hs && api) await api.seekAndPreview(hs.start + 0.35);
+      targetEl = document.getElementById('visualHookBar') || document.getElementById('previewCanvas');
+    } else if (sec === 'titles') {
+      if (!p || !p.length) return { ok: false, error: 'Chưa dựng video nên chưa có phần Tiêu đề.' };
+      document.getElementById('reviewCard').style.display = 'block';
+      targetEl = document.getElementById('titlesHashtagsBox');
+    } else if (sec === 'scene') {
+      if (!p || !p.length) return { ok: false, error: 'Chưa dựng video nên chưa có danh sách cảnh.' };
+      document.getElementById('reviewCard').style.display = 'block';
+      const idxNum = Math.max(1, Math.min(p.length, parseInt(opts.sceneIdx, 10) || 1));
+      const seg = p.find(s => s.idx === idxNum) || p[0];
+      if (seg) {
+        seg._expanded = true;
+        try { if (typeof window.renderBeatsUI === 'function') window.renderBeatsUI(); } catch {}
+        if (api) await api.seekAndPreview(seg.start + Math.min(0.25, (seg.dur || 1) * 0.3));
+        targetEl = document.querySelectorAll('#beatsContainer .scene-card')[seg.idx - 1] || document.getElementById('beatsContainer');
+      }
+    } else if (sec === 'export') {
+      const ec = document.getElementById('exportCard');
+      if (!p || !p.length) return { ok: false, error: 'Cần dựng video xong mới xuất MP4 được ạ!' };
+      if (ec) { ec.style.display = 'block'; targetEl = ec; }
+    }
+
+    if (!targetEl) return { ok: false, error: `Không tìm thấy mục "${section}" trên trang.` };
+    if (opts.minimize !== false) minimizePopupForVisual(`🍬 Đã mở mục "${sec}" (Bấm quay lại)`);
+    setTimeout(() => flashHighlightEl(targetEl), 120);
+    return { ok: true, navigatedTo: sec };
+  }
+
+  // ===== WAKE LOCK TOÀN APP & XUẤT MP4 =====
+  async function acquireKeoWakeLock() {
+    if (!hasPatch('wakelock_always_and_export')) return false;
+    if (!('wakeLock' in navigator) || !navigator.wakeLock?.request) return false;
+    try {
+      if (keoWakeSentinel && !keoWakeSentinel.released) { updateFabWakeBadge(); return true; }
+      keoWakeSentinel = await navigator.wakeLock.request('screen');
+      keoWakeSentinel.addEventListener('release', () => { keoWakeSentinel = null; updateFabWakeBadge(); });
+      updateFabWakeBadge();
+      return true;
+    } catch { updateFabWakeBadge(); return false; }
+  }
+
+  function bindWakeLockEverywhere() {
+    if (keoWakeHooksBound) { acquireKeoWakeLock(); return; }
+    keoWakeHooksBound = true;
+    try {
+      if (typeof WAKE_LOCK_MGR !== 'undefined' && WAKE_LOCK_MGR && !WAKE_LOCK_MGR._keoWrapped) {
+        const origRelease = WAKE_LOCK_MGR.release.bind(WAKE_LOCK_MGR);
+        WAKE_LOCK_MGR.release = async function () { if (hasPatch('wakelock_always_and_export')) return; return origRelease(); };
+        WAKE_LOCK_MGR._keoWrapped = true;
+      }
+    } catch {}
+    const tryAcquire = () => { if (hasPatch('wakelock_always_and_export')) acquireKeoWakeLock(); };
+    document.addEventListener('pointerdown', tryAcquire, { passive: true });
+    const expBtn = document.getElementById('exportFinalBtn');
+    if (expBtn) expBtn.addEventListener('click', tryAcquire, true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tryAcquire(); });
+    acquireKeoWakeLock();
+  }
+
+  function applyAllAppPatches() {
+    const patches = Array.isArray(keoMem.appPatches) ? keoMem.appPatches : [];
+    if (hasPatch('wakelock_always_and_export')) bindWakeLockEverywhere();
+    else { try { if (keoWakeSentinel && !keoWakeSentinel.released) keoWakeSentinel.release(); } catch {} keoWakeSentinel = null; }
+
+    if (hasPatch('hide_facebook_ui')) {
+      const tkInp = document.getElementById('tkUrlInput'), fetchBtn = document.getElementById('fetchTkBtn');
+      const fb1 = document.getElementById('fbAltLink1'), fb2 = document.getElementById('fbAltLink2');
+      if (tkInp) tkInp.placeholder = 'Dán link TikTok...';
+      if (fetchBtn) fetchBtn.textContent = '⚡ Lấy Nhạc/Vid (TikTok)';
+      if (fb1) fb1.style.display = 'none'; if (fb2) fb2.style.display = 'none';
+      document.querySelectorAll('#musicMasterSection label, #step1Card label').forEach(lb => {
+        if (lb.textContent && lb.textContent.includes('TikTok & Facebook')) lb.textContent = lb.textContent.replace('TikTok & Facebook', 'TikTok');
+      });
+      if (fetchBtn && !fbHooksBound) {
+        fbHooksBound = true;
+        fetchBtn.addEventListener('click', (ev) => {
+          if (!hasPatch('hide_facebook_ui')) return;
+          const v = (document.getElementById('tkUrlInput')?.value || '').trim();
+          if (/facebook\.com|fb\.watch|fb\.com/i.test(v)) {
+            ev.stopImmediatePropagation(); ev.preventDefault();
+            const st = document.getElementById('tkStatus');
+            if (st) st.textContent = '⚠️ Đã tắt lấy link Facebook theo miếng vá Kẹo — hãy dán link TikTok hoặc chọn tệp!';
+          }
+        }, true);
+      }
+    }
+
+    if (hasPatch('default_model_flash_lite')) {
+      const mSel = document.getElementById('geminiModelSelect');
+      if (mSel && Array.from(mSel.options).some(o => o.value === 'gemini-3.5-flash-lite')) {
+        if (mSel.value === 'gemini-3.8-flash') mSel.value = 'gemini-3.5-flash-lite';
+        try { localStorage.setItem('catamthanh_gemini_model', 'gemini-3.5-flash-lite'); } catch {}
+      }
+    }
+
+    for (const p of patches) {
+      if (!p || p.enabled === false || p.kind !== 'custom_ui_patch' || !p.selector) continue;
+      try {
+        document.querySelectorAll(p.selector).forEach(el => {
+          if (p.action === 'hide_el') el.style.display = 'none';
+          else if (p.action === 'show_el') el.style.display = '';
+          else if (p.action === 'set_text' && p.value !== undefined) el.textContent = String(p.value);
+          else if (p.action === 'set_placeholder' && p.value !== undefined) el.placeholder = String(p.value);
+          else if (p.action === 'set_value' && p.value !== undefined) {
+            if (el.type === 'checkbox') el.checked = !!p.value; else el.value = String(p.value);
+            el.dispatchEvent(new Event('change'));
+          }
+        });
+      } catch {}
+    }
+    updateFabWakeBadge();
+  }
+
+  function upsertAppPatch(patchObj) {
+    if (!patchObj || !patchObj.id) return;
+    const idx = keoMem.appPatches.findIndex(x => x && x.id === patchObj.id);
+    const clean = { id: String(patchObj.id), kind: patchObj.kind || 'builtin', name: String(patchObj.name || BUILTIN_PATCH_CATALOG[patchObj.id] || patchObj.id), enabled: patchObj.enabled !== false, selector: patchObj.selector || '', action: patchObj.action || '', value: patchObj.value };
+    if (idx >= 0) keoMem.appPatches[idx] = clean; else keoMem.appPatches.push(clean);
+  }
+
+  function patchStudioApiCapabilities() {
+    const api = getApi();
+    if (!api) return false;
+    api.navigateToSection = navigateToSection;
+
+    if (typeof api.reorderScenes !== 'function') {
+      api.reorderScenes = async function ({ mode = 'move', fromIdx = 1, toIdx = -1 } = {}) {
+        const p = getAppPlanRef();
+        if (!p || !p.length) return { ok: false, error: 'Chưa có cảnh nào được dựng!' };
+        const fromPos = Math.max(0, Math.min(p.length - 1, (parseInt(fromIdx, 10) || 1) - 1));
+        let targetPos = parseInt(toIdx, 10);
+        if (isNaN(targetPos) || targetPos <= 0 || targetPos > p.length) targetPos = p.length - 1;
+        else targetPos = Math.max(0, Math.min(p.length - 1, targetPos - 1));
+
+        if (mode === 'delete') { if (p.length <= 1) return { ok: false, error: 'Video phải còn ít nhất 1 cảnh!' }; p.splice(fromPos, 1); }
+        else if (mode === 'swap') { if (fromPos === targetPos) return { ok: false, error: '2 vị trí giống nhau!' }; const tmp = p[fromPos]; p[fromPos] = p[targetPos]; p[targetPos] = tmp; }
+        else { const movedArr = p.splice(fromPos, 1); if (movedArr.length) p.splice(targetPos, 0, movedArr[0]); }
+
+        p.forEach(s => { s.userEdited = true; });
+        try { if (typeof window.rebalancePlanDurations === 'function') window.rebalancePlanDurations(); } catch {}
+        try { if (typeof window.renderBeatsUI === 'function') window.renderBeatsUI(); } catch {}
+        try { if (typeof window.scheduleAutoSave === 'function') window.scheduleAutoSave(); } catch {}
+
+        const focusSeg = mode === 'delete' ? p[Math.min(fromPos, p.length - 1)] : p[targetPos];
+        if (focusSeg) await navigateToSection('scene', { sceneIdx: focusSeg.idx, minimize: true });
+        return { ok: true, mode, totalScenes: p.length, newOrder: p.map(s => `#${s.numStr}(${s.dur.toFixed(1)}s)`).join(' ➔ ') };
+      };
+    }
+
+    if (typeof api.focusVisualTarget !== 'function') {
+      api.focusVisualTarget = async function ({ sceneIdx = null, focusHookBar = false, minimize = true } = {}) {
+        if (focusHookBar) return await navigateToSection('hook', { minimize });
+        if (sceneIdx) return await navigateToSection('scene', { sceneIdx, minimize });
+        return { ok: true };
+      };
+    }
+    return true;
+  }
+
+  async function teachKeoNewSkill(instructionText) {
+    const clean = String(instructionText || '').trim();
+    if (!clean) return { ok: false, error: 'Chưa có nội dung!' };
+    let ruleToSave = clean;
+    const api = getApi();
+    if (api && api.getGeminiKeys().length) {
+      try {
+        const prompt = `Ông Chủ vừa dạy Kẹo yêu cầu mới: "${clean}". Rút gọn thành 1 câu chỉ thị rõ ràng bằng Tiếng Việt để lưu vào bộ não Kẹo và truyền cho các AI dựng video. Trả JSON: { "rule": "..." }`;
+        const { data } = await callKeoRestSmart({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json' } }, ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+        const parsed = JSON.parse((data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim());
+        if (parsed.rule) ruleToSave = String(parsed.rule).trim();
+      } catch {}
+    }
+    if (!keoMem.teachingRules.includes(ruleToSave)) keoMem.teachingRules.push(ruleToSave);
+    await saveKeoToSheet();
+    return { ok: true, learnedRule: ruleToSave, totalRules: keoMem.teachingRules.length };
+  }
 
   function isEnglishThinkingBlock(txt) {
-    const s = String(txt || '').trim();
-    if (!s) return true;
+    const s = String(txt || '').trim(); if (!s) return true;
     const hasVi = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(s);
     return !hasVi && (/^\*\*[^*]+\*\*/.test(s) || /\b(I've|I'm|I am|My goal|The user|Let me|Confirming|Acknowledging)\b/.test(s));
   }
-
   function isGoodbyePhrase(txt) {
     let s = String(txt || '').toLowerCase();
     try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch {}
-    s = s.replace(/đ/g, 'd');
-    return /\b(tam biet|bye|bye bye|pai pai|ngat di|tat mic|tat live|ngung di|thoi nghi|het roi)\b/.test(s);
+    return /\b(tam biet|bye|bye bye|pai pai|ngat di|tat mic|tat live|ngung di|thoi nghi|het roi)\b/.test(s.replace(/đ/g, 'd'));
   }
-
-  // ===== BẢO VỆ LỊCH SỬ CHAT: KHÔNG BAO GIỜ CẮT NGANG CẶP functionCall <-> functionResponse =====
-  function isPureUserTurn(turn) {
-    return !!(turn && turn.role === 'user' && Array.isArray(turn.parts) && turn.parts.some(p => !p.functionResponse));
-  }
-
+  function isPureUserTurn(turn) { return !!(turn && turn.role === 'user' && Array.isArray(turn.parts) && turn.parts.some(p => !p.functionResponse)); }
   function trimChatHistorySafely(arr, maxItems = 8) {
     if (!Array.isArray(arr) || !arr.length) return [];
     let startIdx = 0;
     if (arr.length > maxItems) {
-      const targetStart = arr.length - maxItems;
-      let found = -1;
-      for (let i = targetStart; i < arr.length; i++) {
-        if (isPureUserTurn(arr[i])) { found = i; break; }
-      }
-      if (found < 0) {
-        for (let i = targetStart - 1; i >= 0; i--) {
-          if (isPureUserTurn(arr[i])) { found = i; break; }
-        }
-      }
+      const targetStart = arr.length - maxItems; let found = -1;
+      for (let i = targetStart; i < arr.length; i++) { if (isPureUserTurn(arr[i])) { found = i; break; } }
+      if (found < 0) { for (let i = targetStart - 1; i >= 0; i--) { if (isPureUserTurn(arr[i])) { found = i; break; } } }
       startIdx = found >= 0 ? found : arr.length;
     }
     const sliced = arr.slice(startIdx);
-    // Đảm bảo phần tử đầu luôn là pure user turn
     while (sliced.length && !isPureUserTurn(sliced[0])) sliced.shift();
     return sliced;
   }
@@ -110,15 +358,18 @@
       clearTimeout(tm);
       const json = await res.json().catch(() => null);
       if (json && json.ok && json.data) {
+        const rem = json.data, rBt = rem.bossTaste || {};
         keoMem = {
-          ...keoMem,
-          ...json.data,
-          bossTaste: { ...keoMem.bossTaste, ...(json.data.bossTaste || {}) },
-          teachingRules: Array.isArray(json.data.teachingRules) && json.data.teachingRules.length ? json.data.teachingRules : keoMem.teachingRules,
-          pngStickerNotes: { ...keoMem.pngStickerNotes, ...(json.data.pngStickerNotes || {}) }
+          ...keoMem, ...rem,
+          bossTaste: { ...keoMem.bossTaste, ...rBt },
+          teachingRules: Array.isArray(rem.teachingRules) && rem.teachingRules.length ? rem.teachingRules : keoMem.teachingRules,
+          installedSkills: Array.isArray(rem.installedSkills) && rem.installedSkills.length ? rem.installedSkills : (Array.isArray(rBt._installedSkills) ? rBt._installedSkills : keoMem.installedSkills),
+          appPatches: Array.isArray(rem.appPatches) ? rem.appPatches : (Array.isArray(rBt._appPatches) ? rBt._appPatches : keoMem.appPatches),
+          pngStickerNotes: { ...keoMem.pngStickerNotes, ...(rem.pngStickerNotes || {}) }
         };
+        patchStudioApiCapabilities();
+        applyAllAppPatches();
         saveLocalMemory();
-        if (isPopupOpen) renderProjector();
         return true;
       }
     } catch {}
@@ -133,7 +384,7 @@
     try {
       const res = await fetch(sheetUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'keoSave', sheetId: sheetId || '', data: keoMem }) });
       const json = await res.json().catch(() => null);
-      if (json && json.ok) { setKeoStatus('☁️ Đã lưu lên tab "KeoTroLy"!'); return true; }
+      if (json && json.ok) { setKeoStatus('☁️ Đã đồng bộ lên tab "KeoTroLy"!'); return true; }
     } catch {}
     return false;
   }
@@ -160,7 +411,7 @@
     throw lastErr || new Error('Tất cả Key và Model đều đang hết lượt.');
   }
 
-  function injectKeoDom() {
+function injectKeoDom() {
     if (document.getElementById('keoFabBtn')) return;
     const style = document.createElement('style');
     style.textContent = `
@@ -173,7 +424,7 @@
       .keo-head-sub{font-size:10.5px;color:#f5ee9e;font-weight:700}
       .keo-head-btns{display:flex;gap:5px;flex-shrink:0}
       .keo-mini-btn{width:auto;margin:0;padding:6px 9px;border-radius:99px;background:#334155;color:#fff;font-size:11px;font-weight:800}
-      .keo-projector{background:#070b14;border-bottom:1px solid #334155;padding:9px 10px;max-height:245px;overflow-y:auto}
+      .keo-projector{background:#070b14;border-bottom:1px solid #334155;padding:9px 10px;max-height:240px;overflow-y:auto}
       .keo-proj-tabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}
       .keo-ptab{width:auto;margin:0;padding:4px 9px;font-size:11px;border-radius:99px;background:#1e293b;border:1px solid #475569;color:#cbd5e1;font-weight:800}
       .keo-ptab.active{background:linear-gradient(135deg,#f4a7bb,#f5ee9e);color:#160d1e;border-color:#fffdf7}
@@ -188,7 +439,7 @@
       .keo-copy-btn{width:auto;margin:4px 0 0;padding:4px 9px;font-size:11px;border-radius:99px;background:#0284c7;color:#fff}
       .keo-quick-row{display:flex;gap:5px;overflow-x:auto;padding:7px 10px 4px;background:#0b1120}
       .keo-qchip{width:auto;margin:0;padding:5px 10px;font-size:11px;border-radius:99px;background:#1e293b;border:1px solid #475569;color:#f5ee9e;white-space:nowrap;flex-shrink:0}
-      .keo-chat{flex:1;min-height:125px;max-height:220px;overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:7px;background:#0b1120}
+      .keo-chat{flex:1;min-height:120px;max-height:220px;overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:7px;background:#0b1120}
       .keo-msg{max-width:88%;padding:8px 10px;border-radius:12px;font-size:12.5px;line-height:1.45;word-break:break-word}
       .keo-msg.user{align-self:flex-end;background:#1d4ed8;color:#fff;border-bottom-right-radius:3px}
       .keo-msg.keo{align-self:flex-start;background:#1e112a;border:1px solid #ff64a8;color:#fffdf7;border-bottom-left-radius:3px}
@@ -207,9 +458,9 @@
 
     const fab = document.createElement('button');
     fab.id = 'keoFabBtn'; fab.type = 'button';
-    fab.innerHTML = `🍬 Kẹo (Chờ lệnh)`;
     fab.onclick = () => window.KEO_ASSISTANT.open();
     document.body.appendChild(fab);
+    updateFabWakeBadge();
 
     const overlay = document.createElement('div');
     overlay.id = 'keoPopupOverlay';
@@ -217,8 +468,8 @@
       <div class="keo-modal" role="dialog" aria-modal="true">
         <div class="keo-head">
           <div>
-            <div class="keo-head-title">🍬 Kẹo — Trợ Lý Theo Lệnh</div>
-            <div class="keo-head-sub">Kêu gì làm nấy • Im lặng 25s tự tắt • Nói "bye" tự tắt</div>
+            <div class="keo-head-title">🍬 Kẹo — Trợ Lý Điều Khiển App</div>
+            <div class="keo-head-sub">Đưa tới mọi mục • Miếng vá Sheet KeoTroLy • 25s tự tắt</div>
           </div>
           <div class="keo-head-btns">
             <button type="button" class="keo-mini-btn" id="keoClearChatBtn" style="background:#475569;">🧹 Mới</button>
@@ -232,16 +483,18 @@
             <button type="button" class="keo-ptab active" data-ptab="scenes">🎬 Máy chiếu Video</button>
             <button type="button" class="keo-ptab" data-ptab="titles_hashtags">✍️ Tiêu đề &amp; 5 Hashtag</button>
             <button type="button" class="keo-ptab" data-ptab="stickers">🎀 Sticker đã học</button>
-            <button type="button" class="keo-ptab" data-ptab="taste">🧠 Gu &amp; Luật dạy AI</button>
+            <button type="button" class="keo-ptab" data-ptab="taste">🧠 Gu &amp; Miếng Vá</button>
           </div>
           <div class="keo-proj-body" id="keoProjectorBody"></div>
         </div>
 
         <div class="keo-quick-row">
-          <button type="button" class="keo-qchip" data-q="Hãy nhìn màn hình video đang làm rồi góp ý và sửa giúp tôi">👁️ Soi &amp; sửa bài</button>
-          <button type="button" class="keo-qchip" data-q="Viết cho tôi 3 tiêu đề theo Hook V2 và 5 hashtag đăng TikTok">✍️ Viết Tiêu đề + 5 Hashtag</button>
-          <button type="button" class="keo-qchip" data-q="Chiếu lên các sticker đã học được rồi">🎀 Chiếu Sticker</button>
-          <button type="button" class="keo-qchip" data-q="Xem gu của tôi hiện tại">🧠 Xem Gu</button>
+          <button type="button" class="keo-qchip" id="keoImportPatchBtn" style="background:#0f766e;border-color:#5eead4;">🧩 Nạp Patch</button>
+          <button type="button" class="keo-qchip" id="keoTeachBtn" style="background:#6d28d9;border-color:#c4b5fd;">🎓 Dạy Kẹo</button>
+          <button type="button" class="keo-qchip" data-q="Kẹo gắn Wake Lock giữ sáng màn hình vào cả Xuất MP4 và toàn App, lưu lên Sheet luôn">🔆 WakeLock MP4</button>
+          <button type="button" class="keo-qchip" data-q="Kẹo ẩn bỏ phần lấy link Facebook trên App đi, lưu lên Sheet luôn">🚫 Bỏ Link FB</button>
+          <button type="button" class="keo-qchip" data-q="Kẹo đặt model mặc định sang gemini-3.5-flash-lite và lưu lên Sheet">⚡ Mặc định 3.5 Lite</button>
+          <button type="button" class="keo-qchip" data-q="Chuyển cảnh 1 xuống cuối và mở lên cho tôi xem">🔀 Đưa cảnh 1 ra sau</button>
         </div>
 
         <div class="keo-chat" id="keoChatLog"></div>
@@ -251,14 +504,14 @@
             <button type="button" class="keo-live-btn" id="keoLiveBtn">🎙️ Bật Kẹo Live (25s tự tắt)</button>
             <label style="display:inline-flex;align-items:center;gap:5px;margin:0;font-size:11px;color:#cbd5e1;cursor:pointer;">
               <input type="checkbox" id="keoSendVisionChk" style="width:15px;height:15px;margin:0;accent-color:#ff64a8;" />
-              <span>📸 Gửi kèm ảnh (khi cần soi hình)</span>
+              <span>📸 Gửi kèm ảnh (khi soi hình)</span>
             </label>
           </div>
           <div class="keo-input-row">
-            <input type="text" id="keoTextInput" placeholder="Kêu gì làm nấy (VD: viết tiêu đề Hook V2, sửa cảnh 3...)..." />
+            <input type="text" id="keoTextInput" placeholder="Kêu Kẹo mở mục, gắn Wake Lock, bỏ FB, đổi cảnh..." />
             <button type="button" id="keoSendBtn" class="purple">Gửi</button>
           </div>
-          <div id="keoStatusLine">Kẹo đang nghỉ tiết kiệm Token — Kêu gì làm nấy ✨</div>
+          <div id="keoStatusLine">Sẵn sàng nhận lệnh Ông Chủ ✨</div>
         </div>
       </div>
     `;
@@ -267,20 +520,42 @@
     document.getElementById('keoCloseBtn').onclick = () => window.KEO_ASSISTANT.close();
     document.getElementById('keoClearChatBtn').onclick = () => {
       chatHistory = [];
-      const log = document.getElementById('keoChatLog');
-      if (log) log.innerHTML = '';
-      appendChatMsg('keo', '✨ Em đã làm mới cuộc trò chuyện rồi ạ! Ông Chủ cần em làm gì tiếp nào?');
-      setKeoStatus('🧹 Đã làm mới lịch sử chat Kẹo.');
+      const log = document.getElementById('keoChatLog'); if (log) log.innerHTML = '';
+      appendChatMsg('keo', '✨ Em đã làm mới cuộc trò chuyện rồi ạ! Ông Chủ cần em mở mục nào hay cài miếng vá gì nào?');
+      setKeoStatus('🧹 Đã làm mới lịch sử chat.');
     };
-    document.getElementById('keoPeekAppBtn').onclick = () => {
-      isPopupOpen = false;
-      document.getElementById('keoPopupOverlay').classList.remove('open');
-      setKeoStatus('👁️ Đang thu gọn để Ông Chủ xem trực tiếp ngoài App...');
-    };
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) window.KEO_ASSISTANT.close(); });
+    document.getElementById('keoPeekAppBtn').onclick = () => minimizePopupForVisual();
 
+    document.getElementById('keoTeachBtn').onclick = async () => {
+      const txt = prompt('Nhập luật/gu muốn dạy Kẹo (lưu lên Sheet KeoTroLy):');
+      if (!txt || !txt.trim()) return;
+      const res = await teachKeoNewSkill(txt);
+      if (res.ok) appendChatMsg('keo', `🎓 Em đã học & đồng bộ Sheet: **"${res.learnedRule}"**!`);
+    };
+
+    document.getElementById('keoImportPatchBtn').onclick = async () => {
+      const raw = prompt('Dán mã JSON Miếng Vá (Patch) từ nhân viên code vào đây:');
+      if (!raw || !raw.trim()) return;
+      try {
+        const parsed = JSON.parse(raw.trim());
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        let cnt = 0;
+        for (const item of list) {
+          if (item && item.id) { upsertAppPatch(item); cnt++; }
+        }
+        if (!cnt) throw new Error('JSON thiếu trường "id" hợp lệ.');
+        applyAllAppPatches();
+        await saveKeoToSheet();
+        switchProjectorTab('taste');
+        appendChatMsg('keo', `🧩 Em đã cài xong **${cnt} Miếng Vá** và lưu đồng bộ lên Sheet \`KeoTroLy\` rồi ạ!`);
+      } catch (e) {
+        alert('❌ JSON Patch chưa đúng định dạng: ' + e.message);
+      }
+    };
+
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) window.KEO_ASSISTANT.close(); });
     overlay.querySelectorAll('.keo-ptab').forEach(btn => { btn.onclick = () => switchProjectorTab(btn.dataset.ptab); });
-    overlay.querySelectorAll('.keo-qchip').forEach(btn => { btn.onclick = () => sendChatMessageToKeo(btn.dataset.q); });
+    overlay.querySelectorAll('.keo-qchip[data-q]').forEach(btn => { btn.onclick = () => sendChatMessageToKeo(btn.dataset.q); });
     document.getElementById('keoSendBtn').onclick = () => {
       const inp = document.getElementById('keoTextInput'), txt = inp.value.trim();
       if (!txt) return;
@@ -290,12 +565,9 @@
     document.getElementById('keoTextInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); document.getElementById('keoSendBtn').click(); }
     });
-    document.getElementById('keoLiveBtn').onclick = () => {
-      if (liveActive) stopGeminiLive();
-      else startGeminiLive();
-    };
+    document.getElementById('keoLiveBtn').onclick = () => { if (liveActive) stopGeminiLive(); else startGeminiLive(); };
 
-    appendChatMsg('keo', 'Dạ em là **Kẹo**! Em sẽ **im lặng tiết kiệm Token** cho tới khi Ông Chủ gọi. Kêu gì em làm nấy, chỉnh mục nào em chiếu trực quan lên cho Ông Chủ xem ngay ạ!');
+    appendChatMsg('keo', 'Dạ em là **Kẹo**! Em có thể **mở trực quan & đưa Ông Chủ tới bất kỳ mục nào trên App** (`Cài đặt`, `Nhạc`, `Video`, `Học Mẫu`, `Hook`, `Cảnh #N`, `Xuất MP4`), tự cài **Miếng Vá từ Sheet**, hoặc nhận **JSON Patch** qua nút `🧩 Nạp Patch` ạ!');
     renderProjector();
   }
 
@@ -322,10 +594,7 @@
 
     if (activeProjectorTab === 'titles_hashtags') {
       const pack = keoMem.lastTitlesPack;
-      if (!pack) {
-        body.innerHTML = `<div style="color:#94a3b8;">Chưa tạo Tiêu đề AI. Khi nào cần, hãy bấm chip <b>"✍️ Viết Tiêu đề + 5 Hashtag"</b> hoặc nói với Kẹo!</div>`;
-        return;
-      }
+      if (!pack) { body.innerHTML = `<div style="color:#94a3b8;">Chưa tạo Tiêu đề AI. Khi nào cần, hãy bấm hoặc nói Kẹo viết Tiêu đề &amp; 5 Hashtag!</div>`; return; }
       const tagsLine = (pack.hashtags || []).join(' ');
       let html = `<div style="font-size:11px;color:#f5ee9e;margin-bottom:5px;">⏰ <b>Giờ vàng TikTok:</b> 6h30–8h30 • 11h30–13h30 • 20h30–22h30</div>`;
       (pack.titles || []).forEach((t, idx) => {
@@ -341,10 +610,7 @@
     }
 
     if (activeProjectorTab === 'scenes') {
-      if (!state || !state.scenes?.length) {
-        body.innerHTML = '<div style="color:#94a3b8;">Chưa có video nào được dựng. Hãy nạp nhạc &amp; video rồi bấm AI Dựng!</div>';
-        return;
-      }
+      if (!state || !state.scenes?.length) { body.innerHTML = '<div style="color:#94a3b8;">Chưa có video nào được dựng. Hãy nạp nhạc &amp; video rồi bấm AI Dựng!</div>'; return; }
       const snap = api.capturePreviewDataUrl(224, 398), thumbs = api.getSceneThumbs();
       let html = `<div style="display:grid;grid-template-columns:86px 1fr;gap:8px;align-items:start;margin-bottom:7px;">`;
       html += snap ? `<img src="${snap}" style="width:86px;height:152px;object-fit:cover;border-radius:8px;border:2px solid #ff64a8;" />` : '';
@@ -375,10 +641,24 @@
     }
 
     if (activeProjectorTab === 'taste') {
-      const t = keoMem.bossTaste;
-      body.innerHTML = `<div class="keo-title-box"><b style="color:#ff9ec7;">💖 Gu Ông Chủ:</b><div>• Khách mục tiêu: ${t.audience || 'Nữ 10-20t'}</div><div>• Màu: ${t.themePreference}</div><div>• Hook: ${t.hookShockLevel}</div><div>• Giọng văn: ${t.captionVoice}</div></div>
-      <div class="keo-title-box" style="border-color:#a855f7;"><b style="color:#e9d5ff;">📜 Luật truyền cho AI khác (${keoMem.teachingRules.length}):</b><ul style="margin:4px 0 0 16px;padding:0;">${keoMem.teachingRules.map((r, i) => `<li>${r} <span data-del-rule="${i}" style="color:#f87171;cursor:pointer;font-weight:900;">[✕]</span></li>`).join('')}</ul></div>`;
-      body.querySelectorAll('[data-del-rule]').forEach(el => { el.onclick = () => { keoMem.teachingRules.splice(parseInt(el.dataset.delRule, 10), 1); saveKeoToSheet(); renderProjector(); }; });
+      const t = keoMem.bossTaste, patches = Array.isArray(keoMem.appPatches) ? keoMem.appPatches : [];
+      body.innerHTML = `
+      <div class="keo-title-box" style="border-color:#10b981;">
+        <b style="color:#6ee7b7;">🧩 Miếng Vá App Đồng Bộ Từ Sheet (${patches.length}):</b>
+        ${patches.length ? `<ul style="margin:4px 0 0 16px;padding:0;">${patches.map((p, i) => `<li>${p.enabled !== false ? '✅' : '⏸️'} ${p.name} <span data-tg-patch="${i}" style="color:#38bdf8;cursor:pointer;font-weight:900;">[${p.enabled !== false ? 'Tắt' : 'Bật'}]</span> <span data-del-patch="${i}" style="color:#f87171;cursor:pointer;font-weight:900;">[✕]</span></li>`).join('')}</ul>` : '<div style="color:#94a3b8;margin-top:2px;">Chưa có miếng vá nào (bấm chip ở dưới để bật thử ngay!).</div>'}
+      </div>
+      <div class="keo-title-box"><b style="color:#ff9ec7;">💖 Gu Ông Chủ:</b><div>• Khách xem: ${t.audience || 'Nữ 10-20t'}</div><div>• Màu: ${t.themePreference}</div><div>• Hook: ${t.hookShockLevel}</div><div>• Giọng văn: ${t.captionVoice}</div></div>
+      <div class="keo-title-box" style="border-color:#a855f7;"><b style="color:#e9d5ff;">📜 Luật đã học truyền cho AI khác (${keoMem.teachingRules.length}):</b><ul style="margin:4px 0 0 16px;padding:0;">${keoMem.teachingRules.map((r, i) => `<li>${r} <span data-del-rule="${i}" style="color:#f87171;cursor:pointer;font-weight:900;">[✕]</span></li>`).join('')}</ul></div>`;
+
+      body.querySelectorAll('[data-tg-patch]').forEach(el => {
+        el.onclick = async () => { const p = keoMem.appPatches[parseInt(el.dataset.tgPatch, 10)]; if (p) { p.enabled = p.enabled === false; applyAllAppPatches(); await saveKeoToSheet(); renderProjector(); } };
+      });
+      body.querySelectorAll('[data-del-patch]').forEach(el => {
+        el.onclick = async () => { keoMem.appPatches.splice(parseInt(el.dataset.delPatch, 10), 1); applyAllAppPatches(); await saveKeoToSheet(); renderProjector(); };
+      });
+      body.querySelectorAll('[data-del-rule]').forEach(el => {
+        el.onclick = async () => { keoMem.teachingRules.splice(parseInt(el.dataset.delRule, 10), 1); await saveKeoToSheet(); renderProjector(); };
+      });
     }
   }
 
@@ -396,22 +676,26 @@
     keoMem.lastTitlesPack = pack; saveLocalMemory(); return pack;
   }
 
-  // ===== KHO TOOL ĐIỀU KHIỂN TRỰC QUAN + ĐẢO CẢNH + TỰ ĐÓNG POPUP KHI DỰNG VIDEO =====
+  // ===== KHO TOOL ĐẦY ĐỦ: ĐIỀU HƯỚNG MỌI MỤC • MIẾNG VÁ SHEET • ĐẢO CẢNH • LIVE =====
   const KEO_TOOL_DECLARATIONS = [
-    { name: 'get_app_state', description: 'Đọc tóm tắt trạng thái App hiện tại.', parameters: { type: 'OBJECT', properties: {} } },
-    { name: 'capture_fresh_view', description: 'Chụp ảnh màn hình Preview hiện tại để nhìn video (chỉ gọi khi Ông Chủ yêu cầu soi/xem hình).', parameters: { type: 'OBJECT', properties: { sceneIdx: { type: 'INTEGER' } } } },
-    { name: 'project_on_screen', description: 'Mở tab Máy Chiếu trực quan (scenes | titles_hashtags | stickers | taste).', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING' } }, required: ['mode'] } },
-    { name: 'set_theme_and_border', description: 'Đổi Theme hoặc Khung Viền (camcorder-rec, camera-viewfinder, candy-bp, none) và chiếu kết quả.', parameters: { type: 'OBJECT', properties: { themeMode: { type: 'STRING' }, ombreBorder: { type: 'STRING' }, fxStyleMode: { type: 'STRING' } } } },
-    { name: 'update_hook_layers', description: 'Sửa chữ/cỡ/nền lớp Hook đầu clip và chiếu kết quả lên màn hình.', parameters: { type: 'OBJECT', properties: { badgeText: { type: 'STRING' }, headlineText: { type: 'STRING' }, highlightText: { type: 'STRING' }, sublineText: { type: 'STRING' }, highlightScale: { type: 'NUMBER' }, highlightBgStyle: { type: 'STRING' } } } },
-    { name: 'edit_scene', description: 'Sửa 1 cảnh (1-based), tự nhảy tới cảnh đó & mở trực quan cho Ông Chủ xem.', parameters: { type: 'OBJECT', properties: { sceneIdx: { type: 'INTEGER' }, subTitle: { type: 'STRING' }, transIn: { type: 'STRING' }, sfx: { type: 'STRING' }, sfxDelay: { type: 'NUMBER' }, asmrOn: { type: 'BOOLEAN' }, addStickerKind: { type: 'STRING' }, addStickerText: { type: 'STRING' }, pngStickerIdx: { type: 'INTEGER' }, clearStickers: { type: 'BOOLEAN' }, posterText: { type: 'STRING' } }, required: ['sceneIdx'] } },
-    { name: 'reorder_scenes', description: 'Đổi chỗ, dời cảnh đầu ra sau hoặc xóa cảnh (mode: move | swap | delete; fromIdx, toIdx là số thứ tự cảnh 1-based).', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', description: 'move | swap | delete' }, fromIdx: { type: 'INTEGER' }, toIdx: { type: 'INTEGER' } }, required: ['mode', 'fromIdx'] } },
+    { name: 'get_app_state', description: 'Đọc tóm tắt trạng thái App và danh sách miếng vá đang chạy.', parameters: { type: 'OBJECT', properties: {} } },
+    { name: 'navigate_and_highlight', description: 'Mở và đưa Ông Chủ tới trực quan bất kỳ mục nào trên App (tự thu gọn popup Kẹo, mở hộp ẩn, cuộn tới đúng chỗ và tô viền hồng sáng).', parameters: { type: 'OBJECT', properties: { section: { type: 'STRING', description: 'settings | theme | music | music_bank | videos | learn | topics | preview | hook | titles | scene | export' }, sceneIdx: { type: 'INTEGER', description: 'Số cảnh 1-based nếu section=scene' } }, required: ['section'] } },
+    { name: 'apply_app_patch', description: 'Cài, bật hoặc gỡ Miếng Vá tính năng vào App và đồng bộ lên Google Sheet KeoTroLy để mở App là tự chạy.', parameters: { type: 'OBJECT', properties: { patchId: { type: 'STRING', description: 'wakelock_always_and_export | hide_facebook_ui | default_model_flash_lite | hoặc id tùy chỉnh' }, enabled: { type: 'BOOLEAN' }, kind: { type: 'STRING', description: 'builtin | custom_ui_patch' }, name: { type: 'STRING' }, selector: { type: 'STRING' }, action: { type: 'STRING', description: 'hide_el | show_el | set_text | set_placeholder | set_value' }, value: { type: 'STRING' } }, required: ['patchId'] } },
+    { name: 'capture_fresh_view', description: 'Chụp ảnh màn hình Preview hiện tại để nhìn video.', parameters: { type: 'OBJECT', properties: { sceneIdx: { type: 'INTEGER' } } } },
+    { name: 'project_on_screen', description: 'Mở tab Máy Chiếu bên trong popup Kẹo (scenes | titles_hashtags | stickers | taste).', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING' } }, required: ['mode'] } },
+    { name: 'set_theme_and_border', description: 'Đổi Theme hoặc Khung Viền và đưa tới màn hình Preview cho Ông Chủ xem.', parameters: { type: 'OBJECT', properties: { themeMode: { type: 'STRING' }, ombreBorder: { type: 'STRING' }, fxStyleMode: { type: 'STRING' } } } },
+    { name: 'update_hook_layers', description: 'Sửa chữ/cỡ/nền Hook đầu clip và mở trực quan phần Hook.', parameters: { type: 'OBJECT', properties: { badgeText: { type: 'STRING' }, headlineText: { type: 'STRING' }, highlightText: { type: 'STRING' }, sublineText: { type: 'STRING' }, highlightScale: { type: 'NUMBER' }, highlightBgStyle: { type: 'STRING' } } } },
+    { name: 'edit_scene', description: 'Sửa 1 cảnh (1-based), tự nhảy Preview & mở card cảnh đó cho Ông Chủ xem.', parameters: { type: 'OBJECT', properties: { sceneIdx: { type: 'INTEGER' }, subTitle: { type: 'STRING' }, transIn: { type: 'STRING' }, sfx: { type: 'STRING' }, sfxDelay: { type: 'NUMBER' }, asmrOn: { type: 'BOOLEAN' }, addStickerKind: { type: 'STRING' }, addStickerText: { type: 'STRING' }, pngStickerIdx: { type: 'INTEGER' }, clearStickers: { type: 'BOOLEAN' }, posterText: { type: 'STRING' } }, required: ['sceneIdx'] } },
+    { name: 'reorder_scenes', description: 'Đổi chỗ, dời cảnh đầu ra sau hoặc xóa cảnh (mode: move | swap | delete; fromIdx, toIdx 1-based; toIdx=-1 là cuối).', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING' }, fromIdx: { type: 'INTEGER' }, toIdx: { type: 'INTEGER' } }, required: ['mode', 'fromIdx'] } },
+    { name: 'teach_keo_skill', description: 'Học 1 quy tắc / kỹ năng mới mà Ông Chủ dạy và lưu đồng bộ lên Sheet KeoTroLy.', parameters: { type: 'OBJECT', properties: { instructionText: { type: 'STRING' } }, required: ['instructionText'] } },
     { name: 'set_titles_and_hashtags', description: 'Lưu và chiếu 3 Tiêu đề theo Hook V2 + 5 Hashtag đăng TikTok.', parameters: { type: 'OBJECT', properties: { titles: { type: 'ARRAY', items: { type: 'STRING' } }, hashtags: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['titles', 'hashtags'] } },
     { name: 'save_boss_taste_and_rule', description: 'Ghi nhớ Gu & Luật mới dạy cho các AI khác, lưu lên Sheet KeoTroLy.', parameters: { type: 'OBJECT', properties: { hookShockLevel: { type: 'STRING' }, themePreference: { type: 'STRING' }, colorStyle: { type: 'STRING' }, captionVoice: { type: 'STRING' }, newTeachingRule: { type: 'STRING' } } } },
-    { name: 'run_app_action', description: 'Chạy nút App (scan_topics | run_pro_director | design_new_hook | regrade_colors | play_preview | stop_preview | seek_scene). Lưu ý: scan_topics / run_pro_director sẽ tự đóng popup Kẹo để App dựng mượt.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, sceneIdx: { type: 'INTEGER' } }, required: ['action'] } },
-    { name: 'end_live_session', description: 'Tắt mic & kết thúc phiên Gemini Live khi Ông Chủ nói tạm biệt / bye / xong rồi.', parameters: { type: 'OBJECT', properties: {} } }
+    { name: 'run_app_action', description: 'Chạy nút App (scan_topics | run_pro_director | design_new_hook | regrade_colors | play_preview | stop_preview | seek_scene).', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, sceneIdx: { type: 'INTEGER' } }, required: ['action'] } },
+    { name: 'end_live_session', description: 'Tắt mic & kết thúc phiên Gemini Live khi Ông Chủ nói tạm biệt / bye.', parameters: { type: 'OBJECT', properties: {} } }
   ];
 
   async function executeKeoTool(name, args = {}) {
+    patchStudioApiCapabilities();
     const api = getApi();
     if (!api) return { ok: false, error: 'STUDIO_API chưa sẵn sàng.' };
 
@@ -420,38 +704,30 @@
       liveGoodbyeTimer = setTimeout(() => { if (liveActive) stopGeminiLive(false, '👋 Kẹo đã tạm biệt và tự tắt Mic!'); }, 2500);
       return { ok: true, closing: true };
     }
-    if (name === 'get_app_state') return { ok: true, state: api.getStateSummary(), memory: keoMem };
+    if (name === 'get_app_state') return { ok: true, state: api.getStateSummary(), appPatches: keoMem.appPatches, bossTaste: keoMem.bossTaste };
+    if (name === 'navigate_and_highlight') return await navigateToSection(args.section, { sceneIdx: args.sceneIdx, minimize: true });
+    if (name === 'apply_app_patch') {
+      upsertAppPatch(args);
+      applyAllAppPatches();
+      await saveKeoToSheet();
+      switchProjectorTab('taste');
+      if (args.patchId === 'hide_facebook_ui') await navigateToSection('music', { minimize: true });
+      else if (args.patchId === 'default_model_flash_lite') await navigateToSection('settings', { minimize: true });
+      return { ok: true, appliedPatch: args.patchId, totalPatches: keoMem.appPatches.length };
+    }
     if (name === 'capture_fresh_view') {
       if (args.sceneIdx) { const s = api.getStateSummary().scenes.find(x => x.idx === parseInt(args.sceneIdx, 10)); if (s) await api.seekAndPreview(s.start + 0.25); }
       switchProjectorTab('scenes');
       const snap = api.capturePreviewDataUrl(224, 398);
-      if (liveActive && liveWs && liveWs.readyState === WebSocket.OPEN && snap) {
-        liveWs.send(JSON.stringify({ realtimeInput: { mediaChunks: [{ mimeType: 'image/jpeg', data: snap.split(',')[1] }] } }));
-      }
+      if (liveActive && liveWs && liveWs.readyState === WebSocket.OPEN && snap) liveWs.send(JSON.stringify({ realtimeInput: { mediaChunks: [{ mimeType: 'image/jpeg', data: snap.split(',')[1] }] } }));
       return { ok: true, captured: !!snap };
     }
     if (name === 'project_on_screen') { switchProjectorTab(args.mode || 'scenes'); return { ok: true, projected: activeProjectorTab }; }
-    if (name === 'set_theme_and_border') { api.setThemeAndBorder(args); switchProjectorTab('scenes'); return { ok: true, applied: args }; }
-    if (name === 'update_hook_layers') {
-      const res = api.updateHookLayers(args);
-      api.focusVisualTarget && api.focusVisualTarget({ sceneIdx: 1, focusHookBar: true });
-      switchProjectorTab('scenes');
-      return res;
-    }
-    if (name === 'edit_scene') {
-      const res = await api.editScene(args);
-      api.focusVisualTarget && api.focusVisualTarget({ sceneIdx: args.sceneIdx });
-      switchProjectorTab('scenes');
-      return res;
-    }
-    if (name === 'reorder_scenes') {
-      if (typeof api.reorderScenes !== 'function') {
-        return { ok: false, error: 'Bản catamthanh.html hiện tại chưa có hàm api.reorderScenes (cần cập nhật catamthanh.html ở phiên AI Studio tiếp theo hoặc chỉnh trực tiếp ở Bước 2).' };
-      }
-      const res = await api.reorderScenes(args);
-      switchProjectorTab('scenes');
-      return res;
-    }
+    if (name === 'set_theme_and_border') { api.setThemeAndBorder(args); await navigateToSection('preview', { minimize: true }); return { ok: true, applied: args }; }
+    if (name === 'update_hook_layers') { const res = api.updateHookLayers(args); await navigateToSection('hook', { minimize: true }); return res; }
+    if (name === 'edit_scene') { const res = await api.editScene(args); await navigateToSection('scene', { sceneIdx: args.sceneIdx, minimize: true }); return res; }
+    if (name === 'reorder_scenes') return await api.reorderScenes(args);
+    if (name === 'teach_keo_skill') return await teachKeoNewSkill(args.instructionText);
     if (name === 'set_titles_and_hashtags') {
       const tags = (Array.isArray(args.hashtags) ? args.hashtags : []).slice(0, 5).map(t => t.startsWith('#') ? t : `#${toHashtagSlug(t)}`);
       while (tags.length < 5) tags.push(['#viral', '#xh', '#lenxuhuong', '#review', '#xuhuong'].find(f => !tags.includes(f)) || `#tiktok${tags.length}`);
@@ -472,13 +748,10 @@
     if (name === 'run_app_action') {
       const act = args.action, st = api.getStateSummary();
       if (act === 'scan_topics' && !st.videoCount) return { ok: false, error: 'Chưa nạp Video thô ở Bước 1!' };
-      if (act === 'run_pro_director' && (!st.hasAudio || !st.videoCount)) return { ok: false, error: 'Cần nạp đủ Nhạc và Video thô ở Bước 1 trước khi dựng lại!' };
+      if (act === 'run_pro_director' && (!st.hasAudio || !st.videoCount)) return { ok: false, error: 'Cần nạp đủ Nhạc và Video thô ở Bước 1 trước!' };
       if ((act === 'design_new_hook' || act === 'regrade_colors') && !st.scenes?.length) return { ok: false, error: 'Chưa có bản dựng nào để chỉnh!' };
-
-      // Tự đóng popup Kẹo ngay khi chạy tiến trình AI nặng để tránh kẹt/đơ màn hình trên iPhone Safari!
-      if (['scan_topics', 'run_pro_director', 'design_new_hook', 'regrade_colors'].includes(act)) {
-        setTimeout(() => { window.KEO_ASSISTANT.close(); }, 350);
-      }
+      if (['scan_topics', 'run_pro_director', 'design_new_hook', 'regrade_colors'].includes(act)) setTimeout(() => { window.KEO_ASSISTANT.close(); }, 350);
+      if (act === 'play_preview') minimizePopupForVisual('▶️ Đang phát xem thử...');
       return await api.runAction(act, args);
     }
     return { ok: false, error: `Tool không tồn tại: ${name}` };
@@ -486,28 +759,25 @@
 
   function buildKeoSystemInstruction(compact = false) {
     const api = getApi(), state = api ? api.getStateSummary() : {};
-    const shortState = { dishTruth: state.dishTruth, themeMode: state.themeMode, ombreBorder: state.ombreBorder, hookText: state.hookText, hasAudio: state.hasAudio, videoCount: state.videoCount, sceneCount: state.scenes?.length || 0, totalDur: state.totalDur };
-    return `Bạn tên KẸO — trợ lý theo lệnh của Ông Chủ (khách xem video là nữ 10–20 tuổi thích dễ thương).
-⚠️ LUÔN giao tiếp 100% TIẾNG VIỆT CÓ DẤU (xưng "em", gọi "Ông Chủ").
-NGUYÊN TẮC:
-1. Kêu gì làm nấy. Sửa mục nào gọi tool để hiển thị trực quan lên Máy Chiếu & App.
-2. Nếu Ông Chủ kêu "xem/soi hình" -> gọi "capture_fresh_view".
-3. Nếu Ông Chủ kêu "đổi chỗ / dời cảnh" -> gọi "reorder_scenes" (nếu App trả lỗi chưa hỗ trợ thì báo thật cho Ông Chủ biết).
-4. Nếu Ông Chủ kêu "làm lại video / dựng lại" -> gọi "run_app_action({ action: 'run_pro_director' })" (popup Kẹo sẽ tự thu để App dựng mượt).
-5. Nếu Ông Chủ nói "tạm biệt / bye / tắt mic" -> chào ngắn rồi gọi "end_live_session".
+    const shortState = { dishTruth: state.dishTruth, themeMode: state.themeMode, ombreBorder: state.ombreBorder, hookText: state.hookText, hasAudio: state.hasAudio, videoCount: state.videoCount, sceneCount: state.scenes?.length || 0, totalDur: state.totalDur, activePatches: (keoMem.appPatches || []).map(p => p.id) };
+    return `Bạn tên KẸO — người giúp việc vận hành app catamthanh cho Ông Chủ (khách xem là nữ 10–20 tuổi).
+⚠️ LUÔN nói & viết 100% TIẾNG VIỆT CÓ DẤU (xưng "em", gọi "Ông Chủ").
+NGUYÊN TẮC VÀNG:
+1. Kêu đưa tới mục nào ("mở cài đặt", "đưa tới phần nhạc", "mở cảnh 3", "mở xuất mp4", "mở học mẫu"...) -> GỌI NGAY "navigate_and_highlight" để thu gọn popup và mở đúng mục đó trực quan!
+2. Kêu gắn Wake Lock cho Xuất MP4 / ẩn phần Facebook / đổi mặc định 3.5 Lite / cài JSON Patch -> GỌI NGAY "apply_app_patch" để lưu đồng bộ lên Sheet KeoTroLy!
+3. Kêu sửa Hook / sửa cảnh / đảo cảnh -> gọi tool thực thi ngay (nó sẽ tự mở trực quan cho Ông Chủ xem).
+4. Kêu nhìn video -> gọi "capture_fresh_view". Kêu dạy luật -> gọi "teach_keo_skill".
+5. Nói "tạm biệt / bye / tắt mic" -> chào ngắn rồi gọi "end_live_session".
 GU: ${JSON.stringify(keoMem.bossTaste)}
 LUẬT: ${JSON.stringify(keoMem.teachingRules)}
 APP: ${JSON.stringify(compact ? shortState : state)}`;
   }
 
-  // ===== CHAT CHỮ AN TOÀN (AUTO ROLLBACK + SAFE SLICE) =====
   async function sendChatMessageToKeo(userText) {
     const api = getApi(); if (!api) return;
     if (!api.getGeminiKeys().length) { appendChatMsg('sys', '⚠️ Chưa có Gemini API Key!'); return; }
     appendChatMsg('user', userText);
     const sendBtn = document.getElementById('keoSendBtn'); if (sendBtn) sendBtn.disabled = true;
-
-    // Lưu snapshot an toàn để rollback nếu có bất kỳ lỗi nào
     const backupHistory = chatHistory.slice();
 
     try {
@@ -524,13 +794,12 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
           systemInstruction: { parts: [{ text: buildKeoSystemInstruction(true) }] },
           contents: chatHistory,
           tools: [{ functionDeclarations: KEO_TOOL_DECLARATIONS }],
-          generationConfig: { temperature: 0.45 }
+          generationConfig: { temperature: 0.4 }
         }, KEO_CHAT_MODELS);
         usedModelLabel = modelUsed;
 
         const candParts = data.candidates?.[0]?.content?.parts || [];
         if (candParts.length) chatHistory.push({ role: 'model', parts: candParts });
-
         const fnCalls = candParts.filter(p => p.functionCall);
         const textParts = candParts.filter(p => p.text && !p.thought && !isEnglishThinkingBlock(p.text)).map(p => p.text).join('\n').trim();
         if (textParts) finalReply += (finalReply ? '\n' : '') + textParts;
@@ -549,14 +818,12 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
       if (finalReply) appendChatMsg('keo', finalReply);
       setKeoStatus(`✨ Xong (${usedModelLabel})!`);
     } catch (err) {
-      // Rollback lại lịch sử sạch trước lượt bị lỗi để không bao giờ kẹt lỗi dây chuyền!
       chatHistory = trimChatHistorySafely(backupHistory, 8);
       appendChatMsg('sys', '❌ Lỗi Kẹo: ' + err.message);
-      setKeoStatus('⚠️ Đã tự khôi phục lịch sử chat sạch.');
+      setKeoStatus('⚠️ Đã khôi phục lịch sử chat sạch.');
     } finally { if (sendBtn) sendBtn.disabled = false; }
   }
 
-  // ===== GEMINI AI LIVE: IM LẶNG 25S TỰ TẮT • BYE TỰ TẮT • KHÔNG SPAM ẢNH 4S =====
   function arrayBufferToB64(buf) { const bytes = new Uint8Array(buf); let bin = ''; const chunk = 0x8000; for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk)); return btoa(bin); }
   function b64ToInt16(b64) { const bin = atob(b64), len = bin.length, bytes = new Uint8Array(len); for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i); return new Int16Array(bytes.buffer); }
   function downsampleFloatToInt16(floatArr, inRate, outRate = 16000) {
@@ -579,7 +846,6 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
   }
 
   function touchLiveActivity() { liveLastActivityAt = Date.now(); }
-
   function flushLiveTranscripts() {
     if (liveInTranscript.trim() && !liveInCommitted) { appendChatMsg('user', `🎙️ ${liveInTranscript.trim()}`); liveInCommitted = true; }
     if (liveOutTranscript.trim()) appendChatMsg('keo', liveOutTranscript.trim());
@@ -590,7 +856,6 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
     const api = getApi(), keys = api ? api.getGeminiKeys() : [];
     if (!keys.length) { appendChatMsg('sys', '⚠️ Chưa nhập Gemini API Key!'); return; }
     const btn = document.getElementById('keoLiveBtn'); btn.textContent = '⏳ Đang kết nối Live...'; btn.disabled = true;
-
     try {
       if (!livePlayCtx) livePlayCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (livePlayCtx.state === 'suspended') await livePlayCtx.resume();
@@ -620,6 +885,7 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
         let msg = null; try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch { return; }
         if (msg.setupComplete) {
           setupDone = true; liveActive = true; touchLiveActivity(); btn.disabled = false; btn.className = 'keo-live-btn on';
+          updateFabWakeBadge();
           setKeoStatus('🎙️ Kẹo Live đang bật — im lặng 25s hoặc nói "bye" sẽ tự tắt!');
           appendChatMsg('sys', `🎙️ Đã bật Live (${modelName}). Im lặng 25s hoặc nói "tạm biệt/bye" sẽ tự tắt!`);
           startMicAndIdleWatch();
@@ -642,17 +908,8 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
         const sc = msg.serverContent;
         if (sc) {
           if (sc.interrupted) { liveNextPlayTime = 0; flushLiveTranscripts(); }
-          if (sc.inputTranscription?.text) {
-            touchLiveActivity(); liveInTranscript += sc.inputTranscription.text;
-            setKeoStatus(`🗣️ Bạn: ${liveInTranscript.trim()}`);
-            if (isGoodbyePhrase(liveInTranscript)) livePendingGoodbye = true;
-          }
-          if (sc.outputTranscription?.text) {
-            touchLiveActivity();
-            if (liveInTranscript.trim() && !liveInCommitted) { appendChatMsg('user', `🎙️ ${liveInTranscript.trim()}`); liveInCommitted = true; }
-            liveOutTranscript += sc.outputTranscription.text;
-            setKeoStatus(`🍬 Kẹo: ${liveOutTranscript.trim()}`);
-          }
+          if (sc.inputTranscription?.text) { touchLiveActivity(); liveInTranscript += sc.inputTranscription.text; setKeoStatus(`🗣️ Bạn: ${liveInTranscript.trim()}`); if (isGoodbyePhrase(liveInTranscript)) livePendingGoodbye = true; }
+          if (sc.outputTranscription?.text) { touchLiveActivity(); if (liveInTranscript.trim() && !liveInCommitted) { appendChatMsg('user', `🎙️ ${liveInTranscript.trim()}`); liveInCommitted = true; } liveOutTranscript += sc.outputTranscription.text; setKeoStatus(`🍬 Kẹo: ${liveOutTranscript.trim()}`); }
           if (sc.modelTurn?.parts) {
             touchLiveActivity();
             for (const p of sc.modelTurn.parts) {
@@ -660,10 +917,7 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
               if (p.text && !p.thought && !isEnglishThinkingBlock(p.text) && !liveOutTranscript) liveOutTranscript += p.text;
             }
           }
-          if (sc.turnComplete) {
-            flushLiveTranscripts();
-            if (livePendingGoodbye) setTimeout(() => { if (liveActive) stopGeminiLive(false, '👋 Kẹo đã tạm biệt & tự tắt Mic!'); }, 900);
-          }
+          if (sc.turnComplete) { flushLiveTranscripts(); if (livePendingGoodbye) setTimeout(() => { if (liveActive) stopGeminiLive(false, '👋 Kẹo đã tạm biệt & tự tắt Mic!'); }, 900); }
         }
       };
 
@@ -691,7 +945,6 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
       liveWs.send(JSON.stringify({ realtimeInput: { mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: arrayBufferToB64(pcm16.buffer) }] } }));
     };
     source.connect(liveProcessor); liveProcessor.connect(liveAudioCtx.destination);
-
     clearInterval(liveIdleTimer);
     liveIdleTimer = setInterval(() => {
       if (!liveActive) return;
@@ -713,20 +966,30 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
     liveNextPlayTime = 0;
     const btn = document.getElementById('keoLiveBtn');
     if (btn) { btn.disabled = false; btn.className = 'keo-live-btn'; btn.textContent = '🎙️ Bật Kẹo Live (25s tự tắt)'; }
+    updateFabWakeBadge();
     if (!silent) setKeoStatus(customMsg || '🔇 Đã tắt Mic Gemini Live (tiết kiệm quota).');
     if (customMsg) appendChatMsg('sys', customMsg);
   }
 
   window.KEO_ASSISTANT = {
     open(tabMode = null) {
-      injectKeoDom(); isPopupOpen = true;
+      patchStudioApiCapabilities();
+      applyAllAppPatches();
+      injectKeoDom();
+      isPopupOpen = true;
+      updateFabWakeBadge();
       if (tabMode) switchProjectorTab(tabMode); else renderProjector();
       document.getElementById('keoPopupOverlay').classList.add('open');
     },
     close() {
-      isPopupOpen = false; stopGeminiLive(true);
+      isPopupOpen = false;
+      stopGeminiLive(true);
       const ov = document.getElementById('keoPopupOverlay'); if (ov) ov.classList.remove('open');
+      updateFabWakeBadge();
     },
+    minimize: minimizePopupForVisual,
+    teachSkill: teachKeoNewSkill,
+    applyPatches: applyAllAppPatches,
     buildPromptRules() {
       const t = keoMem.bossTaste;
       return `\n🍬 CHỈ THỊ TỪ KẸO (KHÁCH XEM LÀ NỮ 10–20 TUỔI):\n- Đối tượng: ${t.audience || 'Nữ 10-20 tuổi'}\n- Màu ưu tiên: ${t.themePreference}\n- Luật Ông Chủ dạy:\n  + ${keoMem.teachingRules.join('\n  + ')}`;
@@ -737,7 +1000,6 @@ APP: ${JSON.stringify(compact ? shortState : state)}`;
       saveKeoToSheet(); if (isPopupOpen) renderProjector();
     },
     getPngStickerNote(id) { return keoMem.pngStickerNotes[id] || ''; },
-
     async generateTitlesAndHashtags(useAi = false) {
       const api = getApi(), state = api ? api.getStateSummary() : {};
       const offlinePack = buildOfflineTitlesAndHashtags(state);
@@ -767,18 +1029,22 @@ Trả JSON: { "titles": ["...", "...", "..."], "hashtags": ["#...", "#...", "#vi
       api?.renderExternalTitlesPack && api.renderExternalTitlesPack(offlinePack);
       return offlinePack;
     },
-
     async presentReview() {
       const api = getApi(), state = api ? api.getStateSummary() : {};
       const offlinePack = buildOfflineTitlesAndHashtags(state);
       api?.renderExternalTitlesPack && api.renderExternalTitlesPack(offlinePack);
     },
-
     syncSheet: syncKeoFromSheet
   };
 
   window.addEventListener('DOMContentLoaded', () => {
+    patchStudioApiCapabilities();
     injectKeoDom();
-    setTimeout(() => syncKeoFromSheet(true), 1200);
+    applyAllAppPatches();
+    setTimeout(() => {
+      patchStudioApiCapabilities();
+      applyAllAppPatches();
+      syncKeoFromSheet(true);
+    }, 900);
   });
 })();
