@@ -1,4 +1,4 @@
-/* keo-assistant.js — Trợ Lý Đạo Diễn "Kẹo" (Multi-Key + Flash-Lite 500 RPD + Gemini Live + Máy Chiếu + Sheet KeoTroLy) */
+/* keo-assistant.js — Trợ Lý Đạo Diễn "Kẹo" (100% Tiếng Việt + Chặn Thought Tiếng Anh + Flash-Lite 500 RPD + Gemini Live + Máy Chiếu) */
 (function () {
   'use strict';
 
@@ -9,8 +9,8 @@
     'gemini-3.8-flash'
   ];
   const KEO_LIVE_MODELS = [
-    'gemini-2.5-flash-native-audio-preview-12-2025',
-    'gemini-3.1-flash-live-preview'
+    'gemini-3.1-flash-live-preview',
+    'gemini-2.5-flash-native-audio-preview-12-2025'
   ];
 
   const DEFAULT_MEMORY = {
@@ -40,6 +40,7 @@
   let activeProjectorTab = 'titles_hashtags';
   let liveWs = null, liveActive = false, liveAudioCtx = null, liveMicStream = null, liveProcessor = null;
   let livePlayCtx = null, liveNextPlayTime = 0, liveVisionTimer = null, liveModelIdx = 0, liveKeyIdx = 0;
+  let liveInTranscript = '', liveOutTranscript = '', liveInCommitted = false;
   let latestAppCritique = null;
 
   function loadLocalMemory() {
@@ -66,6 +67,16 @@
 
   function getApi() {
     return window.STUDIO_API || null;
+  }
+
+  function isEnglishThinkingBlock(txt) {
+    const s = String(txt || '').trim();
+    if (!s) return true;
+    const hasViDiacritic = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(s);
+    if (!hasViDiacritic && (/^\*\*[^*]+\*\*/.test(s) || /\b(I've|I'm|I am|My goal|The user|Let me|Confirming|Acknowledging)\b/.test(s))) {
+      return true;
+    }
+    return false;
   }
 
   // ===== ĐỒNG BỘ TAB RIÊNG "KeoTroLy" TRÊN GOOGLE SHEET LAMVIDEO =====
@@ -214,7 +225,7 @@
         <div class="keo-head">
           <div>
             <div class="keo-head-title">🍬 Kẹo — Tổng Đạo Diễn &amp; Máy Chiếu AI</div>
-            <div class="keo-head-sub" id="keoHeadSub">Flash-Lite 500 lượt/ngày • Điều khiển toàn App • Tab KeoTroLy</div>
+            <div class="keo-head-sub" id="keoHeadSub">100% Tiếng Việt • Flash-Lite 500 lượt/ngày • Tab KeoTroLy</div>
           </div>
           <button type="button" class="keo-close-btn" id="keoCloseBtn">✕ Đóng</button>
         </div>
@@ -248,7 +259,7 @@
             </label>
           </div>
           <div class="keo-input-row">
-            <input type="text" id="keoTextInput" placeholder="Ra lệnh cho Kẹo (VD: sửa Hook to hơn, dạy AI giữ gu pastel...)" />
+            <input type="text" id="keoTextInput" placeholder="Nhắn tiếng Việt cho Kẹo (VD: sửa Hook to hơn, dạy AI giữ gu pastel...)" />
             <button type="button" id="keoSendBtn" class="purple">Gửi</button>
           </div>
           <div id="keoStatusLine">Sẵn sàng nhận lệnh Ông Chủ ✨</div>
@@ -287,7 +298,7 @@
       else startGeminiLive();
     };
 
-    appendChatMsg('keo', 'Chào Ông Chủ! Em là **Kẹo**, trợ lý đạo diễn TikTok riêng của anh/chị 💖. Em chat bằng dòng **Flash-Lite (500 lượt/ngày/Key)** nên cực kỳ bền Key, có thể **nhìn màn hình Preview**, **nói chuyện trực tiếp (Gemini Live)**, **chiếu Sticker đã học**, **viết Tiêu đề + 5 Hashtag**, và **nhớ Gu của Ông Chủ** truyền cho các AI kia ạ!');
+    appendChatMsg('keo', 'Chào Ông Chủ! Em là **Kẹo**, trợ lý đạo diễn TikTok riêng của anh/chị 💖. Em chat 100% **Tiếng Việt**, chạy dòng **Flash-Lite (500 lượt/ngày/Key)**, có thể **nhìn màn hình Preview**, **nói chuyện trực tiếp (Gemini Live)**, **chiếu Sticker đã học**, **viết Tiêu đề + 5 Hashtag**, và **nhớ Gu của Ông Chủ** truyền cho các AI kia ạ!');
     renderProjector();
   }
 
@@ -298,7 +309,7 @@
 
   function appendChatMsg(role, text) {
     const log = document.getElementById('keoChatLog');
-    if (!log) return;
+    if (!log || !String(text || '').trim()) return;
     const div = document.createElement('div');
     div.className = `keo-msg ${role}`;
     const html = String(text || '')
@@ -423,7 +434,7 @@
     }
   }
 
-  // ===== BỘ SINH TIÊU ĐỀ & 5 HASHTAG CHUẨN TIKTOK TAKO (PHÂN BIỆT QUÁN VS ĐỒ UỐNG) =====
+  // ===== BỘ SINH TIÊU ĐỀ & 5 HASHTAG CHUẨN TIKTOK TAKO =====
   function toHashtagSlug(str) {
     let s = String(str || '').toLowerCase();
     try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch {}
@@ -440,7 +451,7 @@
     const dish = (state?.dishTruth || state?.topic || 'món ngon nhà làm').trim();
     const hookTxt = (state?.hookText || dish).trim();
     const normDish = normalizeViSimple(dish);
-    const isSpaceTopic = /khong gian|quan|menu|view|goc|decor|tiem|checkin|check in/.test(normDish);
+    const isSpaceTopic = /khong gian|quan|menu|view|goc|decor|tiem|checkin|check in|duong di|dia chi/.test(normDish);
 
     const slugDish = toHashtagSlug(dish).slice(0, 18) || (isSpaceTopic ? 'quandep' : 'douongngon');
     const words = dish.split(/\s+/).filter(Boolean);
@@ -468,112 +479,19 @@
 
   // ===== KHO TOOL ĐIỀU KHIỂN TOÀN BỘ APP CHO KẸO =====
   const KEO_TOOL_DECLARATIONS = [
-    {
-      name: 'get_app_state',
-      description: 'Đọc trạng thái hiện tại của App (tên món, câu Hook, các cảnh, sticker PNG/JSON, theme, khung viền).',
-      parameters: { type: 'OBJECT', properties: {} }
-    },
-    {
-      name: 'project_on_screen',
-      description: 'Chiếu hình ảnh lên màn hình Máy Chiếu trong popup của Kẹo (stickers = xem ảnh sticker PNG & JSON đã học, scenes = xem video & từng cảnh, titles_hashtags = xem tiêu đề & 5 hashtag, taste = xem gu ông chủ).',
-      parameters: {
-        type: 'OBJECT',
-        properties: { mode: { type: 'STRING', description: 'titles_hashtags | scenes | stickers | taste' } },
-        required: ['mode']
-      }
-    },
-    {
-      name: 'set_theme_and_border',
-      description: 'Đổi Theme hoặc Khung Viền cho video (bao gồm khung giả lập máy quay REC và máy ảnh).',
-      parameters: {
-        type: 'OBJECT',
-        properties: {
-          themeMode: { type: 'STRING', description: 'candy-bp | classic' },
-          ombreBorder: { type: 'STRING', description: 'candy-bp | pastel-glow | neon-sparkle | camcorder-rec | camera-viewfinder | none' },
-          fxStyleMode: { type: 'STRING', description: 'candy-lively | candy-minimal | step-by-step' }
-        }
-      }
-    },
-    {
-      name: 'update_hook_layers',
-      description: 'Sửa chữ, phóng to/thu nhỏ, đổi vị trí Y hoặc kiểu nền cho các lớp Hook đầu clip.',
-      parameters: {
-        type: 'OBJECT',
-        properties: {
-          badgeText: { type: 'STRING' },
-          headlineText: { type: 'STRING' },
-          highlightText: { type: 'STRING' },
-          sublineText: { type: 'STRING' },
-          highlightScale: { type: 'NUMBER', description: '1.1 đến 1.75' },
-          highlightBgStyle: { type: 'STRING', description: 'torn-sticker | stitched-sticker | bp-neon-card | candy-ribbon | comic-burst' }
-        }
-      }
-    },
-    {
-      name: 'edit_scene',
-      description: 'Chỉnh sửa trực tiếp 1 cảnh bất kỳ (số thứ tự cảnh 1-based): sửa phụ đề, đổi hiệu ứng chuyển cảnh, gắn sticker PNG/JSON hoặc sao/tim, chỉnh sfx & sfxDelay, hoặc bật/tắt ASMR.',
-      parameters: {
-        type: 'OBJECT',
-        properties: {
-          sceneIdx: { type: 'INTEGER', description: 'Số thứ tự cảnh (1, 2, 3...)' },
-          subTitle: { type: 'STRING' },
-          transIn: { type: 'STRING', description: 'cut | fade | fade-pastel | slide | flash' },
-          sfx: { type: 'STRING', description: 'wink-ping | kiss-muah | yummy-sparkle | curiosity-riser | sparkle-chime | bubble-boing | whoosh | pop | ding | shutter | none' },
-          sfxDelay: { type: 'NUMBER' },
-          asmrOn: { type: 'BOOLEAN' },
-          addStickerKind: { type: 'STRING', description: 'ribbon-bow | heart-pop | crown-bp | tag-cute | sparkle-burst | floating-hearts' },
-          addStickerText: { type: 'STRING' },
-          pngStickerIdx: { type: 'INTEGER', description: 'Số thứ tự #1..#N trong kho PNG' },
-          clearStickers: { type: 'BOOLEAN' },
-          posterText: { type: 'STRING' }
-        },
-        required: ['sceneIdx']
-      }
-    },
-    {
-      name: 'set_titles_and_hashtags',
-      description: 'Lưu và chiếu ngay bộ 3 Tiêu đề theo Hook (có câu hỏi tương tác theo TikTok Tako) và 5 Hashtag (#ngach + #viral #xh #lenxuhuong).',
-      parameters: {
-        type: 'OBJECT',
-        properties: {
-          titles: { type: 'ARRAY', items: { type: 'STRING' } },
-          hashtags: { type: 'ARRAY', items: { type: 'STRING' } }
-        },
-        required: ['titles', 'hashtags']
-      }
-    },
-    {
-      name: 'save_boss_taste_and_rule',
-      description: 'Ghi nhớ Gu của Ông Chủ và thêm Luật dạy cho các AI thợ làm theo ở các video sau, đồng bộ lên Sheet tab KeoTroLy.',
-      parameters: {
-        type: 'OBJECT',
-        properties: {
-          hookShockLevel: { type: 'STRING' },
-          themePreference: { type: 'STRING' },
-          colorStyle: { type: 'STRING' },
-          captionVoice: { type: 'STRING' },
-          newTeachingRule: { type: 'STRING', description: '1 câu luật ngắn rõ để truyền cho AI Scan & AI Director' }
-        }
-      }
-    },
-    {
-      name: 'run_app_action',
-      description: 'Kích hoạt các nút chức năng chính của App.',
-      parameters: {
-        type: 'OBJECT',
-        properties: {
-          action: { type: 'STRING', description: 'scan_topics | run_pro_director | design_new_hook | regrade_colors | play_preview | stop_preview | seek_scene' },
-          sceneIdx: { type: 'INTEGER' }
-        },
-        required: ['action']
-      }
-    }
+    { name: 'get_app_state', description: 'Đọc trạng thái hiện tại của App.', parameters: { type: 'OBJECT', properties: {} } },
+    { name: 'project_on_screen', description: 'Chiếu hình ảnh lên Máy Chiếu (titles_hashtags | scenes | stickers | taste).', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING' } }, required: ['mode'] } },
+    { name: 'set_theme_and_border', description: 'Đổi Theme hoặc Khung Viền (bao gồm camcorder-rec, camera-viewfinder).', parameters: { type: 'OBJECT', properties: { themeMode: { type: 'STRING' }, ombreBorder: { type: 'STRING' }, fxStyleMode: { type: 'STRING' } } } },
+    { name: 'update_hook_layers', description: 'Sửa chữ, cỡ, nền các lớp Hook đầu clip.', parameters: { type: 'OBJECT', properties: { badgeText: { type: 'STRING' }, headlineText: { type: 'STRING' }, highlightText: { type: 'STRING' }, sublineText: { type: 'STRING' }, highlightScale: { type: 'NUMBER' }, highlightBgStyle: { type: 'STRING' } } } },
+    { name: 'edit_scene', description: 'Sửa 1 cảnh bất kỳ (1-based): subTitle, transIn, sfx, sfxDelay, asmrOn, addStickerKind, pngStickerIdx, clearStickers, posterText.', parameters: { type: 'OBJECT', properties: { sceneIdx: { type: 'INTEGER' }, subTitle: { type: 'STRING' }, transIn: { type: 'STRING' }, sfx: { type: 'STRING' }, sfxDelay: { type: 'NUMBER' }, asmrOn: { type: 'BOOLEAN' }, addStickerKind: { type: 'STRING' }, addStickerText: { type: 'STRING' }, pngStickerIdx: { type: 'INTEGER' }, clearStickers: { type: 'BOOLEAN' }, posterText: { type: 'STRING' } }, required: ['sceneIdx'] } },
+    { name: 'set_titles_and_hashtags', description: 'Lưu và chiếu 3 Tiêu đề theo Hook và 5 Hashtag.', parameters: { type: 'OBJECT', properties: { titles: { type: 'ARRAY', items: { type: 'STRING' } }, hashtags: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['titles', 'hashtags'] } },
+    { name: 'save_boss_taste_and_rule', description: 'Ghi nhớ Gu Ông Chủ và Luật dạy cho các AI thợ, lưu lên Sheet KeoTroLy.', parameters: { type: 'OBJECT', properties: { hookShockLevel: { type: 'STRING' }, themePreference: { type: 'STRING' }, colorStyle: { type: 'STRING' }, captionVoice: { type: 'STRING' }, newTeachingRule: { type: 'STRING' } } } },
+    { name: 'run_app_action', description: 'Chạy chức năng App (scan_topics | run_pro_director | design_new_hook | regrade_colors | play_preview | stop_preview | seek_scene).', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, sceneIdx: { type: 'INTEGER' } }, required: ['action'] } }
   ];
 
   async function executeKeoTool(name, args = {}) {
     const api = getApi();
     if (!api) return { ok: false, error: 'STUDIO_API chưa sẵn sàng.' };
-
     if (name === 'get_app_state') return { ok: true, state: api.getStateSummary(), memory: keoMem };
     if (name === 'project_on_screen') { switchProjectorTab(args.mode || 'scenes'); return { ok: true, projected: activeProjectorTab }; }
     if (name === 'set_theme_and_border') { api.setThemeAndBorder(args); renderProjector(); return { ok: true, applied: args }; }
@@ -581,10 +499,7 @@
     if (name === 'edit_scene') { const res = api.editScene(args); switchProjectorTab('scenes'); return res; }
     if (name === 'set_titles_and_hashtags') {
       const tags = (Array.isArray(args.hashtags) ? args.hashtags : []).slice(0, 5).map(t => t.startsWith('#') ? t : `#${toHashtagSlug(t)}`);
-      while (tags.length < 5) {
-        const fall = ['#viral', '#xh', '#lenxuhuong', '#review', '#xuhuong'];
-        tags.push(fall.find(f => !tags.includes(f)) || `#tiktok${tags.length}`);
-      }
+      while (tags.length < 5) tags.push(['#viral', '#xh', '#lenxuhuong', '#review', '#xuhuong'].find(f => !tags.includes(f)) || `#tiktok${tags.length}`);
       keoMem.lastTitlesPack = { titles: (Array.isArray(args.titles) ? args.titles : []).slice(0, 3), hashtags: tags.slice(0, 5), createdAt: Date.now() };
       saveKeoToSheet(); switchProjectorTab('titles_hashtags');
       api.renderExternalTitlesPack && api.renderExternalTitlesPack(keoMem.lastTitlesPack);
@@ -595,10 +510,7 @@
       if (args.themePreference) keoMem.bossTaste.themePreference = args.themePreference;
       if (args.colorStyle) keoMem.bossTaste.colorStyle = args.colorStyle;
       if (args.captionVoice) keoMem.bossTaste.captionVoice = args.captionVoice;
-      if (args.newTeachingRule) {
-        const rule = String(args.newTeachingRule).trim();
-        if (rule && !keoMem.teachingRules.includes(rule)) keoMem.teachingRules.push(rule);
-      }
+      if (args.newTeachingRule) { const rule = String(args.newTeachingRule).trim(); if (rule && !keoMem.teachingRules.includes(rule)) keoMem.teachingRules.push(rule); }
       await saveKeoToSheet(); switchProjectorTab('taste');
       return { ok: true, bossTaste: keoMem.bossTaste, teachingRules: keoMem.teachingRules };
     }
@@ -607,35 +519,32 @@
   }
 
   function buildKeoSystemInstruction() {
-    const api = getApi();
-    const state = api ? api.getStateSummary() : {};
+    const api = getApi(), state = api ? api.getStateSummary() : {};
     return `Bạn tên là KẸO — Trợ lý đạo diễn chính thức và chuyên gia video ngắn TikTok của Ông Chủ.
-TÍNH CÁCH: Thông minh, lễ phép gọi "Ông Chủ" (xưng "em"), nói ngắn gọn trúng trọng tâm, am hiểu sâu TikTok Tako (3s đầu tò mò, giữ nhạc xu hướng, 5 hashtag = 2-3 ngách + #viral #xh #lenxuhuong, câu hỏi mở cuối tiêu đề kéo bình luận, giờ vàng 6h30-8h30 / 11h30-13h30 / 20h30-22h30).
+⚠️ QUY TẮC NGÔN NGỮ TUYỆT ĐỐI: LUÔN nói, viết và trả lời 100% bằng TIẾNG VIỆT CÓ DẤU tự nhiên (xưng "em", gọi "Ông Chủ"). TUYỆT ĐỐI KHÔNG bao giờ nói hay viết câu trả lời bằng tiếng Anh!
+CHUYÊN MÔN: Chuẩn TikTok Tako (3s đầu tò mò, giữ nhạc trend, 5 hashtag = 2-3 ngách + #viral #xh #lenxuhuong, câu hỏi mở cuối tiêu đề kéo comment, giờ vàng 6h30-8h30 / 11h30-13h30 / 20h30-22h30).
 GU CỦA ÔNG CHỦ: ${JSON.stringify(keoMem.bossTaste)}
 LUẬT DẠY CHO CÁC AI KHÁC: ${JSON.stringify(keoMem.teachingRules)}
 TRẠNG THÁI APP HIỆN TẠI: ${JSON.stringify(state)}
 
-QUY TẮC:
-1. Dùng Tool Calls để thực thi ngay yêu cầu của Ông Chủ lên App (sửa Hook, đổi khung viền, sửa cảnh, gắn sticker, lưu luật gu).
-2. Khi hỏi "học được sticker nào?", "xem cảnh", "viết tiêu đề hashtag", hoặc "gu của tôi" -> GỌI NGAY "project_on_screen" (hoặc "set_titles_and_hashtags") để chiếu lên Máy Chiếu!`;
+QUY TẮC HÀNH ĐỘNG:
+1. Dùng Tool Calls để thực thi ngay yêu cầu của Ông Chủ lên App.
+2. Khi hỏi "học được sticker nào?", "xem cảnh", "viết tiêu đề hashtag", hoặc "gu của tôi" -> GỌI NGAY "project_on_screen" (hoặc "set_titles_and_hashtags") để chiếu lên Máy Chiếu.`;
   }
 
-  // ===== CHẾ ĐỘ 1: CHAT TIẾT KIỆM TOKEN (CHẠY FLASH-LITE 500 RPD + XOAY VÒNG MULTI-KEY) =====
+  // ===== CHẾ ĐỘ 1: CHAT TIẾT KIỆM TOKEN (100% TIẾNG VIỆT, LỌC BỎ THOUGHT) =====
   async function sendChatMessageToKeo(userText) {
     const api = getApi();
     if (!api) return;
     const keys = api.getGeminiKeys();
-    if (!keys.length) {
-      appendChatMsg('sys', '⚠️ Chưa có Gemini API Key! Hãy mở ⚙️ Cài đặt để dán Key trước nhé.');
-      return;
-    }
+    if (!keys.length) { appendChatMsg('sys', '⚠️ Chưa có Gemini API Key! Hãy mở ⚙️ Cài đặt để dán Key trước nhé.'); return; }
 
     appendChatMsg('user', userText);
     const sendBtn = document.getElementById('keoSendBtn');
     if (sendBtn) sendBtn.disabled = true;
 
     try {
-      const parts = [{ text: userText }];
+      const parts = [{ text: `${userText}\n(Trả lời hoàn toàn bằng Tiếng Việt có dấu)` }];
       if (document.getElementById('keoSendVisionChk')?.checked) {
         const snap = api.capturePreviewDataUrl(224, 398);
         if (snap) parts.push({ inline_data: { mime_type: 'image/jpeg', data: snap.split(',')[1] } });
@@ -657,7 +566,7 @@ QUY TẮC:
         chatHistory.push({ role: 'model', parts: candParts });
 
         const fnCalls = candParts.filter(p => p.functionCall);
-        const textParts = candParts.filter(p => p.text).map(p => p.text).join('\n').trim();
+        const textParts = candParts.filter(p => p.text && !p.thought && !isEnglishThinkingBlock(p.text)).map(p => p.text).join('\n').trim();
         if (textParts) finalReply += (finalReply ? '\n' : '') + textParts;
         if (!fnCalls.length) break;
 
@@ -674,14 +583,14 @@ QUY TẮC:
       if (finalReply) appendChatMsg('keo', finalReply);
       setKeoStatus(`✨ Xong (${usedModelLabel})!`);
     } catch (err) {
-      appendChatMsg('sys', '❌ Lỗi Kẹo: ' + err.message + '\n💡 Mẹo: Nếu hết lượt miễn phí trong ngày, hãy dán thêm 1–2 Key từ Gmail khác (cách nhau dấu phẩy) vào mục ⚙️ API Key!');
+      appendChatMsg('sys', '❌ Lỗi Kẹo: ' + err.message + '\n💡 Mẹo: Dán thêm 1–2 Key từ Gmail khác (cách nhau dấu phẩy) vào mục ⚙️ API Key để tăng hạn mức miễn phí!');
       setKeoStatus('⚠️ Cần thêm Key Gmail dự phòng hoặc chờ reset.');
     } finally {
       if (sendBtn) sendBtn.disabled = false;
     }
   }
 
-  // ===== CHẾ ĐỘ 2: GEMINI AI LIVE (WEBSOCKET BidiGenerateContent) =====
+  // ===== CHẾ ĐỘ 2: GEMINI AI LIVE (CHẶN THOUGHT TIẾNG ANH + GOM LỜI THOẠI TIẾNG VIỆT + LOA SAFARI) =====
   function arrayBufferToB64(buf) {
     const bytes = new Uint8Array(buf); let bin = ''; const chunk = 0x8000;
     for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
@@ -704,17 +613,33 @@ QUY TẮC:
     }
     return res;
   }
+
   function playLivePcm24k(b64Audio) {
     try {
-      if (!livePlayCtx) livePlayCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      // Dùng tần số gốc của iPhone Safari (48kHz) rồi tạo buffer 24kHz để Safari tự phát chuẩn không bị câm loa!
+      if (!livePlayCtx) livePlayCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (livePlayCtx.state === 'suspended') livePlayCtx.resume().catch(() => {});
       const pcm = b64ToInt16(b64Audio); if (!pcm.length) return;
-      const buf = livePlayCtx.createBuffer(1, pcm.length, 24000), ch = buf.getChannelData(0);
+      const buf = livePlayCtx.createBuffer(1, pcm.length, 24000);
+      const ch = buf.getChannelData(0);
       for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
       const src = livePlayCtx.createBufferSource(); src.buffer = buf; src.connect(livePlayCtx.destination);
       const now = livePlayCtx.currentTime; if (liveNextPlayTime < now) liveNextPlayTime = now + 0.02;
       src.start(liveNextPlayTime); liveNextPlayTime += buf.duration;
     } catch {}
+  }
+
+  function flushLiveTranscripts() {
+    if (liveInTranscript.trim() && !liveInCommitted) {
+      appendChatMsg('user', `🎙️ ${liveInTranscript.trim()}`);
+      liveInCommitted = true;
+    }
+    if (liveOutTranscript.trim()) {
+      appendChatMsg('keo', liveOutTranscript.trim());
+    }
+    liveInTranscript = '';
+    liveOutTranscript = '';
+    liveInCommitted = false;
   }
 
   async function startGeminiLive() {
@@ -723,7 +648,7 @@ QUY TẮC:
     const btn = document.getElementById('keoLiveBtn'); btn.textContent = '⏳ Đang kết nối Gemini Live...'; btn.disabled = true;
 
     try {
-      if (!livePlayCtx) livePlayCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      if (!livePlayCtx) livePlayCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (livePlayCtx.state === 'suspended') await livePlayCtx.resume();
       liveMicStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -731,6 +656,7 @@ QUY TẮC:
 
       const useKey = keys[liveKeyIdx % keys.length];
       const modelName = KEO_LIVE_MODELS[liveModelIdx % KEO_LIVE_MODELS.length];
+      liveInTranscript = ''; liveOutTranscript = ''; liveInCommitted = false;
       liveWs = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(useKey)}`);
 
       let setupDone = false;
@@ -751,8 +677,8 @@ QUY TẮC:
         let msg = null; try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch { return; }
         if (msg.setupComplete) {
           setupDone = true; liveActive = true; btn.disabled = false; btn.className = 'keo-live-btn on'; btn.textContent = '⏹️ Tắt Gemini Live (Đang nghe & nhìn)';
-          setKeoStatus('🎙️ Kẹo Live ĐANG BẬT — Hãy nói trực tiếp với Kẹo!');
-          appendChatMsg('sys', `🎙️ Đã bật Gemini Live (${modelName}). Nhớ bấm Tắt khi nói xong để tiết kiệm Quota Free Key nhé!`);
+          setKeoStatus('🎙️ Kẹo Live ĐANG BẬT (100% Tiếng Việt) — Mời Ông Chủ nói!');
+          appendChatMsg('sys', `🎙️ Đã bật Gemini Live (${modelName}). Hãy nói tiếng Việt trực tiếp với Kẹo!`);
           startMicAndVisionPump(); return;
         }
         if (msg.toolCall?.functionCalls?.length) {
@@ -766,21 +692,37 @@ QUY TẮC:
         }
         const sc = msg.serverContent;
         if (sc) {
-          if (sc.interrupted) liveNextPlayTime = 0;
-          if (sc.inputTranscription?.text) setKeoStatus(`🗣️ Bạn: ${sc.inputTranscription.text}`);
-          if (sc.outputTranscription?.text) setKeoStatus(`🍬 Kẹo: ${sc.outputTranscription.text}`);
+          if (sc.interrupted) { liveNextPlayTime = 0; flushLiveTranscripts(); }
+          if (sc.inputTranscription?.text) {
+            liveInTranscript += sc.inputTranscription.text;
+            setKeoStatus(`🗣️ Bạn: ${liveInTranscript.trim()}`);
+          }
+          if (sc.outputTranscription?.text) {
+            if (liveInTranscript.trim() && !liveInCommitted) {
+              appendChatMsg('user', `🎙️ ${liveInTranscript.trim()}`);
+              liveInCommitted = true;
+            }
+            liveOutTranscript += sc.outputTranscription.text;
+            setKeoStatus(`🍬 Kẹo: ${liveOutTranscript.trim()}`);
+          }
           if (sc.modelTurn?.parts) {
             for (const p of sc.modelTurn.parts) {
               if (p.inlineData?.data && String(p.inlineData.mimeType || '').startsWith('audio/')) playLivePcm24k(p.inlineData.data);
-              if (p.text) appendChatMsg('keo', p.text);
+              // TUYỆT ĐỐI BỎ QUA phần suy nghĩ nháp (p.thought === true hoặc đoạn thought tiếng Anh)
+              if (p.text && !p.thought && !isEnglishThinkingBlock(p.text)) {
+                if (!liveOutTranscript) liveOutTranscript += p.text;
+              }
             }
           }
-          if (sc.turnComplete && sc.outputTranscription?.text) appendChatMsg('keo', sc.outputTranscription.text);
+          if (sc.turnComplete) {
+            flushLiveTranscripts();
+          }
         }
       };
 
       liveWs.onerror = () => setKeoStatus('❌ Lỗi WebSocket Live — hãy dùng khung Chat Flash-Lite ở dưới!');
       liveWs.onclose = (ev) => {
+        flushLiveTranscripts();
         const wasSetup = setupDone; stopGeminiLive(true);
         if (!wasSetup) {
           liveKeyIdx++;
@@ -856,7 +798,7 @@ QUY TẮC:
       try {
         const prompt = `Bạn là KẸO — chuyên gia TikTok chuẩn TikTok Tako.
 Dựa vào câu Hook hiện tại: "${state.hookText || ''}" và chủ đề thật: "${state.dishTruth || state.topic || ''}".
-Hãy tạo (viết 100% tự nhiên hợp đúng ngữ cảnh quán/không gian hay đồ uống, tuyệt đối không viết từ "1 ngụm" nếu là không gian quán!):
+Hãy tạo (viết 100% TIẾNG VIỆT có dấu tự nhiên, hợp đúng ngữ cảnh quán/không gian hay đồ uống, tuyệt đối không viết từ "1 ngụm" nếu là không gian quán!):
 - 3 Tiêu đề đăng TikTok (ngắn gọn, ăn theo Hook, ít nhất 1 mẫu kết thúc bằng CÂU HỎI MỞ để kéo bình luận).
 - ĐÚNG 5 Hashtag: 2-3 hashtag ngách không dấu theo chủ đề + #viral #xh #lenxuhuong.
 Trả JSON: { "titles": ["...", "...", "..."], "hashtags": ["#...", "#...", "#viral", "#xh", "#lenxuhuong"] }`;
@@ -888,7 +830,7 @@ Trả JSON: { "titles": ["...", "...", "..."], "hashtags": ["#...", "#...", "#vi
       const badge = document.getElementById('keoFabBadge');
       if (badge) { badge.textContent = 'Duyệt'; badge.style.display = 'inline-block'; }
       const score = critiqueObj?.scoreAfter || 92, fixesCnt = critiqueObj?.verifyFixes?.length || 0;
-      appendChatMsg('keo', `📋 **Kẹo đã kiểm duyệt xong bản dựng (${score}/100 điểm)**!\n• ${summaryInfo || 'Đã kiểm tra mạch quy trình, chữ Hook và Sticker.'}\n• Đã tự sửa **${fixesCnt} lỗi nhỏ** & chuẩn bị sẵn **3 Tiêu đề + 5 Hashtag chuẩn TikTok Tako** trên Máy Chiếu.\n👉 Ông Chủ muốn sửa thêm gì cứ nhắn hoặc bật Mic Live bảo Kẹo làm ngay nhé!`);
+      appendChatMsg('keo', `📋 **Kẹo đã kiểm duyệt xong bản dựng (${score}/100 điểm)**!\n• ${summaryInfo || 'Đã kiểm tra mạch quy trình, chữ Hook và Sticker.'}\n• Đã tự sửa **${fixesCnt} lỗi nhỏ** & chuẩn bị sẵn **3 Tiêu đề + 5 Hashtag chuẩn TikTok Tako** trên Máy Chiếu.\n👉 Ông Chủ muốn sửa thêm gì cứ nhắn tiếng Việt hoặc bật Mic Live bảo Kẹo làm ngay nhé!`);
       this.open('titles_hashtags');
     },
 
