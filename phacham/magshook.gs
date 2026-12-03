@@ -113,7 +113,15 @@ function readKeoMemoryFromSheet(sheet) {
 
 function writeKeoMemoryToSheet(sheet, dataObj) {
   var nowStr = (dataObj && dataObj.updatedAt) ? String(dataObj.updatedAt) : new Date().toISOString();
-  var keys = ["bossTaste", "teachingRules", "pngStickerNotes", "lastTitlesPack", "recentReviewNotes"];
+  var keys = [
+    "bossTaste",
+    "teachingRules",
+    "pngStickerNotes",
+    "lastTitlesPack",
+    "recentReviewNotes",
+    "installedSkills",
+    "appPatches"
+  ];
   var rows = [["key", "updatedAt", "jsonValue"]];
   for (var i = 0; i < keys.length; i++) {
     var k = keys[i];
