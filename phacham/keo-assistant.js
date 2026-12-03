@@ -1,4 +1,4 @@
-/* keo-assistant.js — Trợ Lý "Kẹo" (Đồng Bộ Trang Chủ • Chống Ghi Đè Draft • Miếng Vá Sheet KeoTroLy • Wake Lock MP4 • Flash-Lite) */
+/* keo-assistant.js — Trợ Lý "Kẹo" (Đồng Bộ Trang Chủ • Chống Ghi Đè Draft • Patch Giao Diện & Tính Năng Sheet KeoTroLy) */
 (function () {
   'use strict';
 
@@ -56,6 +56,11 @@
 
   let keoWakeSentinel = null, keoWakeHooksBound = false, fbHooksBound = false, modelHooksBound = false;
   let lastSyncSource = 'khởi tạo';
+
+  // Quản lý runtime cho Patch CSS & JS (chống chạy trùng nhiều lần)
+  const executedJsPatchIds = new Set();
+  const activeJsCleanups = {};
+  const patchRuntimeErrors = {};
 
   function normalizePatchId(id) {
     const raw = String(id || '').trim();
@@ -303,6 +308,16 @@
     acquireKeoWakeLock();
   }
 
+  function resetPatchDomRuntime(pId) {
+    // Dọn cleanup JS nếu có
+    if (activeJsCleanups[pId]) {
+      try { activeJsCleanups[pId](); } catch {}
+      delete activeJsCleanups[pId];
+    }
+    executedJsPatchIds.delete(pId);
+    delete patchRuntimeErrors[pId];
+  }
+
   function applyAllAppPatches() {
     const patches = Array.isArray(keoMem.appPatches) ? keoMem.appPatches : [];
 
@@ -369,40 +384,139 @@
       }
     }
 
-    // 4. Các Custom UI Patch từ JSON
+    // 4. Patch Engine mở rộng (CSS + DOM + Tính năng JS từ Sheet)
+    const activeCssIds = new Set();
+    const activeJsIds = new Set();
+
     for (const p of patches) {
-      if (!p || p.enabled === false || p.kind !== 'custom_ui_patch' || !p.selector) continue;
+      if (!p || !p.id) continue;
+      const pId = normalizePatchId(p.id);
+      if (BUILTIN_PATCH_CATALOG[pId]) continue;
+
+      if (p.enabled === false) {
+        if (p.action === 'run_js') resetPatchDomRuntime(pId);
+        // Nếu có selector bị ẩn/sửa trước đó -> khôi phục sạch
+        if (p.selector) {
+          try {
+            document.querySelectorAll(p.selector).forEach(el => {
+              if (p.action === 'hide_el' && el.dataset.keoPatchOrigDisplay !== undefined) {
+                el.style.display = el.dataset.keoPatchOrigDisplay;
+              } else if (p.action === 'set_text' && el.dataset.keoPatchOrigText !== undefined) {
+                el.textContent = el.dataset.keoPatchOrigText;
+              } else if (p.action === 'set_placeholder' && el.dataset.keoPatchOrigPh !== undefined) {
+                el.placeholder = el.dataset.keoPatchOrigPh;
+              }
+            });
+          } catch {}
+        }
+        continue;
+      }
+
+      // 4a. Bơm CSS giao diện mới
+      if (p.action === 'add_css') {
+        const cssText = String(p.css || p.value || '').trim();
+        if (cssText) {
+          activeCssIds.add(pId);
+          let stEl = document.querySelector(`style[data-keo-patch-css="${CSS.escape ? CSS.escape(pId) : pId}"]`);
+          if (!stEl) {
+            stEl = document.createElement('style');
+            stEl.dataset.keoPatchCss = pId;
+            document.head.appendChild(stEl);
+          }
+          if (stEl.textContent !== cssText) stEl.textContent = cssText;
+        }
+        continue;
+      }
+
+      // 4b. Chạy tính năng JS mới (chỉ cho phép khi nạp thủ công qua nút 🧩 Nạp Patch)
+      if (p.action === 'run_js') {
+        if (!p._trustedManual) continue;
+        activeJsIds.add(pId);
+        if (!executedJsPatchIds.has(pId)) {
+          executedJsPatchIds.add(pId);
+          const code = String(p.code || p.value || '').trim();
+          if (code) {
+            try {
+              const fn = new Function('ctx', code);
+              const cleanup = fn({
+                patch: p,
+                api: getApi(),
+                keo: window.KEO_ASSISTANT,
+                mem: keoMem,
+                reloadSync: () => applySystemSyncToMainPage('patch js')
+              });
+              if (typeof cleanup === 'function') activeJsCleanups[pId] = cleanup;
+              delete patchRuntimeErrors[pId];
+            } catch (err) {
+              patchRuntimeErrors[pId] = err.message || String(err);
+            }
+          }
+        }
+        continue;
+      }
+
+      // 4c. Các thao tác DOM nhanh
+      if (!p.selector) continue;
       try {
         document.querySelectorAll(p.selector).forEach(el => {
-          if (p.action === 'hide_el') el.style.display = 'none';
-          else if (p.action === 'show_el') el.style.display = '';
-          else if (p.action === 'set_text' && p.value !== undefined) el.textContent = String(p.value);
-          else if (p.action === 'set_placeholder' && p.value !== undefined) el.placeholder = String(p.value);
-          else if (p.action === 'set_value' && p.value !== undefined) {
+          if (p.action === 'hide_el') {
+            if (el.dataset.keoPatchOrigDisplay === undefined) el.dataset.keoPatchOrigDisplay = el.style.display || '';
+            el.style.display = 'none';
+          } else if (p.action === 'show_el') {
+            el.style.display = '';
+          } else if (p.action === 'set_text' && p.value !== undefined) {
+            if (el.dataset.keoPatchOrigText === undefined) el.dataset.keoPatchOrigText = el.textContent || '';
+            el.textContent = String(p.value);
+          } else if (p.action === 'set_placeholder' && p.value !== undefined) {
+            if (el.dataset.keoPatchOrigPh === undefined) el.dataset.keoPatchOrigPh = el.placeholder || '';
+            el.placeholder = String(p.value);
+          } else if (p.action === 'set_value' && p.value !== undefined) {
             if (el.type === 'checkbox') el.checked = !!p.value; else el.value = String(p.value);
             el.dispatchEvent(new Event('change'));
+          } else if (p.action === 'set_style' && p.value && typeof p.value === 'object') {
+            Object.assign(el.style, p.value);
           }
         });
       } catch {}
     }
 
+    // Dọn thẻ CSS của các patch đã tắt hoặc bị xóa
+    document.querySelectorAll('style[data-keo-patch-css]').forEach(el => {
+      if (!activeCssIds.has(el.dataset.keoPatchCss)) el.remove();
+    });
+    // Dọn cleanup JS của các patch đã bị xóa hẳn
+    Object.keys(activeJsCleanups).forEach(id => {
+      if (!activeJsIds.has(id)) resetPatchDomRuntime(id);
+    });
+
     updateFabWakeBadge();
   }
 
-  function upsertAppPatch(patchObj) {
-    if (!patchObj || !patchObj.id) return;
+  function upsertAppPatch(patchObj, opts = {}) {
+    if (!patchObj || !patchObj.id) return { ok: false, error: 'Thiếu id patch.' };
     const normId = normalizePatchId(patchObj.id);
+    const isJsAction = patchObj.action === 'run_js';
+    if (isJsAction && !opts.fromManualImport) {
+      return { ok: false, error: 'Bảo mật: Patch chạy JS (run_js) chỉ được nạp trực tiếp qua nút "🧩 Nạp Patch".' };
+    }
+
     const idx = keoMem.appPatches.findIndex(x => x && normalizePatchId(x.id) === normId);
+    const prev = idx >= 0 ? keoMem.appPatches[idx] : null;
     const clean = {
       id: normId,
-      kind: patchObj.kind || (BUILTIN_PATCH_CATALOG[normId] ? 'builtin' : 'custom_ui_patch'),
+      kind: patchObj.kind || (BUILTIN_PATCH_CATALOG[normId] ? 'builtin' : (isJsAction ? 'custom_feature_patch' : 'custom_ui_patch')),
       name: String(patchObj.name || BUILTIN_PATCH_CATALOG[normId] || normId),
       enabled: patchObj.enabled !== false,
       selector: patchObj.selector || '',
       action: patchObj.action || '',
-      value: patchObj.value
+      value: patchObj.value,
+      css: patchObj.css || '',
+      code: patchObj.code || '',
+      _trustedManual: isJsAction ? true : !!(prev && prev._trustedManual)
     };
+    if (isJsAction) resetPatchDomRuntime(normId); // Cho phép chạy lại bản code mới cập nhật
     if (idx >= 0) keoMem.appPatches[idx] = clean; else keoMem.appPatches.push(clean);
+    return { ok: true, id: normId };
   }
 
   function patchStudioApiCapabilities() {
@@ -628,7 +742,7 @@
         <div class="keo-head">
           <div>
             <div class="keo-head-title">🍬 Kẹo — Trợ Lý Điều Khiển App</div>
-            <div class="keo-head-sub">Đồng bộ trang chủ • Miếng vá Sheet KeoTroLy • 25s tự tắt</div>
+            <div class="keo-head-sub">Patch Giao Diện &amp; Tính Năng qua Sheet KeoTroLy</div>
           </div>
           <div class="keo-head-btns">
             <button type="button" class="keo-mini-btn" id="keoClearChatBtn" style="background:#475569;">🧹 Mới</button>
@@ -693,20 +807,23 @@
     };
 
     document.getElementById('keoImportPatchBtn').onclick = async () => {
-      const raw = prompt('Dán mã JSON Miếng Vá (Patch) từ nhân viên code vào đây:');
+      const raw = prompt('Dán mã JSON Miếng Vá (CSS / Giao diện / Tính năng JS) từ Dev vào đây:');
       if (!raw || !raw.trim()) return;
       try {
         const parsed = JSON.parse(raw.trim());
         const list = Array.isArray(parsed) ? parsed : [parsed];
         let cnt = 0;
         for (const item of list) {
-          if (item && item.id) { upsertAppPatch(item); cnt++; }
+          if (item && item.id) {
+            const res = upsertAppPatch(item, { fromManualImport: true });
+            if (res.ok) cnt++;
+          }
         }
         if (!cnt) throw new Error('JSON thiếu trường "id" hợp lệ.');
         applySystemSyncToMainPage('nạp JSON Patch');
         await saveKeoToSheet();
         switchProjectorTab('taste');
-        appendChatMsg('keo', `🧩 Em đã cài xong **${cnt} Miếng Vá**, đẩy ra trang chủ và lưu đồng bộ lên Sheet \`KeoTroLy\` rồi ạ!`);
+        appendChatMsg('keo', `🧩 Em đã cài xong **${cnt} Miếng Vá**, chạy ngay trên trang chủ và lưu đồng bộ lên Sheet \`KeoTroLy\` rồi ạ!`);
       } catch (e) {
         alert('❌ JSON Patch chưa đúng định dạng: ' + e.message);
       }
@@ -726,7 +843,7 @@
     });
     document.getElementById('keoLiveBtn').onclick = () => { if (liveActive) stopGeminiLive(); else startGeminiLive(); };
 
-    appendChatMsg('keo', 'Dạ em là **Kẹo**! Em tự đồng bộ thẳng ra trang chủ, chống bản nháp cũ đè ngược, bật/tắt **Miếng Vá từ Sheet KeoTroLy**, hoặc mở trực quan mọi mục trên App ạ!');
+    appendChatMsg('keo', 'Dạ em là **Kẹo**! Em tự đồng bộ thẳng ra trang chủ, chống bản nháp cũ đè ngược, và chạy được cả **Patch CSS / Giao diện / Tính năng JS mới** nạp từ nút `🧩 Nạp Patch` lên Sheet `KeoTroLy` ạ!');
     renderProjector();
   }
 
@@ -813,9 +930,13 @@
 
       const customHtml = customPatches.length
         ? `<div style="margin-top:6px;border-top:1px solid #334155;padding-top:5px;">
-            <b style="color:#7dd3fc;">🧩 Patch JSON mở rộng (${customPatches.length}):</b>
+            <b style="color:#7dd3fc;">🧩 Patch Nâng Cấp Giao Diện &amp; Tính Năng (${customPatches.length}):</b>
             <ul style="margin:4px 0 0 16px;padding:0;">
-              ${customPatches.map(p => `<li>${p.enabled !== false ? '✅' : '⏸️'} ${p.name} <span data-tg-custom="${p.id}" style="color:#38bdf8;cursor:pointer;font-weight:900;">[${p.enabled !== false ? 'Tắt' : 'Bật'}]</span> <span data-del-custom="${p.id}" style="color:#f87171;cursor:pointer;font-weight:900;">[✕]</span></li>`).join('')}
+              ${customPatches.map(p => {
+                const err = patchRuntimeErrors[normalizePatchId(p.id)];
+                const tag = p.action === 'run_js' ? '⚙️ JS' : (p.action === 'add_css' ? '🎨 CSS' : '🪄 UI');
+                return `<li>${p.enabled !== false ? '✅' : '⏸️'} [${tag}] ${p.name} <span data-tg-custom="${p.id}" style="color:#38bdf8;cursor:pointer;font-weight:900;">[${p.enabled !== false ? 'Tắt' : 'Bật'}]</span> <span data-del-custom="${p.id}" style="color:#f87171;cursor:pointer;font-weight:900;">[✕]</span>${err ? `<div style="color:#fca5a5;font-size:10.5px;">⚠️ Lỗi patch: ${err}</div>` : ''}</li>`;
+              }).join('')}
             </ul>
           </div>`
         : '';
@@ -852,8 +973,14 @@
       });
       body.querySelectorAll('[data-del-custom]').forEach(el => {
         el.onclick = async () => {
-          const idx = keoMem.appPatches.findIndex(x => x && x.id === el.dataset.delCustom);
-          if (idx >= 0) { keoMem.appPatches.splice(idx, 1); applySystemSyncToMainPage('xóa patch'); await saveKeoToSheet(); }
+          const id = el.dataset.delCustom;
+          const idx = keoMem.appPatches.findIndex(x => x && x.id === id);
+          if (idx >= 0) {
+            resetPatchDomRuntime(normalizePatchId(id));
+            keoMem.appPatches.splice(idx, 1);
+            applySystemSyncToMainPage('xóa patch');
+            await saveKeoToSheet();
+          }
         };
       });
       body.querySelectorAll('[data-del-rule]').forEach(el => {
@@ -884,8 +1011,8 @@
   const KEO_TOOL_DECLARATIONS = [
     { name: 'get_app_state', description: 'Đọc tóm tắt trạng thái App và danh sách miếng vá đang chạy.', parameters: { type: 'OBJECT', properties: {} } },
     { name: 'navigate_and_highlight', description: 'Mở và đưa Ông Chủ tới trực quan bất kỳ mục nào trên App (tự thu gọn popup Kẹo, mở hộp ẩn, cuộn tới đúng chỗ và tô viền hồng sáng).', parameters: { type: 'OBJECT', properties: { section: { type: 'STRING', description: 'settings | theme | music | music_bank | videos | learn | topics | preview | hook | titles | scene | export' }, sceneIdx: { type: 'INTEGER', description: 'Số cảnh 1-based nếu section=scene' } }, required: ['section'] } },
-    { name: 'apply_app_patch', description: 'Cài, bật hoặc gỡ Miếng Vá tính năng vào App, đẩy ngay ra trang chủ và đồng bộ lên Google Sheet KeoTroLy.', parameters: { type: 'OBJECT', properties: { patchId: { type: 'STRING', description: 'wakelock_always_and_export | hide_facebook_ui | default_model_flash_lite | hoặc id tùy chỉnh' }, enabled: { type: 'BOOLEAN' }, kind: { type: 'STRING', description: 'builtin | custom_ui_patch' }, name: { type: 'STRING' }, selector: { type: 'STRING' }, action: { type: 'STRING', description: 'hide_el | show_el | set_text | set_placeholder | set_value' }, value: { type: 'STRING' } }, required: ['patchId'] } },
-    { name: 'toggle_app_patch', description: 'Bật hoặc tắt nhanh 1 miếng vá có sẵn (wakelock_always_and_export | hide_facebook_ui | default_model_flash_lite) và đồng bộ trang chủ + Sheet.', parameters: { type: 'OBJECT', properties: { patchId: { type: 'STRING' }, enabled: { type: 'BOOLEAN' } }, required: ['patchId', 'enabled'] } },
+    { name: 'apply_app_patch', description: 'Cài, bật hoặc gỡ Miếng Vá UI/CSS/Builtin vào App, đẩy ngay ra trang chủ và đồng bộ lên Google Sheet KeoTroLy.', parameters: { type: 'OBJECT', properties: { patchId: { type: 'STRING', description: 'wakelock_always_and_export | hide_facebook_ui | default_model_flash_lite | hoặc id tùy chỉnh' }, enabled: { type: 'BOOLEAN' }, kind: { type: 'STRING', description: 'builtin | custom_ui_patch' }, name: { type: 'STRING' }, selector: { type: 'STRING' }, action: { type: 'STRING', description: 'hide_el | show_el | set_text | set_placeholder | set_value | add_css' }, value: { type: 'STRING' }, css: { type: 'STRING' } }, required: ['patchId'] } },
+    { name: 'toggle_app_patch', description: 'Bật hoặc tắt nhanh 1 miếng vá có sẵn và đồng bộ trang chủ + Sheet.', parameters: { type: 'OBJECT', properties: { patchId: { type: 'STRING' }, enabled: { type: 'BOOLEAN' } }, required: ['patchId', 'enabled'] } },
     { name: 'capture_fresh_view', description: 'Chụp ảnh màn hình Preview hiện tại để nhìn video.', parameters: { type: 'OBJECT', properties: { sceneIdx: { type: 'INTEGER' } } } },
     { name: 'project_on_screen', description: 'Mở tab Máy Chiếu bên trong popup Kẹo (scenes | titles_hashtags | stickers | taste).', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING' } }, required: ['mode'] } },
     { name: 'set_theme_and_border', description: 'Đổi Theme hoặc Khung Viền và đưa tới màn hình Preview cho Ông Chủ xem.', parameters: { type: 'OBJECT', properties: { themeMode: { type: 'STRING' }, ombreBorder: { type: 'STRING' }, fxStyleMode: { type: 'STRING' } } } },
@@ -912,14 +1039,14 @@
     if (name === 'get_app_state') return { ok: true, state: api.getStateSummary(), appPatches: keoMem.appPatches, bossTaste: keoMem.bossTaste };
     if (name === 'navigate_and_highlight') return await navigateToSection(args.section, { sceneIdx: args.sceneIdx, minimize: true });
     if (name === 'apply_app_patch' || name === 'toggle_app_patch') {
-      upsertAppPatch(args);
-      const normId = normalizePatchId(args.patchId);
+      const patchRes = upsertAppPatch({ ...args, id: args.patchId }, { fromManualImport: false });
+      if (!patchRes.ok) return patchRes;
       applySystemSyncToMainPage('lệnh Kẹo');
       await saveKeoToSheet();
       switchProjectorTab('taste');
-      if (normId === 'hide_facebook_ui') await navigateToSection('music', { minimize: true });
-      else if (normId === 'default_model_flash_lite') await navigateToSection('settings', { minimize: true });
-      return { ok: true, appliedPatch: normId, enabled: args.enabled !== false, totalPatches: keoMem.appPatches.length };
+      if (patchRes.id === 'hide_facebook_ui') await navigateToSection('music', { minimize: true });
+      else if (patchRes.id === 'default_model_flash_lite') await navigateToSection('settings', { minimize: true });
+      return { ok: true, appliedPatch: patchRes.id, enabled: args.enabled !== false, totalPatches: keoMem.appPatches.length };
     }
     if (name === 'capture_fresh_view') {
       if (args.sceneIdx) { const s = api.getStateSummary().scenes.find(x => x.idx === parseInt(args.sceneIdx, 10)); if (s) await api.seekAndPreview(s.start + 0.25); }
@@ -971,7 +1098,7 @@
 ⚠️ LUÔN nói & viết 100% TIẾNG VIỆT CÓ DẤU (xưng "em", gọi "Ông Chủ").
 NGUYÊN TẮC VÀNG:
 1. Kêu đưa tới mục nào ("mở cài đặt", "đưa tới phần nhạc", "mở cảnh 3", "mở xuất mp4", "mở học mẫu"...) -> GỌI NGAY "navigate_and_highlight" để thu gọn popup và mở đúng mục đó trực quan!
-2. Kêu gắn Wake Lock cho Xuất MP4 / ẩn phần Facebook / đổi mặc định 3.5 Lite / cài JSON Patch -> GỌI NGAY "apply_app_patch" hoặc "toggle_app_patch" để đẩy thẳng ra trang chủ và lưu đồng bộ lên Sheet KeoTroLy!
+2. Kêu gắn Wake Lock cho Xuất MP4 / ẩn phần Facebook / đổi mặc định 3.5 Lite / cài Patch UI hoặc CSS -> GỌI NGAY "apply_app_patch" hoặc "toggle_app_patch" để đẩy thẳng ra trang chủ và lưu đồng bộ lên Sheet KeoTroLy! (Nếu Ông Chủ muốn nạp Patch JS mới thì nhắc bấm nút "🧩 Nạp Patch").
 3. Kêu sửa Hook / sửa cảnh / đảo cảnh -> gọi tool thực thi ngay (nó sẽ tự mở trực quan cho Ông Chủ xem).
 4. Kêu nhìn video -> gọi "capture_fresh_view". Kêu dạy luật -> gọi "teach_keo_skill".
 5. Nói "tạm biệt / bye / tắt mic" -> chào ngắn rồi gọi "end_live_session".
@@ -1248,14 +1375,12 @@ Trả JSON: { "titles": ["...", "...", "..."], "hashtags": ["#...", "#...", "#vi
     wrapRestoreDraftHook();
     applySystemSyncToMainPage('bộ nhớ cục bộ');
 
-    // Nhịp 1: Sau khi DOM & STUDIO_API ổn định -> bọc restoreDraftOnLoad + tải Sheet KeoTroLy
     setTimeout(() => {
       wrapRestoreDraftHook();
       applySystemSyncToMainPage('nhịp 1');
       syncKeoFromSheet(true);
     }, 900);
 
-    // Nhịp 2 & 3: Chống restoreDraftOnLoad giải mã audio xong đè ngược lại Model / UI trang chủ
     setTimeout(() => {
       wrapRestoreDraftHook();
       applySystemSyncToMainPage();
