@@ -25,9 +25,9 @@ window.FX_STUDIO = {
     {
       type: 'cute-sticker-tag',
       name: 'Nhãn Sticker Giấy Xé Candy (Rất dễ thương)',
-      whenToUse: 'Cảnh khoe đồ uống đẹp, thành phẩm, giá/ưu đãi hoặc điểm nhấn vị ngon. Đặt gọn ở góc tránh che ly.',
+      whenToUse: 'Cảnh khoe sản phẩm đẹp, thành phẩm, giá/ưu đãi hoặc điểm nhấn. Đặt gọn ở góc tránh che chủ thể.',
       params: {
-        text: 'Tên ngắn 2-4 chữ (VD: BÉO NGẬY ♡, BEST SELLER, DÂU TƯƠI 100%)',
+        text: 'Chữ ngắn 2-4 chữ ĐÚNG VỚI SẢN PHẨM/NỘI DUNG đang thấy trong ảnh video (CẤM bịa món khác)',
         subText: 'Chữ phụ nhỏ (tùy chọn, VD: 29K, CHUẨN GU)',
         pos: '"bottom-left" | "bottom-right" | "top-left" | "top-right"',
         bgColor: '"#F4A7BB" | "#F5EE9E" | "#C4B5FD" | "#C2E5E2" | "#73B9F0"',
@@ -37,10 +37,10 @@ window.FX_STUDIO = {
     },
     {
       type: 'orbit-3d-text',
-      name: 'Chữ Kẹo To Xoay 3D Giữa Thân Ly',
-      whenToUse: 'Cảnh quay ly nước đặt trên bàn hoặc cầm giữ ổn định ở giữa khung hình. Vòng chữ to xoay ôm đúng giữa thân ly, nửa sau tự chui ra sau thân ly!',
+      name: 'Chữ Kẹo To Xoay 3D Giữa Thân Chủ Thể',
+      whenToUse: 'Cảnh quay ly nước/sản phẩm đặt trên bàn hoặc cầm giữ ổn định ở giữa khung hình. Vòng chữ to xoay ôm đúng giữa thân vật thể, nửa sau tự chui ra sau!',
       params: {
-        text: 'Tên món ngắn in hoa (VD: TRÀ SEN Ô LONG)',
+        text: 'BẮT BUỘC điền TÊN SẢN PHẨM THẬT đang thấy trong ảnh video này (tự nhận diện từ video, KHÔNG dùng tên mẫu cố định)',
         cx: '0.50', cy: '0.63', topW: '0.34', botW: '0.25', h: '0.40',
         maskRotate: '0', tiltDeg: '10', speed: '1.35',
         color: '"#FFFDF7" | "#F4A7BB" | "#F5EE9E"',
@@ -53,7 +53,7 @@ window.FX_STUDIO = {
       name: 'Khung Nhật Ký Polaroid Pastel + Washi Tape',
       whenToUse: 'Cảnh thành phẩm cuối video hoặc khoảnh khắc chụp hình chốt đơn.',
       params: {
-        caption: 'Lời nhắn dễ thương dưới khung ảnh (VD: Ghé quán thử ngay nhé ♡)',
+        caption: 'Lời nhắn dễ thương khớp nội dung video (VD: Ghé thử ngay nhé ♡)',
         tapeColor1: '"#F4A7BB" | "#C4B5FD"',
         tapeColor2: '"#F5EE9E" | "#C2E5E2"',
         borderColor: '"#FFFDF7"'
@@ -62,18 +62,18 @@ window.FX_STUDIO = {
     {
       type: 'split-top-bottom',
       name: 'Chia 2 Khung Bo Tròn Trên / Dưới (Viền Pastel)',
-      whenToUse: 'Khi thực sự có 2 cảnh đối chiếu đẹp (VD: Lúc pha & Thành phẩm, hoặc 2 món khác nhau).',
+      whenToUse: 'Khi thực sự có 2 cảnh đối chiếu đẹp (VD: Lúc làm & Thành phẩm, hoặc 2 sản phẩm khác nhau).',
       params: {
         imageIdx2: 'Số thứ tự ảnh cho khung dưới trong kho gallery',
-        label1: 'Nhãn nhỏ khung trên (VD: PHA CHẾ)',
-        label2: 'Nhãn nhỏ khung dưới (VD: THÀNH PHẨM)',
+        label1: 'Nhãn nhỏ khung trên',
+        label2: 'Nhãn nhỏ khung dưới',
         frameBg: '"#FCDCE5" | "#C2E5E2" | "#F5EE9E"'
       }
     },
     {
       type: 'split-left-right',
       name: 'Chia 2 Khung Bo Tròn Trái / Phải (Viền Pastel)',
-      whenToUse: 'So sánh 2 món hoặc Trước / Sau theo chiều ngang.',
+      whenToUse: 'So sánh 2 sản phẩm hoặc Trước / Sau theo chiều ngang.',
       params: {
         imageIdx2: 'Số thứ tự ảnh cho khung phải trong kho gallery',
         label1: 'Nhãn trái',
@@ -84,7 +84,7 @@ window.FX_STUDIO = {
     {
       type: 'pip-corner',
       name: 'Khung Bong Bóng Lồng Góc (PiP Candy)',
-      whenToUse: 'Nền quay không gian quán/người pha + 1 khung bo tròn góc quay cận ly nước.',
+      whenToUse: 'Nền quay không gian/người làm + 1 khung bo tròn góc quay cận sản phẩm.',
       params: {
         imageIdx2: 'Số thứ tự ảnh cho khung nhỏ PiP',
         corner: '"top-right" | "bottom-right" | "top-left" | "bottom-left"',
@@ -95,7 +95,7 @@ window.FX_STUDIO = {
     {
       type: 'step-bar',
       name: 'Thanh Tiến Trình Kẹo Ngọt (1/4 -> 4/4)',
-      whenToUse: 'CHỈ dùng khi làm video hướng dẫn nhiều bước hoặc review nhiều món rõ rệt.',
+      whenToUse: 'CHỈ dùng khi làm video hướng dẫn nhiều bước hoặc review nhiều món/sản phẩm rõ rệt.',
       params: {
         stepIdx: '1..totalSteps',
         totalSteps: '3..5',
@@ -108,7 +108,7 @@ window.FX_STUDIO = {
       name: 'Thanh Nguyên Liệu + Bàn Tay Chỉ (Chế độ Hướng Dẫn)',
       whenToUse: 'CHỈ dùng khi User chọn gu Hướng dẫn từng bước ("step-by-step") hoặc yêu cầu rõ.',
       params: {
-        steps: 'Mảng object [{ "icon": "🍵", "label": "Trà" }, ...]',
+        steps: 'Mảng object [{ "icon": "...", "label": "..." }, ...]',
         activeStep: '0..N-1',
         prevStep: '0..N-1'
       }
@@ -117,15 +117,16 @@ window.FX_STUDIO = {
 
   getAiCatalogPrompt: function (styleMode = 'candy-lively') {
     const P = this.CANDY_PALETTE;
-    let rule = 'Chọn tinh tế 2–4 cảnh phù hợp gắn FX ("cute-sticker-tag", "orbit-3d-text" với cy=0.63 giữa thân ly, "polaroid-pastel", hoặc "split-*"). CẤM lạm dụng "ingredient-hand" khi không phải video hướng dẫn!';
+    let rule = 'Chọn tinh tế 2–4 cảnh phù hợp gắn FX ("cute-sticker-tag", "orbit-3d-text" với cy=0.63 giữa thân ly/vật thể, "polaroid-pastel", hoặc "split-*"). CẤM lạm dụng "ingredient-hand" khi không phải video hướng dẫn!';
     if (styleMode === 'step-by-step' || styleMode === 'step-guide') {
-      rule = 'Gu Hướng dẫn từng bước: Có thể dùng "ingredient-hand" hoặc "step-bar" + "split-*" / "pip-corner" cho chuỗi cảnh pha chế.';
+      rule = 'Gu Hướng dẫn từng bước: Có thể dùng "ingredient-hand" hoặc "step-bar" + "split-*" / "pip-corner" cho chuỗi cảnh quy trình.';
     } else if (styleMode === 'candy-minimal') {
       rule = 'Gu Tối giản: Giữ 90% cảnh tự nhiên sắc nét ("fx": null), tối đa 1 cảnh đắt giá dùng "polaroid-pastel" hoặc "orbit-3d-text" (cy=0.63).';
     }
     const listTxt = this.FX_CATALOG.map(fx => `- "${fx.type}" (${fx.name}): ${fx.whenToUse} | Tham số fx: ${JSON.stringify(fx.params)}`).join('\n');
     return `BẢNG MÀU CANDY BLACKPINK PASTEL (70% Pastel + 30% Chic): Hồng dâu ${P.pink}, Hồng sữa ${P.pinkSoft}, Vàng bơ ${P.butter}, Lavender ${P.lavender}, Xanh trời ${P.sky}, Mint ${P.mint}, Kem ${P.cream}, Đen Berry ${P.ink}, Hồng BP ${P.pinkDeep}.
 ${rule}
+⚠️ BẮT BUỘC: Với "orbit-3d-text", "cute-sticker-tag", "polaroid-pastel", hãy nhìn ảnh video thô của đúng cảnh đó để điền TÊN SẢN PHẨM / NỘI DUNG THẬT đang xuất hiện trong video (nếu chủ đề để trống, tự nhận diện từ hình ảnh video).
 DANH SÁCH KỸ XẢO:\n${listTxt}`;
   },
 
@@ -379,7 +380,6 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     const mapX = (nx) => W / 2 + (nx * W - W / 2) * zoom + tx;
     const mapY = (ny) => H / 2 + (ny * H - H / 2) * zoom + ty;
 
-    // Đặt tâm mặc định đúng GIỮA THÂN LY (cy = 0.63), tăng cỡ chữ & bán kính vòng xoay to rõ
     const userScale = Math.max(0.85, Math.min(1.85, Number(fx.scale ?? 1.25)));
     const cx = mapX(Number(fx.cx ?? seg.focusX ?? 0.50));
     const cy = mapY(Number(fx.cy ?? (seg.focusY && seg.focusY > 0.55 ? seg.focusY : 0.63)));
@@ -388,13 +388,17 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
     const maskH = Number(fx.h ?? 0.40) * H * zoom;
     const maskRotRad = ((Number(fx.maskRotate ?? 0)) * Math.PI) / 180;
 
-    let rawTxt = String(fx.text || 'TRÀ SEN Ô LONG').trim().toUpperCase();
+    // Không gán cứng tên sản phẩm cố định; chỉ fallback theo tên món thật user đã nhập hoặc nhãn trung tính
+    let rawTxt = String(fx.text || '').trim().toUpperCase();
+    if (!rawTxt) {
+      const truth = (window.STUDIO_API && window.STUDIO_API.getStateSummary && window.STUDIO_API.getStateSummary().dishTruth) || '';
+      rawTxt = String(truth || 'BEST CHOICE').trim().toUpperCase();
+    }
     if (!rawTxt) return;
     if (rawTxt.length < 12) rawTxt = `${rawTxt} ♡ ${rawTxt} ♡ `;
     else rawTxt = `${rawTxt} ♡ `;
     const chars = Array.from(rawTxt);
 
-    // Bán kính vòng chữ rộng ôm đẹp quanh giữa thân ly
     const ringRx = Math.max(topW * 0.88, 152 * sc * userScale * zoom);
     const tiltRad = ((Number(fx.tiltDeg ?? 10)) * Math.PI) / 180;
     const ringRy = ringRx * Math.sin(tiltRad) * 1.38;
@@ -488,7 +492,7 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
       ctx.translate(cx, cy);
       ctx.scale(jellyScale, jellyScale);
       ctx.translate(-cx, -cy);
-      this._drawCandyStickerPill(ctx, fx.text || fx.label || 'NGON MÊ LY ♡', cx, cy, sc, bgCol, rotRad, fx.subText || '');
+      this._drawCandyStickerPill(ctx, fx.text || fx.label || 'CHUẨN GU ♡', cx, cy, sc, bgCol, rotRad, fx.subText || '');
       if (fx.tapeColor !== 'none') {
         this._drawWashiTape(ctx, cx - 28 * sc, cy - 32 * sc, 64 * sc, 18 * sc, rotRad - 0.12, this._pickCandyColor(fx.tapeColor, P.butter), sc);
       }
@@ -606,7 +610,7 @@ DANH SÁCH KỸ XẢO:\n${listTxt}`;
 
       const popP = Math.min(1, dt / 0.26), activePulse = popP < 1 ? (1.0 + 0.20 * Math.sin(popP * Math.PI)) : 1.12;
       steps.forEach((st, idx) => {
-        const iconStr = typeof st === 'string' ? st.split(/\s+/)[0] : (st.icon || '🧋');
+        const iconStr = typeof st === 'string' ? st.split(/\s+/)[0] : (st.icon || '✨');
         const labelStr = typeof st === 'string' ? st.split(/\s+/).slice(1).join(' ') : (st.label || '');
         const ix = startX + stepW * (idx + 0.5), isDone = idx < activeIdx, isCur = idx === activeIdx;
         ctx.save();
