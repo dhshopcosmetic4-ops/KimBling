@@ -1,4 +1,4 @@
-/* keo-assistant.js — Trợ Lý "Kẹo" (Chống Đơ Popup • Agent Mở Rộng Qua Patch • Ting-Ting Báo Cáo • Hook & Sheet KeoTroLy) */
+/* keo-assistant.js — Trợ Lý "Kẹo" (Đã gỡ WakeLock trùng • Giữ nguyên Patch Hook/Sticker • Đồng bộ Sheet KeoTroLy) */
 (function () {
   'use strict';
 
@@ -6,9 +6,9 @@
   const KEO_CHAT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
   const KEO_LIVE_MODELS = ['gemini-3.1-flash-live-preview', 'gemini-2.5-flash-native-audio-preview-12-2025'];
   const LIVE_IDLE_TIMEOUT_MS = 25000;
-  const PATCH_ALIASES = { wakelock_everywhere: 'wakelock_always_and_export', default_flash_lite: 'default_model_flash_lite' };
+  const PATCH_ALIASES = { default_flash_lite: 'default_model_flash_lite' };
+  const REMOVED_PATCH_IDS = new Set(['wakelock_always_and_export', 'wakelock_everywhere', 'keo_ios_wakelock_pro_v1']);
   const BUILTIN_PATCH_CATALOG = {
-    wakelock_always_and_export: '🔆 Giữ sáng màn hình (Wake Lock) toàn App & khi Xuất MP4',
     hide_facebook_ui: '🚫 Ẩn bỏ phần lấy link Facebook (chỉ giữ TikTok)',
     default_model_flash_lite: '⚡ Đặt mặc định Gemini 3.5 Flash-Lite (500 lượt/ngày)'
   };
@@ -41,32 +41,41 @@
   let livePlayCtx = null, liveNextPlayTime = 0, liveModelIdx = 0, liveKeyIdx = 0;
   let liveInTranscript = '', liveOutTranscript = '', liveInCommitted = false;
   let liveLastActivityAt = 0, liveIdleTimer = null, livePendingGoodbye = false, liveGoodbyeTimer = null;
-  let keoWakeSentinel = null, keoWakeHooksBound = false, fbHooksBound = false, modelHooksBound = false;
+  let fbHooksBound = false, modelHooksBound = false;
   let lastSyncSource = 'khởi tạo', tingAudioCtx = null, toastHideTimer = null;
 
   const executedJsPatchIds = new Set(), activeJsCleanups = {}, patchRuntimeErrors = {}, customToolRegistry = new Map();
 
   function normalizePatchId(id) { const r = String(id || '').trim(); return PATCH_ALIASES[r] || r; }
+  function filterActivePatches(arr) {
+    return (Array.isArray(arr) ? arr : [])
+      .map(p => p ? { ...p, id: normalizePatchId(p.id) } : null)
+      .filter(p => p && p.id && !REMOVED_PATCH_IDS.has(p.id));
+  }
+
   function loadLocalMemory() {
     try {
       const raw = JSON.parse(localStorage.getItem(KEO_STORAGE_KEY) || 'null');
       if (raw && typeof raw === 'object') {
         const bt = raw.bossTaste || {};
         const rawP = Array.isArray(raw.appPatches) ? raw.appPatches : (Array.isArray(bt._appPatches) ? bt._appPatches : []);
-        const patches = rawP.map(p => p ? { ...p, id: normalizePatchId(p.id) } : null).filter(p => p && p.id !== 'keo_ios_wakelock_pro_v1');
+        const patches = filterActivePatches(rawP);
         const skills = Array.isArray(raw.installedSkills) && raw.installedSkills.length ? raw.installedSkills : (Array.isArray(bt._installedSkills) ? bt._installedSkills : [...DEFAULT_MEMORY.installedSkills]);
         return { ...DEFAULT_MEMORY, ...raw, bossTaste: { ...DEFAULT_MEMORY.bossTaste, ...bt }, teachingRules: Array.isArray(raw.teachingRules) && raw.teachingRules.length ? raw.teachingRules : [...DEFAULT_MEMORY.teachingRules], installedSkills: skills, appPatches: patches, pngStickerNotes: raw.pngStickerNotes && typeof raw.pngStickerNotes === 'object' ? raw.pngStickerNotes : {} };
       }
     } catch {}
     return JSON.parse(JSON.stringify(DEFAULT_MEMORY));
   }
+
   function saveLocalMemory() {
     keoMem.updatedAt = new Date().toISOString();
+    keoMem.appPatches = filterActivePatches(keoMem.appPatches);
     if (!keoMem.bossTaste || typeof keoMem.bossTaste !== 'object') keoMem.bossTaste = {};
     keoMem.bossTaste._appPatches = keoMem.appPatches;
     keoMem.bossTaste._installedSkills = keoMem.installedSkills;
     try { localStorage.setItem(KEO_STORAGE_KEY, JSON.stringify(keoMem)); } catch {}
   }
+
   function getApi() { return window.STUDIO_API || null; }
   function getAppPlanRef() { try { if (typeof plan !== 'undefined' && Array.isArray(plan)) return plan; } catch {} return null; }
 
@@ -106,10 +115,7 @@
   function updateFabWakeBadge(customLabel = '') {
     const fab = document.getElementById('keoFabBtn'); if (!fab) return;
     if (customLabel) { fab.innerHTML = customLabel; return; }
-    const isPatchOn = hasPatch('wakelock_always_and_export'), isLocked = !!(keoWakeSentinel && !keoWakeSentinel.released);
-    if (liveActive) fab.innerHTML = `🎙️ Kẹo Live (Bấm mở)`;
-    else if (isPatchOn) fab.innerHTML = isLocked ? `🍬 Kẹo 🔆` : `🍬 Kẹo (Chạm giữ sáng)`;
-    else fab.innerHTML = `🍬 Kẹo (Chờ lệnh)`;
+    fab.innerHTML = liveActive ? `🎙️ Kẹo Live (Bấm mở)` : `🍬 Kẹo (Chờ lệnh)`;
   }
   function minimizePopupForVisual(fabNote = '') {
     isPopupOpen = false; const ov = document.getElementById('keoPopupOverlay'); if (ov) ov.classList.remove('open');
@@ -134,11 +140,9 @@
         else { const h = document.querySelector('main,.container,.wrap') || document.body; if (h.firstChild) h.insertBefore(bar, h.firstChild); else h.appendChild(bar); }
       }
       const rc = Array.isArray(keoMem.teachingRules) ? keoMem.teachingRules.length : 0;
-      const wOn = hasPatch('wakelock_always_and_export'), wLk = !!(keoWakeSentinel && !keoWakeSentinel.released);
       const fb = hasPatch('hide_facebook_ui'), lt = hasPatch('default_model_flash_lite');
       const cust = (keoMem.appPatches || []).filter(p => p && p.enabled !== false && !BUILTIN_PATCH_CATALOG[normalizePatchId(p.id)]).length;
       const badges = [`<span>📜 ${rc} luật gu</span>`];
-      if (wOn) badges.push(`<span style="color:#fde047;">• WakeLock ${wLk ? '🔆' : '⏳'}</span>`);
       if (fb) badges.push(`<span style="color:#f9a8d4;">• Ẩn FB 🚫</span>`);
       if (lt) badges.push(`<span style="color:#6ee7b7;">• 3.5 Lite ⚡</span>`);
       if (cust > 0) badges.push(`<span style="color:#7dd3fc;">• +${cust} Patch</span>`);
@@ -180,47 +184,14 @@
     return { ok: true, navigatedTo: sec };
   }
 
-  async function acquireKeoWakeLock() {
-    if (!hasPatch('wakelock_always_and_export')) return false;
-    if (!('wakeLock' in navigator) || !navigator.wakeLock?.request) return false;
-    try {
-      if (keoWakeSentinel && !keoWakeSentinel.released) { updateFabWakeBadge(); renderMainPageSyncBanner(); return true; }
-      keoWakeSentinel = await navigator.wakeLock.request('screen');
-      keoWakeSentinel.addEventListener('release', () => { keoWakeSentinel = null; updateFabWakeBadge(); renderMainPageSyncBanner(); });
-      updateFabWakeBadge(); renderMainPageSyncBanner(); return true;
-    } catch { updateFabWakeBadge(); return false; }
-  }
-
-  function bindWakeLockEverywhere() {
-    if (keoWakeHooksBound) { acquireKeoWakeLock(); return; }
-    keoWakeHooksBound = true;
-    try {
-      if (typeof WAKE_LOCK_MGR !== 'undefined' && WAKE_LOCK_MGR && !WAKE_LOCK_MGR._keoWrapped) {
-        const origR = WAKE_LOCK_MGR.release.bind(WAKE_LOCK_MGR);
-        WAKE_LOCK_MGR.release = async function () { if (hasPatch('wakelock_always_and_export')) return; return origR(); };
-        WAKE_LOCK_MGR._keoWrapped = true;
-      }
-    } catch {}
-    const tryAcq = () => { if (hasPatch('wakelock_always_and_export')) acquireKeoWakeLock(); };
-    document.addEventListener('pointerdown', tryAcq, { passive: true });
-    const expBtn = document.getElementById('exportFinalBtn');
-    if (expBtn) expBtn.addEventListener('click', tryAcq, true);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) tryAcq(); });
-    acquireKeoWakeLock();
-  }
-
   function resetPatchDomRuntime(pId) {
     if (activeJsCleanups[pId]) { try { activeJsCleanups[pId](); } catch {} delete activeJsCleanups[pId]; }
     executedJsPatchIds.delete(pId); delete patchRuntimeErrors[pId];
   }
 
   function applyAllAppPatches() {
-    // Tự dọn patch video NoSleep cũ nếu lỡ lưu gây kẹt iOS Safari
-    keoMem.appPatches = (keoMem.appPatches || []).filter(p => p && p.id !== 'keo_ios_wakelock_pro_v1');
+    keoMem.appPatches = filterActivePatches(keoMem.appPatches);
     const patches = keoMem.appPatches;
-
-    if (hasPatch('wakelock_always_and_export')) bindWakeLockEverywhere();
-    else { try { if (keoWakeSentinel && !keoWakeSentinel.released) keoWakeSentinel.release(); } catch {} keoWakeSentinel = null; }
 
     const tkInp = document.getElementById('tkUrlInput'), fetchBtn = document.getElementById('fetchTkBtn');
     const fb1 = document.getElementById('fbAltLink1'), fb2 = document.getElementById('fbAltLink2'), hideFbOn = hasPatch('hide_facebook_ui');
@@ -311,7 +282,7 @@
   function upsertAppPatch(patchObj, opts = {}) {
     if (!patchObj || !patchObj.id) return { ok: false, error: 'Thiếu id patch.' };
     const normId = normalizePatchId(patchObj.id), isJs = patchObj.action === 'run_js';
-    if (normId === 'keo_ios_wakelock_pro_v1') return { ok: false, error: 'Patch này không tương thích iOS, hãy dùng công tắc Wake Lock có sẵn!' };
+    if (REMOVED_PATCH_IDS.has(normId)) return { ok: false, error: 'Patch WakeLock này đã bỏ vì trùng với hệ thống.' };
     if (isJs && !opts.fromManualImport) return { ok: false, error: 'Patch JS chỉ được nạp qua nút "🧩 Nạp Patch".' };
     const idx = keoMem.appPatches.findIndex(x => x && normalizePatchId(x.id) === normId), prev = idx >= 0 ? keoMem.appPatches[idx] : null;
     const clean = { id: normId, kind: patchObj.kind || (BUILTIN_PATCH_CATALOG[normId] ? 'builtin' : (isJs ? 'custom_feature_patch' : 'custom_ui_patch')), name: String(patchObj.name || BUILTIN_PATCH_CATALOG[normId] || normId), enabled: patchObj.enabled !== false, selector: patchObj.selector || '', action: patchObj.action || '', value: patchObj.value, css: patchObj.css || '', code: patchObj.code || '', _trustedManual: isJs ? true : !!(prev && prev._trustedManual) };
@@ -437,9 +408,12 @@
       const json = await res.json().catch(() => null);
       if (json?.ok && json.data) {
         const rem = json.data, rBt = rem.bossTaste || {};
-        const remP = Array.isArray(rem.appPatches) ? rem.appPatches : (Array.isArray(rBt._appPatches) ? rBt._appPatches : keoMem.appPatches);
-        keoMem = { ...keoMem, ...rem, bossTaste: { ...keoMem.bossTaste, ...rBt }, teachingRules: Array.isArray(rem.teachingRules) && rem.teachingRules.length ? rem.teachingRules : keoMem.teachingRules, installedSkills: Array.isArray(rem.installedSkills) && rem.installedSkills.length ? rem.installedSkills : (Array.isArray(rBt._installedSkills) ? rBt._installedSkills : keoMem.installedSkills), appPatches: (remP || []).map(p => p ? { ...p, id: normalizePatchId(p.id) } : null).filter(p => p && p.id !== 'keo_ios_wakelock_pro_v1'), pngStickerNotes: { ...keoMem.pngStickerNotes, ...(rem.pngStickerNotes || {}) } };
+        const rawRemP = Array.isArray(rem.appPatches) ? rem.appPatches : (Array.isArray(rBt._appPatches) ? rBt._appPatches : keoMem.appPatches);
+        const hadRemoved = (rawRemP || []).some(p => p && REMOVED_PATCH_IDS.has(normalizePatchId(p.id)));
+        const cleanPatches = filterActivePatches(rawRemP);
+        keoMem = { ...keoMem, ...rem, bossTaste: { ...keoMem.bossTaste, ...rBt }, teachingRules: Array.isArray(rem.teachingRules) && rem.teachingRules.length ? rem.teachingRules : keoMem.teachingRules, installedSkills: Array.isArray(rem.installedSkills) && rem.installedSkills.length ? rem.installedSkills : (Array.isArray(rBt._installedSkills) ? rBt._installedSkills : keoMem.installedSkills), appPatches: cleanPatches, pngStickerNotes: { ...keoMem.pngStickerNotes, ...(rem.pngStickerNotes || {}) } };
         saveLocalMemory(); applySystemSyncToMainPage('Sheet KeoTroLy');
+        if (hadRemoved) await saveKeoToSheet(); // Tự dọn sạch patch WakeLock trùng trên Sheet luôn
         if (!silent) notifyBoss('☁️ Đã đồng bộ Sheet KeoTroLy!', `${keoMem.teachingRules.length} luật gu • ${keoMem.appPatches.filter(x => x.enabled !== false).length} bản vá.`);
         return true;
       }
@@ -488,7 +462,7 @@
     fab.onclick = () => window.KEO_ASSISTANT.open(); document.body.appendChild(fab); updateFabWakeBadge();
 
     const overlay = document.createElement('div'); overlay.id = 'keoPopupOverlay';
-    overlay.innerHTML = `<div class="keo-modal" role="dialog" aria-modal="true"><div class="keo-head"><div><div class="keo-head-title">🍬 Kẹo — Quản Lý Trực Tiếp App</div><div class="keo-head-sub">Mở rộng quyền qua Patch • Ting-Ting báo cáo • Sheet KeoTroLy</div></div><div class="keo-head-btns"><button type="button" class="keo-mini-btn" id="keoClearChatBtn" style="background:#475569;">🧹 Mới</button><button type="button" class="keo-mini-btn" id="keoPeekAppBtn" style="background:#0284c7;">👁️ Xem App</button><button type="button" class="keo-mini-btn" id="keoCloseBtn">✕</button></div></div><div class="keo-projector"><div class="keo-proj-tabs"><button type="button" class="keo-ptab active" data-ptab="scenes">🎬 Máy chiếu Video</button><button type="button" class="keo-ptab" data-ptab="titles_hashtags">✍️ Tiêu đề &amp; 5 Hashtag</button><button type="button" class="keo-ptab" data-ptab="stickers">🎀 Sticker đã học</button><button type="button" class="keo-ptab" data-ptab="taste">🧠 Gu &amp; Miếng Vá</button></div><div class="keo-proj-body" id="keoProjectorBody"></div></div><div class="keo-quick-row"><button type="button" class="keo-qchip" id="keoImportPatchBtn" style="background:#0f766e;border-color:#5eead4;">🧩 Nạp Patch</button><button type="button" class="keo-qchip" id="keoTeachBtn" style="background:#6d28d9;border-color:#c4b5fd;">🎓 Dạy Kẹo</button><button type="button" class="keo-qchip" data-q="Kẹo gắn Wake Lock giữ sáng màn hình vào cả Xuất MP4 và toàn App, lưu lên Sheet luôn">🔆 WakeLock MP4</button><button type="button" class="keo-qchip" data-q="Kẹo ẩn bỏ phần lấy link Facebook trên App đi, lưu lên Sheet luôn">🚫 Bỏ Link FB</button><button type="button" class="keo-qchip" data-q="Kẹo đặt model mặc định sang gemini-3.5-flash-lite và lưu lên Sheet">⚡ Mặc định 3.5 Lite</button><button type="button" class="keo-qchip" data-q="Chuyển cảnh 1 xuống cuối và mở lên cho tôi xem">🔀 Đưa cảnh 1 ra sau</button></div><div class="keo-chat" id="keoChatLog"></div><div class="keo-foot"><div class="keo-live-bar"><button type="button" class="keo-live-btn" id="keoLiveBtn">🎙️ Bật Kẹo Live (25s tự tắt)</button><label style="display:inline-flex;align-items:center;gap:5px;margin:0;font-size:11px;color:#cbd5e1;cursor:pointer;"><input type="checkbox" id="keoSendVisionChk" style="width:15px;height:15px;margin:0;accent-color:#ff64a8;" /><span>📸 Gửi kèm ảnh</span></label></div><div class="keo-input-row"><input type="text" id="keoTextInput" placeholder="Ra lệnh Kẹo đổi Hook, chỉnh mèo, mở mục..." /><button type="button" id="keoSendBtn" class="purple">Gửi</button></div><div id="keoStatusLine">Sẵn sàng nhận lệnh Ông Chủ ✨</div></div></div>`;
+    overlay.innerHTML = `<div class="keo-modal" role="dialog" aria-modal="true"><div class="keo-head"><div><div class="keo-head-title">🍬 Kẹo — Quản Lý Trực Tiếp App</div><div class="keo-head-sub">Mở rộng quyền qua Patch • Ting-Ting báo cáo • Sheet KeoTroLy</div></div><div class="keo-head-btns"><button type="button" class="keo-mini-btn" id="keoClearChatBtn" style="background:#475569;">🧹 Mới</button><button type="button" class="keo-mini-btn" id="keoPeekAppBtn" style="background:#0284c7;">👁️ Xem App</button><button type="button" class="keo-mini-btn" id="keoCloseBtn">✕</button></div></div><div class="keo-projector"><div class="keo-proj-tabs"><button type="button" class="keo-ptab active" data-ptab="scenes">🎬 Máy chiếu Video</button><button type="button" class="keo-ptab" data-ptab="titles_hashtags">✍️ Tiêu đề &amp; 5 Hashtag</button><button type="button" class="keo-ptab" data-ptab="stickers">🎀 Sticker đã học</button><button type="button" class="keo-ptab" data-ptab="taste">🧠 Gu &amp; Miếng Vá</button></div><div class="keo-proj-body" id="keoProjectorBody"></div></div><div class="keo-quick-row"><button type="button" class="keo-qchip" id="keoImportPatchBtn" style="background:#0f766e;border-color:#5eead4;">🧩 Nạp Patch</button><button type="button" class="keo-qchip" id="keoTeachBtn" style="background:#6d28d9;border-color:#c4b5fd;">🎓 Dạy Kẹo</button><button type="button" class="keo-qchip" data-q="Kẹo ẩn bỏ phần lấy link Facebook trên App đi, lưu lên Sheet luôn">🚫 Bỏ Link FB</button><button type="button" class="keo-qchip" data-q="Kẹo đặt model mặc định sang gemini-3.5-flash-lite và lưu lên Sheet">⚡ Mặc định 3.5 Lite</button><button type="button" class="keo-qchip" data-q="Chuyển cảnh 1 xuống cuối và mở lên cho tôi xem">🔀 Đưa cảnh 1 ra sau</button></div><div class="keo-chat" id="keoChatLog"></div><div class="keo-foot"><div class="keo-live-bar"><button type="button" class="keo-live-btn" id="keoLiveBtn">🎙️ Bật Kẹo Live (25s tự tắt)</button><label style="display:inline-flex;align-items:center;gap:5px;margin:0;font-size:11px;color:#cbd5e1;cursor:pointer;"><input type="checkbox" id="keoSendVisionChk" style="width:15px;height:15px;margin:0;accent-color:#ff64a8;" /><span>📸 Gửi kèm ảnh</span></label></div><div class="keo-input-row"><input type="text" id="keoTextInput" placeholder="Ra lệnh Kẹo đổi Hook, chỉnh mèo, mở mục..." /><button type="button" id="keoSendBtn" class="purple">Gửi</button></div><div id="keoStatusLine">Sẵn sàng nhận lệnh Ông Chủ ✨</div></div></div>`;
     document.body.appendChild(overlay);
 
     document.getElementById('keoCloseBtn').onclick = () => window.KEO_ASSISTANT.close();
@@ -631,7 +605,7 @@
 ⚠️ LUÔN dùng 100% TIẾNG VIỆT CÓ DẤU (xưng "em", gọi "Ông Chủ").
 - Kêu đổi mẫu Hook / thêm-sửa-xóa lớp Hook -> gọi "manage_hook".
 - Kêu chỉnh/xóa/tách nền sticker -> gọi "sticker_studio_control" (nếu có) hoặc "edit_scene".
-- Kêu mở mục -> gọi "navigate_and_highlight". Kêu bật WakeLock/bỏ FB/3.5 Lite -> gọi "toggle_app_patch".
+- Kêu mở mục -> gọi "navigate_and_highlight". Kêu bỏ FB/3.5 Lite -> gọi "toggle_app_patch".
 - Kêu dạy luật AI Thợ -> gọi "teach_keo_skill". Nói tạm biệt -> gọi "end_live_session".
 GU: ${JSON.stringify(keoMem.bossTaste)} | LUẬT: ${JSON.stringify(keoMem.teachingRules)} | APP: ${JSON.stringify(compact ? shortState : state)}`;
   }
