@@ -77,7 +77,6 @@ function getKeoSheet(overrideId) {
   return { ss: ss, sheet: sheet };
 }
 
-// Bấm "Chạy" hàm này 1 lần trong Apps Script để cấp quyền & kiểm tra cả 2 tab
 function testKetNoi() {
   var res = getTargetSheet("");
   var keoRes = getKeoSheet("");
@@ -97,16 +96,41 @@ function safeParseJson(str) {
 function readKeoMemoryFromSheet(sheet) {
   var rows = sheet.getDataRange().getValues();
   var out = {};
+  var partBuckets = {};
   var hasData = false;
   for (var i = 1; i < rows.length; i++) {
     var k = rows[i][0] ? String(rows[i][0]).trim() : "";
     if (!k) continue;
-    var val = rows[i][2] ? safeParseJson(String(rows[i][2])) : null;
-    if (val !== null) {
-      out[k] = val;
+    var rawCell = rows[i][2] ? String(rows[i][2]) : "";
+    var pm = k.match(/^(.+)__part_(\d+)$/);
+    if (pm) {
+      var baseK = pm[1];
+      var idx = parseInt(pm[2], 10) || 0;
+      if (!partBuckets[baseK]) partBuckets[baseK] = [];
+      partBuckets[baseK][idx] = rawCell;
       hasData = true;
+    } else {
+      var val = rawCell ? safeParseJson(rawCell) : null;
+      if (val !== null) {
+        out[k] = val;
+        hasData = true;
+      }
     }
     if (rows[i][1]) out.updatedAt = String(rows[i][1]);
+  }
+  var pKeys = Object.keys(partBuckets);
+  for (var j = 0; j < pKeys.length; j++) {
+    var bk = pKeys[j];
+    var joined = partBuckets[bk].join("");
+    var parsed = safeParseJson(joined);
+    if (parsed !== null) {
+      out[bk] = parsed;
+      hasData = true;
+    }
+  }
+  if (out.bossTaste && out.bossTaste._appPatches) {
+    if (!out.appPatches) out.appPatches = out.bossTaste._appPatches;
+    delete out.bossTaste._appPatches;
   }
   return hasData ? out : null;
 }
@@ -120,17 +144,194 @@ function writeKeoMemoryToSheet(sheet, dataObj) {
     "lastTitlesPack",
     "recentReviewNotes",
     "installedSkills",
-    "appPatches"
+    "appPatches",
+    "deletedPatchIds"
   ];
+  var CHUNK_LIMIT = 38000;
   var rows = [["key", "updatedAt", "jsonValue"]];
   for (var i = 0; i < keys.length; i++) {
     var k = keys[i];
-    if (dataObj && dataObj[k] !== undefined) {
-      rows.push([k, nowStr, JSON.stringify(dataObj[k])]);
+    if (!dataObj || dataObj[k] === undefined) continue;
+    var valToWrite = dataObj[k];
+    if (k === "bossTaste" && valToWrite && typeof valToWrite === "object") {
+      valToWrite = JSON.parse(JSON.stringify(valToWrite));
+      delete valToWrite._appPatches;
+    }
+    var str = JSON.stringify(valToWrite);
+    if (str.length <= CHUNK_LIMIT) {
+      rows.push([k, nowStr, str]);
+    } else {
+      var partIdx = 0;
+      for (var pos = 0; pos < str.length; pos += CHUNK_LIMIT) {
+        rows.push([k + "__part_" + partIdx, nowStr, str.slice(pos, pos + CHUNK_LIMIT)]);
+        partIdx++;
+      }
     }
   }
-  sheet.clearContents();
+  var prevLast = sheet.getLastRow();
   sheet.getRange(1, 1, rows.length, 3).setValues(rows);
+  if (prevLast > rows.length) {
+    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 3).clearContent();
+  }
+}
+
+// ===== GIẢI LINK FACEBOOK & KÉO FILE QUA SERVER GOOGLE (TRÁNH CHẶN MẠNG & CORS) =====
+function cleanFbUrlStr(s) {
+  if (!s) return "";
+  var u = String(s)
+    .replace(/\\u0025/gi, "%")
+    .replace(/\\u0026/gi, "&")
+    .replace(/\\u003C/gi, "<")
+    .replace(/\\u003E/gi, ">")
+    .replace(/\\\//g, "/")
+    .replace(/&amp;/g, "&")
+    .trim();
+  if (u.indexOf("http") !== 0) return "";
+  return u;
+}
+
+function extractFbMediaFromHtml(html) {
+  if (!html) return { hdUrl: "", sdUrl: "", title: "" };
+  var hdPatterns = [
+    /"browser_native_hd_url"\s*:\s*"([^"]+)"/,
+    /"playable_url_quality_hd"\s*:\s*"([^"]+)"/,
+    /"hd_src_no_ratelimit"\s*:\s*"([^"]+)"/,
+    /"hd_src"\s*:\s*"([^"]+)"/
+  ];
+  var sdPatterns = [
+    /"browser_native_sd_url"\s*:\s*"([^"]+)"/,
+    /"playable_url"\s*:\s*"([^"]+)"/,
+    /"sd_src_no_ratelimit"\s*:\s*"([^"]+)"/,
+    /"sd_src"\s*:\s*"([^"]+)"/,
+    /<meta[^>]+property=["']og:video(?::url)?["'][^>]+content=["']([^"']+)["']/i
+  ];
+  var hdUrl = "", sdUrl = "", i, m;
+  for (i = 0; i < hdPatterns.length; i++) {
+    m = html.match(hdPatterns[i]);
+    if (m && m[1]) { hdUrl = cleanFbUrlStr(m[1]); if (hdUrl) break; }
+  }
+  for (i = 0; i < sdPatterns.length; i++) {
+    m = html.match(sdPatterns[i]);
+    if (m && m[1]) { sdUrl = cleanFbUrlStr(m[1]); if (sdUrl) break; }
+  }
+  var title = "";
+  var tm = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) || html.match(/<title>([^<]+)<\/title>/i);
+  if (tm && tm[1]) {
+    title = String(tm[1]).replace(/&amp;/g, "&").replace(/&#039;/g, "'").replace(/&quot;/g, '"').trim();
+  }
+  return { hdUrl: hdUrl, sdUrl: sdUrl, title: title };
+}
+
+function resolveFacebookMediaServer(rawUrl) {
+  var curUrl = String(rawUrl || "").trim();
+  if (!curUrl || !/^https?:\/\/.*(facebook\.com|fb\.watch|fb\.com)/i.test(curUrl)) {
+    return { ok: false, error: "Link không phải Facebook hợp lệ." };
+  }
+  var desktopHeaders = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8",
+    "Sec-Fetch-Mode": "navigate"
+  };
+
+  for (var hop = 0; hop < 5; hop++) {
+    try {
+      var rHop = UrlFetchApp.fetch(curUrl, {
+        followRedirects: false,
+        muteHttpExceptions: true,
+        headers: desktopHeaders
+      });
+      var code = rHop.getResponseCode();
+      var hdrs = rHop.getAllHeaders();
+      var loc = hdrs.Location || hdrs.location || "";
+      if (code >= 300 && code < 400 && loc) {
+        if (loc.indexOf("/") === 0) loc = "https://www.facebook.com" + loc;
+        curUrl = loc;
+        continue;
+      }
+      var body = rHop.getContentText() || "";
+      var found = extractFbMediaFromHtml(body);
+      if (found.hdUrl || found.sdUrl) {
+        return {
+          ok: true,
+          platform: "facebook",
+          canonicalUrl: curUrl,
+          videoUrl: found.hdUrl || found.sdUrl,
+          audioUrl: found.sdUrl || found.hdUrl,
+          hdUrl: found.hdUrl,
+          sdUrl: found.sdUrl,
+          title: found.title || "Facebook Reel/Video"
+        };
+      }
+      break;
+    } catch (e) {
+      break;
+    }
+  }
+
+  try {
+    var pluginUrl = "https://www.facebook.com/plugins/video.php?href=" + encodeURIComponent(curUrl) + "&show_text=0";
+    var rPlug = UrlFetchApp.fetch(pluginUrl, {
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: desktopHeaders
+    });
+    var plugBody = rPlug.getContentText() || "";
+    var foundPlug = extractFbMediaFromHtml(plugBody);
+    if (foundPlug.hdUrl || foundPlug.sdUrl) {
+      return {
+        ok: true,
+        platform: "facebook",
+        canonicalUrl: curUrl,
+        videoUrl: foundPlug.hdUrl || foundPlug.sdUrl,
+        audioUrl: foundPlug.sdUrl || foundPlug.hdUrl,
+        hdUrl: foundPlug.hdUrl,
+        sdUrl: foundPlug.sdUrl,
+        title: foundPlug.title || "Facebook Reel/Video"
+      };
+    }
+  } catch (e2) {}
+
+  return {
+    ok: false,
+    blockedByFb: true,
+    canonicalUrl: curUrl,
+    error: "Facebook chặn bóc tự động cho link này (có thể bài viết hạn chế hoặc yêu cầu đăng nhập)."
+  };
+}
+
+function fetchMediaAsBase64Server(mediaUrl) {
+  var u = String(mediaUrl || "").trim();
+  if (!/^https:\/\/[^\/]*(fbcdn\.net|facebook\.com|fbsbx\.com|tiktokcdn|tikwm)/i.test(u)) {
+    return { ok: false, error: "URL không thuộc danh sách media được phép proxy." };
+  }
+  try {
+    var res = UrlFetchApp.fetch(u, {
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Referer": "https://www.facebook.com/"
+      }
+    });
+    var code = res.getResponseCode();
+    if (code < 200 || code >= 300) {
+      return { ok: false, error: "Máy chủ media trả mã " + code };
+    }
+    var blob = res.getBlob();
+    var bytes = blob.getBytes();
+    if (bytes.length > 20 * 1024 * 1024) {
+      return { ok: false, error: "File quá 20MB — hãy tải về máy rồi chọn tệp trực tiếp!" };
+    }
+    return {
+      ok: true,
+      mimeType: blob.getContentType() || "video/mp4",
+      sizeBytes: bytes.length,
+      base64: Utilities.base64Encode(bytes)
+    };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 }
 
 function normalizeVi(str) {
@@ -386,6 +587,16 @@ function doGet(e) {
   try {
     var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action) : "list";
     var overrideId = (e && e.parameter && e.parameter.sheetId) ? e.parameter.sheetId : "";
+
+    if (action === "fbResolve") {
+      var fbRes = resolveFacebookMediaServer(e.parameter.url || "");
+      return ContentService.createTextOutput(JSON.stringify(fbRes)).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (action === "fbFetchB64") {
+      var b64Res = fetchMediaAsBase64Server(e.parameter.mediaUrl || "");
+      return ContentService.createTextOutput(JSON.stringify(b64Res)).setMimeType(ContentService.MimeType.JSON);
+    }
 
     if (action === "keoLoad") {
       var kCtx = getKeoSheet(overrideId);
