@@ -1,9 +1,11 @@
-// BỘ CHỈNH MÀU GPU 4 TẦNG CHUYÊN NGHIỆP + TÍCH HỢP CAPCUT DODGE (8-15%) & BOKEH VÀO AI-CUSTOM
+// BỘ CHỈNH MÀU GPU 4 TẦNG HYBRID (CHẠY TRÊN WEBGL - TỐI ƯU IPHONE SAFARI)
+// Hỗ trợ: CapCut Protected Color Dodge (8-15%) + AI FocusRadius + AI Person Mask (MediaPipe)
 window.FILTERS_WEBGL = {
   _canvas: null,
   _gl: null,
   _prog: null,
   _tex: null,
+  _maskTex: null,
   _locs: null,
 
   PRESETS: {
@@ -64,10 +66,9 @@ window.FILTERS_WEBGL = {
     const bw = Number(clamp(src.bwAmount, 0.0, 1.0, 0).toFixed(3));
     const sharp = Number(clamp(src.sharpness, 0.0, 0.85, 0).toFixed(3));
 
-    // Tự động kích hoạt Cháy sáng 8-14% thông minh cho chế độ AI GPU 4 Tầng (khi chưa gán tay)
     let autoDodge = 0;
-    const hasActiveGrade = (Math.abs(exp) + Math.abs(con) + Math.abs(hi) + Math.abs(sh) + Math.abs(sharp)) > 0.01;
-    if (src.dodgePop === undefined && bw < 0.5 && hasActiveGrade) {
+    const hasGrade = (Math.abs(exp) + Math.abs(con) + Math.abs(hi) + Math.abs(sh) + Math.abs(sharp)) > 0.01;
+    if (src.dodgePop === undefined && bw < 0.5 && hasGrade) {
       if (hi <= -0.45 || exp <= -0.04) autoDodge = 0.08;
       else if (exp >= 0.03 || sh >= 0.14) autoDodge = 0.13;
       else autoDodge = 0.10;
@@ -88,17 +89,20 @@ window.FILTERS_WEBGL = {
       sharpness: sharp,
       bwAmount: bw,
       dodgePop: Number(clamp(src.dodgePop !== undefined ? src.dodgePop : autoDodge, 0.0, 0.25, 0).toFixed(3)),
-      bgBlur: Number(clamp(src.bgBlur, 0.0, 0.75, 0).toFixed(3)),
+      bgBlur: Number(clamp(src.bgBlur, 0.0, 0.65, 0).toFixed(3)),
       focusX: Number(clamp(src.focusX, 0.15, 0.85, 0.5).toFixed(3)),
-      focusY: Number(clamp(src.focusY, 0.15, 0.85, 0.48).toFixed(3))
+      focusY: Number(clamp(src.focusY, 0.15, 0.85, 0.48).toFixed(3)),
+      focusRadius: Number(clamp(src.focusRadius, 0.18, 0.58, 0.30).toFixed(3)),
+      hasPerson: src.hasPerson ? 1 : 0
     };
   },
 
   isNeutral: function (p) {
     if (!p) return true;
+    const skip = { focusX: 1, focusY: 1, focusRadius: 1, hasPerson: 1 };
     const keys = Object.keys(p);
     for (let i = 0; i < keys.length; i++) {
-      if (keys[i] === 'focusX' || keys[i] === 'focusY') continue;
+      if (skip[keys[i]]) continue;
       if (Math.abs(Number(p[keys[i]]) || 0) > 0.005) return false;
     }
     return true;
@@ -141,6 +145,7 @@ window.FILTERS_WEBGL = {
         #endif
 
         uniform sampler2D u_tex;
+        uniform sampler2D u_maskTex;
         uniform vec2 u_texel;
         uniform float u_amt;
 
@@ -162,6 +167,9 @@ window.FILTERS_WEBGL = {
         uniform float u_dodgePop;
         uniform float u_bgBlur;
         uniform vec2 u_focus;
+        uniform float u_focusRadius;
+        uniform float u_hasPerson;
+        uniform float u_hasMask;
 
         varying vec2 v_uv;
 
@@ -197,14 +205,21 @@ window.FILTERS_WEBGL = {
           vec3 orig = texture2D(u_tex, v_uv).rgb;
           vec3 col = orig;
 
-          // Xóa phông hậu cảnh Lens Bokeh (khi bật bgBlur > 0)
+          // ===== XÓA PHÔNG THÔNG MINH (ƯU TIÊN AI MASK NGƯỜI THẬT -> BẢO VỆ QUẦN ÁO & TÓC) =====
           float bgBlurMask = 0.0;
           if (u_bgBlur > 0.01) {
-            vec2 dVec = v_uv - u_focus;
-            float dist = length(vec2(dVec.x * 1.15, dVec.y * 0.88));
-            bgBlurMask = smoothstep(0.18, 0.56, dist) * clamp(u_bgBlur, 0.0, 0.75);
+            if (u_hasMask > 0.5) {
+              float personConf = texture2D(u_maskTex, v_uv).r;
+              bgBlurMask = (1.0 - smoothstep(0.28, 0.74, personConf)) * clamp(u_bgBlur, 0.0, 0.65);
+            } else {
+              vec2 dVec = v_uv - u_focus;
+              float yScale = (u_hasPerson > 0.5 && dVec.y < 0.0) ? 0.42 : 0.92;
+              float dist = length(vec2(dVec.x * 1.15, dVec.y * yScale));
+              float rIn = clamp(u_focusRadius, 0.18, 0.58);
+              bgBlurMask = smoothstep(rIn, rIn + 0.34, dist) * clamp(u_bgBlur, 0.0, 0.65);
+            }
             if (bgBlurMask > 0.02) {
-              float rad = 3.5 + 11.5 * bgBlurMask;
+              float rad = 3.2 + 10.5 * bgBlurMask;
               vec3 bSum = col;
               float bW = 1.0;
               for (int k = 0; k < 8; k++) {
@@ -268,7 +283,7 @@ window.FILTERS_WEBGL = {
             float dMag = length(detail);
             float noiseGate = smoothstep(0.012, 0.045, dMag);
             float skinProtect = 1.0 - computeSkinMask(col) * 0.55;
-            float focusProtect = 1.0 - clamp(bgBlurMask * 1.35, 0.0, 0.92);
+            float focusProtect = 1.0 - clamp(bgBlurMask * 1.4, 0.0, 0.94);
             col = clamp(col + detail * (u_sharpness * 0.92 * noiseGate * skinProtect * focusProtect), 0.0, 1.0);
           }
 
@@ -334,7 +349,7 @@ window.FILTERS_WEBGL = {
             col = mix(col, bw, u_bwAmount);
           }
 
-          // Tích hợp CapCut Protected Color Dodge (8-15%) ngay trong AI GPU 4 Tầng
+          // CapCut Protected Color Dodge (8-15%)
           if (u_dodgePop > 0.002) {
             float lyD = luma(col);
             vec3 dodgeSrc = clamp((col - 0.12) * 1.12, 0.0, 0.72);
@@ -378,17 +393,23 @@ window.FILTERS_WEBGL = {
       gl.enableVertexAttribArray(aUv);
       gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 16, 8);
 
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      const makeTex = () => {
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        return t;
+      };
+      this._tex = makeTex();
+      this._maskTex = makeTex();
 
       this._prog = prog;
-      this._tex = tex;
       this._locs = {
+        tex: gl.getUniformLocation(prog, 'u_tex'),
+        maskTex: gl.getUniformLocation(prog, 'u_maskTex'),
         texel: gl.getUniformLocation(prog, 'u_texel'),
         amt: gl.getUniformLocation(prog, 'u_amt'),
         exposure: gl.getUniformLocation(prog, 'u_exposure'),
@@ -406,13 +427,16 @@ window.FILTERS_WEBGL = {
         sharpness: gl.getUniformLocation(prog, 'u_sharpness'),
         dodgePop: gl.getUniformLocation(prog, 'u_dodgePop'),
         bgBlur: gl.getUniformLocation(prog, 'u_bgBlur'),
-        focus: gl.getUniformLocation(prog, 'u_focus')
+        focus: gl.getUniformLocation(prog, 'u_focus'),
+        focusRadius: gl.getUniformLocation(prog, 'u_focusRadius'),
+        hasPerson: gl.getUniformLocation(prog, 'u_hasPerson'),
+        hasMask: gl.getUniformLocation(prog, 'u_hasMask')
       };
     }
     return true;
   },
 
-  applyToCanvas: function (sourceCanvas, targetCtx, W, H, filterIdOrParams, intensityPct) {
+  applyToCanvas: function (sourceCanvas, targetCtx, W, H, filterIdOrParams, intensityPct, optionalMaskCanvas) {
     const amt = Math.max(0, Math.min(1, (intensityPct ?? 80) / 100));
     let params = null;
     if (typeof filterIdOrParams === 'string') {
@@ -427,10 +451,28 @@ window.FILTERS_WEBGL = {
       return;
     }
 
+    let maskC = optionalMaskCanvas || null;
+    if (!maskC && params.bgBlur > 0.01 && params.hasPerson >= 0.5 && typeof window._KEO_PERSON_MASK_HOOK === 'function') {
+      try { maskC = window._KEO_PERSON_MASK_HOOK(sourceCanvas, params); } catch {}
+    }
+
     const gl = this._gl;
     gl.useProgram(this._prog);
+
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this._tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
+    gl.uniform1i(this._locs.tex, 0);
+
+    if (maskC) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this._maskTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskC);
+      gl.uniform1i(this._locs.maskTex, 1);
+      gl.uniform1f(this._locs.hasMask, 1.0);
+    } else {
+      gl.uniform1f(this._locs.hasMask, 0.0);
+    }
 
     gl.uniform2f(this._locs.texel, 1 / W, 1 / H);
     gl.uniform1f(this._locs.amt, amt);
@@ -450,6 +492,8 @@ window.FILTERS_WEBGL = {
     gl.uniform1f(this._locs.dodgePop, params.dodgePop || 0);
     gl.uniform1f(this._locs.bgBlur, params.bgBlur || 0);
     gl.uniform2f(this._locs.focus, params.focusX ?? 0.5, params.focusY ?? 0.48);
+    gl.uniform1f(this._locs.focusRadius, params.focusRadius ?? 0.30);
+    gl.uniform1f(this._locs.hasPerson, params.hasPerson ? 1.0 : 0.0);
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     targetCtx.drawImage(this._canvas, 0, 0, W, H);
