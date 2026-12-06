@@ -1,9 +1,4 @@
-
-// BỘ CHỈNH MÀU GPU 4 TẦNG CHUYÊN NGHIỆP (CHẠY TRÊN WEBGL - TỐI ƯU IPHONE SAFARI)
-// Tầng 1: Ánh sáng Filmic (exposure, contrast, highlights, shadows) - không tạo sương mờ
-// Tầng 2: Selective HSL tách dải (Da, Đồ ăn/uống, Cây xanh, Bầu trời/Hoàng hôn, Đen trắng)
-// Tầng 3: Skin-Mask Soft (mịn da edge-preserving 15-30%, giữ nguyên mắt/tóc/chữ/logo/đá)
-// Tầng 4: GPU Unsharp Mask (làm nét vi mô có ngưỡng khử hạt)
+// BỘ CHỈNH MÀU GPU 4 TẦNG CHUYÊN NGHIỆP + TÍCH HỢP CAPCUT DODGE (8-15%) & BOKEH VÀO AI-CUSTOM
 window.FILTERS_WEBGL = {
   _canvas: null,
   _gl: null,
@@ -15,37 +10,44 @@ window.FILTERS_WEBGL = {
     '4k-sharp': {
       exposure: 0.03, contrast: 0.09, highlights: -0.18, shadows: 0.10,
       skinBright: 0.04, skinRosy: 0.03, foodWarm: 0.12, foliageGreen: 0.06,
-      skyBlue: 0.05, sunsetGlow: 0.0, skinSoft: 0.15, sharpness: 0.65, bwAmount: 0.0
+      skyBlue: 0.05, sunsetGlow: 0.0, skinSoft: 0.15, sharpness: 0.65, bwAmount: 0.0,
+      dodgePop: 0.0, bgBlur: 0.0
     },
     'anti-glare': {
       exposure: -0.04, contrast: 0.12, highlights: -0.58, shadows: 0.18,
       skinBright: 0.04, skinRosy: 0.04, foodWarm: 0.16, foliageGreen: 0.05,
-      skyBlue: 0.12, sunsetGlow: 0.0, skinSoft: 0.15, sharpness: 0.48, bwAmount: 0.0
+      skyBlue: 0.12, sunsetGlow: 0.0, skinSoft: 0.15, sharpness: 0.48, bwAmount: 0.0,
+      dodgePop: 0.0, bgBlur: 0.0
     },
     'fresh-clear': {
       exposure: 0.07, contrast: 0.06, highlights: -0.22, shadows: 0.22,
       skinBright: 0.14, skinRosy: 0.08, foodWarm: 0.10, foliageGreen: 0.18,
-      skyBlue: 0.18, sunsetGlow: 0.0, skinSoft: 0.20, sharpness: 0.42, bwAmount: 0.0
+      skyBlue: 0.18, sunsetGlow: 0.0, skinSoft: 0.20, sharpness: 0.42, bwAmount: 0.0,
+      dodgePop: 0.0, bgBlur: 0.0
     },
     'rosy-skin': {
       exposure: 0.05, contrast: 0.05, highlights: -0.20, shadows: 0.20,
       skinBright: 0.20, skinRosy: 0.24, foodWarm: 0.08, foliageGreen: 0.02,
-      skyBlue: 0.04, sunsetGlow: 0.04, skinSoft: 0.26, sharpness: 0.36, bwAmount: 0.0
+      skyBlue: 0.04, sunsetGlow: 0.04, skinSoft: 0.26, sharpness: 0.36, bwAmount: 0.0,
+      dodgePop: 0.0, bgBlur: 0.0
     },
     'fb-cinematic': {
       exposure: 0.02, contrast: 0.14, highlights: -0.42, shadows: 0.15,
       skinBright: 0.05, skinRosy: 0.05, foodWarm: 0.26, foliageGreen: 0.08,
-      skyBlue: 0.08, sunsetGlow: 0.08, skinSoft: 0.16, sharpness: 0.58, bwAmount: 0.0
+      skyBlue: 0.08, sunsetGlow: 0.08, skinSoft: 0.16, sharpness: 0.58, bwAmount: 0.0,
+      dodgePop: 0.0, bgBlur: 0.0
     },
     'sunset-glow': {
       exposure: 0.03, contrast: 0.10, highlights: -0.32, shadows: 0.16,
       skinBright: 0.06, skinRosy: 0.08, foodWarm: 0.20, foliageGreen: -0.04,
-      skyBlue: -0.04, sunsetGlow: 0.62, skinSoft: 0.18, sharpness: 0.42, bwAmount: 0.0
+      skyBlue: -0.04, sunsetGlow: 0.62, skinSoft: 0.18, sharpness: 0.42, bwAmount: 0.0,
+      dodgePop: 0.0, bgBlur: 0.0
     },
     'bw-moody': {
       exposure: 0.0, contrast: 0.22, highlights: -0.22, shadows: 0.04,
       skinBright: 0.0, skinRosy: 0.0, foodWarm: 0.0, foliageGreen: 0.0,
-      skyBlue: 0.0, sunsetGlow: 0.0, skinSoft: 0.15, sharpness: 0.50, bwAmount: 1.0
+      skyBlue: 0.0, sunsetGlow: 0.0, skinSoft: 0.15, sharpness: 0.50, bwAmount: 1.0,
+      dodgePop: 0.0, bgBlur: 0.0
     }
   },
 
@@ -55,11 +57,27 @@ window.FILTERS_WEBGL = {
       return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def;
     };
     const src = p || {};
+    const exp = Number(clamp(src.exposure, -0.45, 0.45, 0).toFixed(3));
+    const con = Number(clamp(src.contrast, -0.30, 0.40, 0).toFixed(3));
+    const hi = Number(clamp(src.highlights, -0.80, 0.40, 0).toFixed(3));
+    const sh = Number(clamp(src.shadows, -0.30, 0.55, 0).toFixed(3));
+    const bw = Number(clamp(src.bwAmount, 0.0, 1.0, 0).toFixed(3));
+    const sharp = Number(clamp(src.sharpness, 0.0, 0.85, 0).toFixed(3));
+
+    // Tự động kích hoạt Cháy sáng 8-14% thông minh cho chế độ AI GPU 4 Tầng (khi chưa gán tay)
+    let autoDodge = 0;
+    const hasActiveGrade = (Math.abs(exp) + Math.abs(con) + Math.abs(hi) + Math.abs(sh) + Math.abs(sharp)) > 0.01;
+    if (src.dodgePop === undefined && bw < 0.5 && hasActiveGrade) {
+      if (hi <= -0.45 || exp <= -0.04) autoDodge = 0.08;
+      else if (exp >= 0.03 || sh >= 0.14) autoDodge = 0.13;
+      else autoDodge = 0.10;
+    }
+
     return {
-      exposure: Number(clamp(src.exposure, -0.45, 0.45, 0).toFixed(3)),
-      contrast: Number(clamp(src.contrast, -0.30, 0.40, 0).toFixed(3)),
-      highlights: Number(clamp(src.highlights, -0.80, 0.40, 0).toFixed(3)),
-      shadows: Number(clamp(src.shadows, -0.30, 0.55, 0).toFixed(3)),
+      exposure: exp,
+      contrast: con,
+      highlights: hi,
+      shadows: sh,
       skinBright: Number(clamp(src.skinBright, -0.20, 0.40, 0).toFixed(3)),
       skinRosy: Number(clamp(src.skinRosy, -0.20, 0.40, 0).toFixed(3)),
       foodWarm: Number(clamp(src.foodWarm, -0.25, 0.45, 0).toFixed(3)),
@@ -67,8 +85,12 @@ window.FILTERS_WEBGL = {
       skyBlue: Number(clamp(src.skyBlue, -0.30, 0.40, 0).toFixed(3)),
       sunsetGlow: Number(clamp(src.sunsetGlow, 0.0, 0.85, 0).toFixed(3)),
       skinSoft: Number(clamp(src.skinSoft, 0.0, 0.35, 0).toFixed(3)),
-      sharpness: Number(clamp(src.sharpness, 0.0, 0.85, 0).toFixed(3)),
-      bwAmount: Number(clamp(src.bwAmount, 0.0, 1.0, 0).toFixed(3))
+      sharpness: sharp,
+      bwAmount: bw,
+      dodgePop: Number(clamp(src.dodgePop !== undefined ? src.dodgePop : autoDodge, 0.0, 0.25, 0).toFixed(3)),
+      bgBlur: Number(clamp(src.bgBlur, 0.0, 0.75, 0).toFixed(3)),
+      focusX: Number(clamp(src.focusX, 0.15, 0.85, 0.5).toFixed(3)),
+      focusY: Number(clamp(src.focusY, 0.15, 0.85, 0.48).toFixed(3))
     };
   },
 
@@ -76,6 +98,7 @@ window.FILTERS_WEBGL = {
     if (!p) return true;
     const keys = Object.keys(p);
     for (let i = 0; i < keys.length; i++) {
+      if (keys[i] === 'focusX' || keys[i] === 'focusY') continue;
       if (Math.abs(Number(p[keys[i]]) || 0) > 0.005) return false;
     }
     return true;
@@ -121,13 +144,11 @@ window.FILTERS_WEBGL = {
         uniform vec2 u_texel;
         uniform float u_amt;
 
-        // Layer 1: Filmic Lighting
         uniform float u_exposure;
         uniform float u_contrast;
         uniform float u_highlights;
         uniform float u_shadows;
 
-        // Layer 2: Selective HSL + Sunset + B&W
         uniform float u_skinBright;
         uniform float u_skinRosy;
         uniform float u_foodWarm;
@@ -136,9 +157,11 @@ window.FILTERS_WEBGL = {
         uniform float u_sunsetGlow;
         uniform float u_bwAmount;
 
-        // Layer 3 & 4: Skin-Mask Soft & GPU Unsharp Mask
         uniform float u_skinSoft;
         uniform float u_sharpness;
+        uniform float u_dodgePop;
+        uniform float u_bgBlur;
+        uniform vec2 u_focus;
 
         varying vec2 v_uv;
 
@@ -155,7 +178,6 @@ window.FILTERS_WEBGL = {
           return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
         }
 
-        // Trọng số vòng tròn màu (0..1) với khoảng chuyển mượt tránh bệt màu
         float hueWeight(float h, float center, float radius) {
           float dist = abs(h - center);
           dist = min(dist, 1.0 - dist);
@@ -175,9 +197,38 @@ window.FILTERS_WEBGL = {
           vec3 orig = texture2D(u_tex, v_uv).rgb;
           vec3 col = orig;
 
-          // ===== TẦNG 3: SKIN-MASK SOFT (LÀM MỊN VÙNG DA PHẲNG TRƯỚC KHI CHỈNH ÁNH SÁNG) =====
-          // Dùng bilateral edge-threshold cao để KHÔNG BAO GIỜ làm mờ mắt, lông mày, tóc, chữ logo hay viên đá
-          if (u_skinSoft > 0.01) {
+          // Xóa phông hậu cảnh Lens Bokeh (khi bật bgBlur > 0)
+          float bgBlurMask = 0.0;
+          if (u_bgBlur > 0.01) {
+            vec2 dVec = v_uv - u_focus;
+            float dist = length(vec2(dVec.x * 1.15, dVec.y * 0.88));
+            bgBlurMask = smoothstep(0.18, 0.56, dist) * clamp(u_bgBlur, 0.0, 0.75);
+            if (bgBlurMask > 0.02) {
+              float rad = 3.5 + 11.5 * bgBlurMask;
+              vec3 bSum = col;
+              float bW = 1.0;
+              for (int k = 0; k < 8; k++) {
+                float ang = float(k) * 0.78539816;
+                vec2 o1 = vec2(cos(ang), sin(ang)) * u_texel * rad * 0.65;
+                vec3 c1 = texture2D(u_tex, clamp(v_uv + o1, 0.002, 0.998)).rgb;
+                float w1 = 1.0 + smoothstep(0.75, 1.0, luma(c1)) * 0.45;
+                bSum += c1 * w1;
+                bW += w1;
+              }
+              for (int k = 0; k < 4; k++) {
+                float ang2 = float(k) * 1.5707963 + 0.3927;
+                vec2 o2 = vec2(cos(ang2), sin(ang2)) * u_texel * rad * 1.15;
+                vec3 c2 = texture2D(u_tex, clamp(v_uv + o2, 0.002, 0.998)).rgb;
+                float w2 = 0.85 + smoothstep(0.75, 1.0, luma(c2)) * 0.45;
+                bSum += c2 * w2;
+                bW += w2;
+              }
+              col = mix(col, bSum / bW, smoothstep(0.02, 0.25, bgBlurMask));
+            }
+          }
+
+          // Tầng 3: Skin-Mask Soft
+          if (u_skinSoft > 0.01 && bgBlurMask < 0.35) {
             float sMask = computeSkinMask(col);
             if (sMask > 0.02) {
               vec2 off1 = u_texel * 1.6;
@@ -207,7 +258,7 @@ window.FILTERS_WEBGL = {
             }
           }
 
-          // ===== TẦNG 4: GPU UNSHARP MASK (TĂNG NÉT VI MÔ CÓ NGƯỠNG KHỬ NHIỄU HẠT) =====
+          // Tầng 4: GPU Unsharp Mask (né vùng hậu cảnh đã xóa phông)
           if (u_sharpness > 0.01) {
             vec3 n = texture2D(u_tex, v_uv + vec2(0.0, u_texel.y)).rgb;
             vec3 s = texture2D(u_tex, v_uv - vec2(0.0, u_texel.y)).rgb;
@@ -217,44 +268,39 @@ window.FILTERS_WEBGL = {
             float dMag = length(detail);
             float noiseGate = smoothstep(0.012, 0.045, dMag);
             float skinProtect = 1.0 - computeSkinMask(col) * 0.55;
-            col = clamp(col + detail * (u_sharpness * 0.92 * noiseGate * skinProtect), 0.0, 1.0);
+            float focusProtect = 1.0 - clamp(bgBlurMask * 1.35, 0.0, 0.92);
+            col = clamp(col + detail * (u_sharpness * 0.92 * noiseGate * skinProtect * focusProtect), 0.0, 1.0);
           }
 
-          // ===== TẦNG 1: ÁNH SÁNG FILMIC (CỨU CHÁY SÁNG, NÂNG TỐI MÀ GIỮ ĐIỂM ĐEN SÂU) =====
+          // Tầng 1: Ánh sáng Filmic
           if (abs(u_exposure) > 0.002) {
             col *= exp2(u_exposure * 1.15);
           }
           float y = luma(col);
-          // Highlights: chỉ tác động vùng sáng (y > 0.45) giúp cứu vùng lóa bàn/trời
           if (abs(u_highlights) > 0.002) {
             float hiMask = smoothstep(0.42, 0.95, y);
             col += col * (u_highlights * 0.42 * hiMask);
           }
-          // Shadows: nâng vùng tối vừa (0.04..0.52), giữ điểm đen sâu (y < 0.04) không bị xám đục
           if (abs(u_shadows) > 0.002) {
             float shMask = (1.0 - smoothstep(0.08, 0.58, y)) * smoothstep(0.015, 0.12, y);
             col += (pow(clamp(col, 0.0, 1.0), vec3(0.68)) - col) * (u_shadows * 0.72 * shMask);
           }
-          // Filmic S-Curve Contrast nhẹ nhàng quanh điểm giữa 0.48
           if (abs(u_contrast) > 0.002) {
             col = (col - 0.48) * (1.0 + u_contrast * 0.85) + 0.48;
-            // Giữ black point không bị bẹt
             col = max(col, vec3(0.0));
           }
           col = clamp(col, 0.0, 1.0);
 
-          // ===== TẦNG 2: SELECTIVE HSL TÁCH DẢI ĐỘC LẬP =====
+          // Tầng 2: Selective HSL
           vec3 hsv = rgb2hsv(col);
           float satMask = smoothstep(0.06, 0.22, hsv.y);
 
-          // 2A. Dải Da (giảm xỉn vàng/xanh, sáng & hồng nhẹ không ám sang cây/ly)
           float skinW = computeSkinMask(col);
           if (skinW > 0.01 && (abs(u_skinBright) > 0.002 || abs(u_skinRosy) > 0.002)) {
             col += vec3(0.11, 0.085, 0.075) * (u_skinBright * skinW);
             col += vec3(0.085, -0.025, 0.028) * (u_skinRosy * skinW);
           }
 
-          // 2B. Dải Đồ Ăn / Đồ Uống (cam/vàng/nâu trà sữa/dâu đỏ ấm ngon mắt)
           float foodW = max(hueWeight(hsv.x, 0.08, 0.09), hueWeight(hsv.x, 0.97, 0.06)) * satMask * (1.0 - skinW * 0.75);
           if (foodW > 0.01 && abs(u_foodWarm) > 0.002) {
             float ly = luma(col);
@@ -262,7 +308,6 @@ window.FILTERS_WEBGL = {
             col += vec3(0.045, 0.015, -0.025) * (u_foodWarm * foodW);
           }
 
-          // 2C. Dải Cây Xanh / Matcha / Lá (Hue ~ 0.20..0.44)
           float greenW = hueWeight(hsv.x, 0.33, 0.14) * satMask;
           if (greenW > 0.01 && abs(u_foliageGreen) > 0.002) {
             float ly = luma(col);
@@ -270,7 +315,6 @@ window.FILTERS_WEBGL = {
             col += vec3(-0.015, 0.035, -0.01) * (u_foliageGreen * greenW);
           }
 
-          // 2D. Dải Bầu Trời / Nước Xanh (Hue ~ 0.52..0.68)
           float skyW = hueWeight(hsv.x, 0.58, 0.12) * satMask;
           if (skyW > 0.01 && abs(u_skyBlue) > 0.002) {
             float ly = luma(col);
@@ -278,18 +322,27 @@ window.FILTERS_WEBGL = {
             col += vec3(-0.02, 0.005, 0.04) * (u_skyBlue * skyW);
           }
 
-          // 2E. Nắng Chiều / Hoàng Hôn + Vệt Nắng Xiên (giữ vùng tối trung tính không bị ám cam)
           if (u_sunsetGlow > 0.01) {
             float sunHi = smoothstep(0.28, 0.88, luma(col));
             float diagRay = smoothstep(0.15, 0.95, 1.0 - (v_uv.x * 0.55 + (1.0 - v_uv.y) * 0.45));
             col += vec3(0.14, 0.065, -0.055) * (u_sunsetGlow * sunHi * (0.65 + 0.55 * diagRay));
           }
 
-          // 2F. Đen Trắng Điện Ảnh (tùy chọn cảnh đặc biệt)
           if (u_bwAmount > 0.01) {
             float g = luma(col);
             vec3 bw = vec3(clamp((g - 0.5) * 1.18 + 0.49, 0.0, 1.0));
             col = mix(col, bw, u_bwAmount);
+          }
+
+          // Tích hợp CapCut Protected Color Dodge (8-15%) ngay trong AI GPU 4 Tầng
+          if (u_dodgePop > 0.002) {
+            float lyD = luma(col);
+            vec3 dodgeSrc = clamp((col - 0.12) * 1.12, 0.0, 0.72);
+            vec3 dodged = min(vec3(1.0), col / max(vec3(0.18), 1.0 - dodgeSrc * 0.68));
+            float skinD = computeSkinMask(col);
+            float hiSafe = 1.0 - smoothstep(0.68, 0.94, lyD);
+            float dodgeAmt = u_dodgePop * (1.0 - skinD * 0.45) * (0.35 + 0.65 * hiSafe);
+            col = mix(col, dodged, clamp(dodgeAmt, 0.0, 0.25));
           }
 
           vec3 finalCol = mix(orig, clamp(col, 0.0, 1.0), u_amt);
@@ -350,7 +403,10 @@ window.FILTERS_WEBGL = {
         sunsetGlow: gl.getUniformLocation(prog, 'u_sunsetGlow'),
         bwAmount: gl.getUniformLocation(prog, 'u_bwAmount'),
         skinSoft: gl.getUniformLocation(prog, 'u_skinSoft'),
-        sharpness: gl.getUniformLocation(prog, 'u_sharpness')
+        sharpness: gl.getUniformLocation(prog, 'u_sharpness'),
+        dodgePop: gl.getUniformLocation(prog, 'u_dodgePop'),
+        bgBlur: gl.getUniformLocation(prog, 'u_bgBlur'),
+        focus: gl.getUniformLocation(prog, 'u_focus')
       };
     }
     return true;
@@ -391,6 +447,9 @@ window.FILTERS_WEBGL = {
     gl.uniform1f(this._locs.bwAmount, params.bwAmount || 0);
     gl.uniform1f(this._locs.skinSoft, params.skinSoft || 0);
     gl.uniform1f(this._locs.sharpness, params.sharpness || 0);
+    gl.uniform1f(this._locs.dodgePop, params.dodgePop || 0);
+    gl.uniform1f(this._locs.bgBlur, params.bgBlur || 0);
+    gl.uniform2f(this._locs.focus, params.focusX ?? 0.5, params.focusY ?? 0.48);
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     targetCtx.drawImage(this._canvas, 0, 0, W, H);
