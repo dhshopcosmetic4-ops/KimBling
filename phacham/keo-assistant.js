@@ -1,5 +1,5 @@
 
-/* keo-assistant.js — Trợ Lý "Kẹo" (Não Kẹo V2: PIN=0 • Soi Trùng Code Patch • Khám Luật 95/100 • Sync Từng Dòng Sheet) */
+/* keo-assistant.js — Trợ Lý "Kẹo" (Não Kẹo V2.1: PIN=0 • Soi Trùng Code Patch • Khám Luật 95/100 • Sync Chắc Chắn Từng Dòng Sheet) */
 (function () {
   'use strict';
 
@@ -50,6 +50,7 @@
   let liveInTranscript = '', liveOutTranscript = '', liveInCommitted = false;
   let liveLastActivityAt = 0, liveIdleTimer = null, livePendingGoodbye = false, liveGoodbyeTimer = null;
   let fbHooksBound = false, modelHooksBound = false, lastSyncSource = 'khởi tạo', tingAudioCtx = null, toastHideTimer = null;
+  let localQuotaError = false;
 
   const executedJsPatchIds = new Set(), activeJsCleanups = {}, patchRuntimeErrors = {}, customToolRegistry = new Map();
 
@@ -85,7 +86,22 @@
     if (!keoMem.bossTaste || typeof keoMem.bossTaste !== 'object') keoMem.bossTaste = {};
     delete keoMem.bossTaste._appPatches;
     delete keoMem.bossTaste._installedSkills;
-    try { localStorage.setItem(KEO_STORAGE_KEY, JSON.stringify(keoMem)); } catch {}
+    try {
+      localStorage.setItem(KEO_STORAGE_KEY, JSON.stringify(keoMem));
+      localQuotaError = false;
+      return true;
+    } catch {
+      try {
+        const trimmed = { ...keoMem, lastTitlesPack: null, recentReviewNotes: [] };
+        localStorage.setItem(KEO_STORAGE_KEY, JSON.stringify(trimmed));
+        localQuotaError = false;
+        return true;
+      } catch {
+        localQuotaError = true;
+        setKeoStatus('⚠️ Bộ nhớ trình duyệt (5MB) bị đầy — cần lưu qua Google Sheet!');
+        return false;
+      }
+    }
   }
 
   function getApi() { return window.STUDIO_API || null; }
@@ -158,7 +174,7 @@
     if (isPopupOpen) { try { renderProjector(); } catch {} }
   }
 
-  // ===== NÃO KẸO V2: SOI CODE PATCH TRÙNG & THẨM ĐỊNH LUẬT 95/100 =====
+  // ===== NÃO KẸO V2.1: SOI CODE PATCH TRÙNG & THẨM ĐỊNH LUẬT 95/100 =====
   function analyzePatchesFingerprint() {
     const ps = Array.isArray(keoMem.appPatches) ? keoMem.appPatches : [], hookOwners = {};
     const list = ps.map((p, idx) => {
@@ -187,16 +203,22 @@
     let box = document.getElementById('keoBrainCardBox');
     if (!box) {
       box = document.createElement('div'); box.id = 'keoBrainCardBox';
-      box.style.cssText = 'background:#160d1e;border:2px solid #f5ee9e;border-radius:12px;padding:9px 10px;margin:6px 10px;font-size:11.5px;color:#fffdf7;max-height:220px;overflow-y:auto;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,0.45);';
+      box.style.cssText = 'background:#160d1e;border:2px solid #f5ee9e;border-radius:12px;padding:9px 10px;margin:6px 10px;font-size:11.5px;color:#fffdf7;max-height:220px;overflow-y:auto;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,0.45);flex-shrink:0;';
       modal.insertBefore(box, proj.nextSibling);
     }
-    box.innerHTML = ''; htmlBuilder(box); return box;
+    box.innerHTML = ''; htmlBuilder(box);
+    try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+    return box;
   }
 
   async function disablePatchesSafely(patchIds) {
     const ids = Array.isArray(patchIds) ? patchIds : [patchIds]; let cnt = 0;
     ids.forEach(pid => { const hit = (keoMem.appPatches || []).find(x => x && x.id === pid && x.enabled !== false); if (hit) { hit.enabled = false; cnt++; } });
-    if (cnt) { applySystemSyncToMainPage(`Tạm tắt ${cnt} Patch trùng`); await saveKeoToSheet(); notifyBoss(`⏸️ Đã tạm tắt ${cnt} Patch trùng!`, 'Dữ liệu vẫn giữ nguyên, cần vẫn bật lại được.'); }
+    if (cnt) {
+      applySystemSyncToMainPage(`Tạm tắt ${cnt} Patch trùng`);
+      const ok = await saveKeoToSheet();
+      notifyBoss(ok ? `⏸️ Đã tạm tắt ${cnt} Patch trùng!` : `⚠️ Đã tắt trên máy (${cnt} Patch) nhưng CHƯA lên Sheet!`, ok ? 'Dữ liệu vẫn giữ nguyên, cần vẫn bật lại được.' : 'Hãy bấm 🔄 Đồng bộ lại.');
+    }
     return cnt;
   }
 
@@ -210,9 +232,14 @@
     if (v === 'OK' && autoSaveIfOk) {
       const finalR = String(parsed.cleanRule || clean).trim();
       if (!rules.includes(finalR)) rules.push(finalR);
-      keoMem.teachingRules = rules; applySystemSyncToMainPage('Thêm luật sạch'); await saveKeoToSheet();
-      notifyBoss('🛡️ Kẹo đã kiểm tra & lưu luật mới!', `${finalR} (${modelUsed})`, { logChat: true });
-      return { ok: true, verdict: 'OK', savedRule: finalR, explanation: parsed.explanation || '' };
+      keoMem.teachingRules = rules; applySystemSyncToMainPage('Thêm luật sạch');
+      const savedOk = await saveKeoToSheet();
+      if (savedOk) {
+        notifyBoss('☁️ Kẹo đã kiểm tra & lưu luật lên Sheet!', `${finalR} (${modelUsed})`, { logChat: true });
+      } else {
+        notifyBoss('⚠️ CHƯA lên được Google Sheet!', `${finalR} — mới lưu tạm trên máy (${localQuotaError ? 'bộ nhớ đầy' : 'lỗi Sheet'}), bấm 🔄 Đồng bộ lại!`, { logChat: true });
+      }
+      return { ok: true, verdict: 'OK', savedRule: finalR, savedToSheet: savedOk, explanation: parsed.explanation || '' };
     }
     showBrainCard((box) => {
       const badgeClr = v === 'CONFLICT' ? '#dc2626' : (v === 'TECH_RISK' ? '#ea580c' : '#0284c7');
@@ -222,20 +249,25 @@
       document.getElementById('kbMergeBtn').onclick = async () => {
         const newText = String(parsed.mergedSuggestion || parsed.cleanRule || clean).trim();
         const keep = rules.filter((_, i) => !idxs.includes(i + 1)); keep.push(newText);
-        keoMem.teachingRules = keep; applySystemSyncToMainPage('Kẹo gộp luật sạch'); await saveKeoToSheet(); box.remove();
-        notifyBoss('🔀 Đã gộp luật chuẩn sạch!', newText, { logChat: true });
+        keoMem.teachingRules = keep; applySystemSyncToMainPage('Kẹo gộp luật sạch');
+        const savedOk = await saveKeoToSheet(); box.remove();
+        if (savedOk) notifyBoss('☁️ Đã gộp & lưu luật lên Sheet!', newText, { logChat: true });
+        else notifyBoss('⚠️ Đã gộp trên máy nhưng CHƯA lên Sheet!', newText + ' — bấm 🔄 Đồng bộ lại!', { logChat: true });
       };
       document.getElementById('kbForceBtn').onclick = async () => {
         const fText = String(parsed.cleanRule || clean).trim(); if (!rules.includes(fText)) rules.push(fText);
-        keoMem.teachingRules = rules; applySystemSyncToMainPage('Ép lưu luật'); await saveKeoToSheet(); box.remove();
-        notifyBoss('⚡ Đã ép lưu theo ý Ông Chủ!', fText, { logChat: true });
+        keoMem.teachingRules = rules; applySystemSyncToMainPage('Ép lưu luật');
+        const savedOk = await saveKeoToSheet(); box.remove();
+        if (savedOk) notifyBoss('☁️ Đã ép lưu luật lên Sheet!', fText, { logChat: true });
+        else notifyBoss('⚠️ Đã ép lưu trên máy nhưng CHƯA lên Sheet!', fText + ' — bấm 🔄 Đồng bộ lại!', { logChat: true });
       };
       document.getElementById('kbCopyDevBtn').onclick = async () => {
         const txt = `[KIẾN NGHỊ TỪ KẸO]\n- Luật đưa vào: ${clean}\n- Vấn đề (${v}): ${parsed.explanation || ''}\n- Đề xuất: ${parsed.devBrief || parsed.mergedSuggestion || ''}`;
         try { await navigator.clipboard.writeText(txt); document.getElementById('kbCopyDevBtn').textContent = '✅ Đã Copy!'; } catch { alert(txt); }
       };
     });
-    notifyBoss(`🛡️ Kẹo phát hiện ${v === 'DUPLICATE' ? 'trùng luật' : (v === 'CONFLICT' ? 'đá luật cũ' : 'rủi ro kỹ thuật')}!`, 'Xem chi tiết trong khung Kẹo ạ.', { logChat: false });
+    appendChatMsg('sys', `⚠️ Luật mới CHƯA được lưu vì ${v === 'DUPLICATE' ? 'trùng luật cũ' : (v === 'CONFLICT' ? 'đá luật cũ' : 'rủi ro kỹ thuật')} — hãy bấm [🔀 Gộp/Sửa] hoặc [⚡ Vẫn ép lưu] ở khung viền vàng phía trên!`);
+    notifyBoss(`🛡️ Kẹo phát hiện ${v === 'DUPLICATE' ? 'trùng luật' : (v === 'CONFLICT' ? 'đá luật cũ' : 'rủi ro kỹ thuật')}!`, 'Chưa lưu — bấm Gộp hoặc Vẫn ép lưu trong khung Kẹo ạ.', { logChat: false });
     return { ok: false, blocked: true, verdict: v, matchedIndices: idxs, explanation: parsed.explanation, mergedSuggestion: parsed.mergedSuggestion, devBrief: parsed.devBrief };
   }
 
@@ -262,7 +294,12 @@
       document.getElementById('kaCloseBtn').onclick = () => box.remove();
       box.querySelectorAll('.ka-dis-one').forEach(b => { b.onclick = async () => { if (!requirePinGuard('tạm tắt Patch ' + b.dataset.pid)) return; await disablePatchesSafely(b.dataset.pid); b.disabled = true; b.textContent = '✅ Đã tắt'; }; });
       document.getElementById('kaDisAllSafeBtn')?.addEventListener('click', async () => { if (!requirePinGuard(`tạm tắt ${safeDis.length} Patch trùng`)) return; await disablePatchesSafely(safeDis.map(x => x.patchId)); box.remove(); });
-      document.getElementById('kaApplyCleanBtn')?.addEventListener('click', async () => { if (!requirePinGuard('tối ưu lại danh sách Luật')) return; keoMem.teachingRules = cleanR; applySystemSyncToMainPage('Kẹo tối ưu bộ luật'); await saveKeoToSheet(); box.remove(); notifyBoss(`✨ Đã tối ưu ${cleanR.length} luật sạch!`, '', { logChat: true }); });
+      document.getElementById('kaApplyCleanBtn')?.addEventListener('click', async () => {
+        if (!requirePinGuard('tối ưu lại danh sách Luật')) return;
+        keoMem.teachingRules = cleanR; applySystemSyncToMainPage('Kẹo tối ưu bộ luật');
+        const ok = await saveKeoToSheet(); box.remove();
+        notifyBoss(ok ? `☁️ Đã tối ưu ${cleanR.length} luật sạch lên Sheet!` : `⚠️ Đã tối ưu trên máy nhưng CHƯA lên Sheet!`, '', { logChat: true });
+      });
       document.getElementById('kaCopyDevBtn').onclick = async () => {
         const txt = `[KHÁM LUẬT & PATCH — ${sc}/100]\n- Tóm tắt: ${parsed.summary || ''}\n${safeDis.length ? `- Patch trùng tắt được: ${safeDis.map(x => x.patchId).join(', ')}\n` : ''}${partOv.length ? `- Patch có tính năng riêng: ${partOv.map(x => x.patchId + ': ' + x.uniqueFeature).join('; ')}\n` : ''}${rIssues.length ? `- Vấn đề luật: ${rIssues.map(it => `[${it.type}] ${it.detail}`).join('; ')}\n` : ''}- Kiến nghị Dev: ${parsed.devReport || ''}`;
         try { await navigator.clipboard.writeText(txt); document.getElementById('kaCopyDevBtn').textContent = '✅ Đã Copy!'; } catch { alert(txt); }
@@ -492,7 +529,7 @@
         const rem = json.data, rBt = { ...(rem.bossTaste || {}) };
         const localTs = Date.parse(keoMem.updatedAt || '') || 0, remoteTs = Date.parse(rem.updatedAt || '') || 0;
 
-        // Nếu dữ liệu trên máy (localStorage) mới hơn Sheet (do lần trước Sheet chưa kịp lưu) -> KHÔNG đè ngược mất Patch mới, mà tự đẩy lên Sheet!
+        // Nếu dữ liệu trên máy mới hơn Sheet -> KHÔNG đè ngược mất Luật/Patch mới, mà tự đẩy lên Sheet!
         if (localTs > remoteTs + 2000 && (keoMem.appPatches?.length || keoMem.teachingRules?.length)) {
           applySystemSyncToMainPage('Máy mới hơn -> đang đẩy lên Sheet');
           await saveKeoToSheet();
@@ -515,8 +552,12 @@
   }
 
   async function saveKeoToSheet() {
-    saveLocalMemory(); const api = getApi(); if (!api) return false;
-    const { sheetUrl, sheetId } = api.getSheetConfig(); if (!sheetUrl) return false;
+    const localOk = saveLocalMemory(); const api = getApi(); if (!api) return false;
+    const { sheetUrl, sheetId } = api.getSheetConfig();
+    if (!sheetUrl) {
+      setKeoStatus(localOk ? '💾 Đã lưu trên máy (chưa cài link Google Sheet).' : '❌ Bộ nhớ máy đầy & chưa có link Sheet!');
+      return false;
+    }
     try {
       const res = await fetch(sheetUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'keoSave', sheetId: sheetId || '', data: keoMem }) });
       const json = await res.json().catch(() => null);
@@ -524,7 +565,10 @@
       const errMsg = json?.error || `HTTP ${res.status}`;
       setKeoStatus('⚠️ Lỗi lưu Sheet: ' + errMsg);
       notifyBoss('⚠️ Chưa lưu được lên Sheet!', errMsg, { silentSound: true });
-    } catch (e) { setKeoStatus('⚠️ Lỗi mạng khi lưu Sheet: ' + e.message); }
+    } catch (e) {
+      setKeoStatus('⚠️ Lỗi mạng khi lưu Sheet: ' + e.message);
+      notifyBoss('⚠️ Lỗi mạng khi lưu Sheet!', e.message, { silentSound: true });
+    }
     return false;
   }
 
@@ -557,7 +601,7 @@
     fab.onclick = () => window.KEO_ASSISTANT.open(); document.body.appendChild(fab); updateFabWakeBadge();
 
     const overlay = document.createElement('div'); overlay.id = 'keoPopupOverlay';
-    overlay.innerHTML = `<div class="keo-modal" role="dialog" aria-modal="true"><div class="keo-head"><div><div class="keo-head-title">🍬 Kẹo — Não V2 (PIN • Khám Patch)</div><div class="keo-head-sub">Sync từng dòng Sheet KeoTroLy • Tự soi trùng code • Ting-Ting</div></div><div class="keo-head-btns"><button type="button" class="keo-mini-btn" id="keoClearChatBtn" style="background:#475569;">🧹 Mới</button><button type="button" class="keo-mini-btn" id="keoPeekAppBtn" style="background:#0284c7;">👁️ Xem App</button><button type="button" class="keo-mini-btn" id="keoCloseBtn">✕</button></div></div><div class="keo-projector"><div class="keo-proj-tabs"><button type="button" class="keo-ptab active" data-ptab="scenes">🎬 Máy chiếu Video</button><button type="button" class="keo-ptab" data-ptab="titles_hashtags">✍️ Tiêu đề &amp; 5 Hashtag</button><button type="button" class="keo-ptab" data-ptab="stickers">🎀 Sticker đã học</button><button type="button" class="keo-ptab" data-ptab="taste">🧠 Gu &amp; Miếng Vá</button></div><div class="keo-proj-body" id="keoProjectorBody"></div></div><div class="keo-quick-row"><button type="button" class="keo-qchip" id="keoImportPatchBtn" style="background:#0f766e;border-color:#5eead4;">🧩 Nạp Patch</button><button type="button" class="keo-qchip" id="keoTeachBtn" style="background:#6d28d9;border-color:#c4b5fd;">🎓 Dạy Kẹo</button><button type="button" class="keo-qchip" data-q="Kẹo ẩn bỏ phần lấy link Facebook trên App đi, lưu lên Sheet luôn">🚫 Bỏ Link FB</button><button type="button" class="keo-qchip" data-q="Kẹo đặt model mặc định sang gemini-3.5-flash-lite và lưu lên Sheet">⚡ Mặc định 3.5 Lite</button><button type="button" class="keo-qchip" data-q="Chuyển cảnh 1 xuống cuối và mở lên cho tôi xem">🔀 Đưa cảnh 1 ra sau</button></div><div class="keo-chat" id="keoChatLog"></div><div class="keo-foot"><div class="keo-live-bar"><button type="button" class="keo-live-btn" id="keoLiveBtn">🎙️ Bật Kẹo Live (25s tự tắt)</button><label style="display:inline-flex;align-items:center;gap:5px;margin:0;font-size:11px;color:#cbd5e1;cursor:pointer;"><input type="checkbox" id="keoSendVisionChk" style="width:15px;height:15px;margin:0;accent-color:#ff64a8;" /><span>📸 Gửi kèm ảnh</span></label></div><div class="keo-input-row"><input type="text" id="keoTextInput" placeholder="Ra lệnh Kẹo đổi Hook, chỉnh mèo, khám luật..." /><button type="button" id="keoSendBtn" class="purple">Gửi</button></div><div id="keoStatusLine">Sẵn sàng nhận lệnh Ông Chủ ✨</div></div></div>`;
+    overlay.innerHTML = `<div class="keo-modal" role="dialog" aria-modal="true"><div class="keo-head"><div><div class="keo-head-title">🍬 Kẹo — Não V2.1 (PIN • Khám Patch)</div><div class="keo-head-sub">Sync từng dòng Sheet KeoTroLy • Tự soi trùng code • Ting-Ting</div></div><div class="keo-head-btns"><button type="button" class="keo-mini-btn" id="keoClearChatBtn" style="background:#475569;">🧹 Mới</button><button type="button" class="keo-mini-btn" id="keoPeekAppBtn" style="background:#0284c7;">👁️ Xem App</button><button type="button" class="keo-mini-btn" id="keoCloseBtn">✕</button></div></div><div class="keo-projector"><div class="keo-proj-tabs"><button type="button" class="keo-ptab active" data-ptab="scenes">🎬 Máy chiếu Video</button><button type="button" class="keo-ptab" data-ptab="titles_hashtags">✍️ Tiêu đề &amp; 5 Hashtag</button><button type="button" class="keo-ptab" data-ptab="stickers">🎀 Sticker đã học</button><button type="button" class="keo-ptab" data-ptab="taste">🧠 Gu &amp; Miếng Vá</button></div><div class="keo-proj-body" id="keoProjectorBody"></div></div><div class="keo-quick-row"><button type="button" class="keo-qchip" id="keoImportPatchBtn" style="background:#0f766e;border-color:#5eead4;">🧩 Nạp Patch</button><button type="button" class="keo-qchip" id="keoTeachBtn" style="background:#6d28d9;border-color:#c4b5fd;">🎓 Dạy Kẹo</button><button type="button" class="keo-qchip" data-q="Kẹo ẩn bỏ phần lấy link Facebook trên App đi, lưu lên Sheet luôn">🚫 Bỏ Link FB</button><button type="button" class="keo-qchip" data-q="Kẹo đặt model mặc định sang gemini-3.5-flash-lite và lưu lên Sheet">⚡ Mặc định 3.5 Lite</button><button type="button" class="keo-qchip" data-q="Chuyển cảnh 1 xuống cuối và mở lên cho tôi xem">🔀 Đưa cảnh 1 ra sau</button></div><div class="keo-chat" id="keoChatLog"></div><div class="keo-foot"><div class="keo-live-bar"><button type="button" class="keo-live-btn" id="keoLiveBtn">🎙️ Bật Kẹo Live (25s tự tắt)</button><label style="display:inline-flex;align-items:center;gap:5px;margin:0;font-size:11px;color:#cbd5e1;cursor:pointer;"><input type="checkbox" id="keoSendVisionChk" style="width:15px;height:15px;margin:0;accent-color:#ff64a8;" /><span>📸 Gửi kèm ảnh</span></label></div><div class="keo-input-row"><input type="text" id="keoTextInput" placeholder="Ra lệnh Kẹo đổi Hook, chỉnh mèo, khám luật..." /><button type="button" id="keoSendBtn" class="purple">Gửi</button></div><div id="keoStatusLine">Sẵn sàng nhận lệnh Ông Chủ ✨</div></div></div>`;
     document.body.appendChild(overlay);
 
     document.getElementById('keoCloseBtn').onclick = () => window.KEO_ASSISTANT.close();
@@ -576,8 +620,8 @@
         for (const item of list) if (item && item.id) { const r = upsertAppPatch(item, { fromManualImport: true }); if (r.ok) { cnt++; names.push(r.name); lastId = r.id; } }
         if (!cnt) throw new Error('JSON thiếu trường "id" hợp lệ.');
         applySystemSyncToMainPage('nạp JSON Patch'); const savedOk = await saveKeoToSheet(); switchProjectorTab('taste');
-        const msg = `Đã cài ${cnt} bản vá (${names.join(', ')}) ${savedOk ? '& lưu từng dòng lên Sheet KeoTroLy!' : '(lưu máy, chờ đồng bộ Sheet).'}`;
-        notifyBoss('🔔 Kẹo đã nạp Patch xong!', msg); appendChatMsg('keo', `🧩 ${msg}`);
+        const msg = `Đã cài ${cnt} bản vá (${names.join(', ')}) ${savedOk ? '& lưu từng dòng lên Sheet KeoTroLy!' : '(CHƯA lưu được Sheet — hãy bấm 🔄 Đồng bộ lại).'}`;
+        notifyBoss(savedOk ? '☁️ Kẹo đã nạp & lưu Patch lên Sheet!' : '⚠️ Nạp Patch trên máy (chưa lên Sheet)!', msg); appendChatMsg('keo', `🧩 ${msg}`);
         if (lastId) setTimeout(() => { runFullAudit(lastId).catch(() => {}); }, 500);
       } catch (e) { alert('❌ JSON Patch lỗi: ' + e.message); }
     };
@@ -587,7 +631,7 @@
     document.getElementById('keoSendBtn').onclick = () => { const i = document.getElementById('keoTextInput'), t = i.value.trim(); if (!t) return; i.value = ''; sendChatMessageToKeo(t); };
     document.getElementById('keoTextInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('keoSendBtn').click(); } });
     document.getElementById('keoLiveBtn').onclick = () => { if (liveActive) stopGeminiLive(); else startGeminiLive(); };
-    appendChatMsg('keo', 'Dạ em là **Kẹo V2**! Em tự lưu **từng Patch / từng Luật thành dòng riêng** trên Sheet `KeoTroLy` (không lo đầy ô 50k), có **PIN bảo vệ**, và **tự soi trùng code Patch** mỗi khi nạp mới ạ!');
+    appendChatMsg('keo', 'Dạ em là **Kẹo V2.1**! Em tự lưu **từng Patch / từng Luật thành dòng riêng** trên Sheet `KeoTroLy`, kiểm tra chắc chắn lên Sheet mới báo xong, không bao giờ báo lưu ảo ạ!');
     renderProjector();
   }
 
@@ -636,7 +680,7 @@
         document.getElementById('keoRunAuditBtn').onclick = async () => { const b = document.getElementById('keoRunAuditBtn'); b.disabled = true; b.textContent = '⏳ Kẹo đang soi code mọi Patch & Luật...'; try { await runFullAudit(); } catch (e) { alert('❌ Lỗi khám: ' + e.message); } finally { b.disabled = false; b.textContent = '🩺 Khám Luật & Patch (Soi Trùng Code)'; } };
         document.getElementById('keoPinSetBtn').onclick = () => { if (!requirePinGuard('đổi mã PIN')) return; const np = prompt('Nhập mã PIN mới (mặc định là 0):', getKeoPin()); if (np === null || !String(np).trim()) return; try { localStorage.setItem(PIN_KEY, String(np).trim()); } catch {} renderProjector(); notifyBoss('🔑 Đã đổi mã PIN bảo vệ!', 'Mã mới: ' + getKeoPin()); };
         document.getElementById('keoForceSyncBtn').onclick = () => syncKeoFromSheet(false);
-        body.querySelectorAll('[data-builtin-toggle]').forEach(btn => { btn.onclick = async () => { if (!requirePinGuard('BẬT/TẮT công tắc')) return; const pid = btn.dataset.builtinToggle, ns = !hasPatch(pid); upsertAppPatch({ id: pid, kind: 'builtin', name: BUILTIN_PATCH_CATALOG[pid], enabled: ns }); applySystemSyncToMainPage('công tắc'); await saveKeoToSheet(); notifyBoss(`🔔 Đã ${ns ? 'BẬT' : 'TẮT'} ${pid}`, BUILTIN_PATCH_CATALOG[pid]); }; });
+        body.querySelectorAll('[data-builtin-toggle]').forEach(btn => { btn.onclick = async () => { if (!requirePinGuard('BẬT/TẮT công tắc')) return; const pid = btn.dataset.builtinToggle, ns = !hasPatch(pid); upsertAppPatch({ id: pid, kind: 'builtin', name: BUILTIN_PATCH_CATALOG[pid], enabled: ns }); applySystemSyncToMainPage('công tắc'); const ok = await saveKeoToSheet(); notifyBoss(ok ? `☁️ Đã ${ns ? 'BẬT' : 'TẮT'} ${pid}` : `⚠️ Đã chỉnh trên máy nhưng CHƯA lên Sheet!`, BUILTIN_PATCH_CATALOG[pid]); }; });
         body.querySelectorAll('[data-tg-custom]').forEach(el => { el.onclick = async () => { if (!requirePinGuard('BẬT/TẮT Patch')) return; const p = keoMem.appPatches.find(x => x && x.id === el.dataset.tgCustom); if (p) { p.enabled = p.enabled === false; applySystemSyncToMainPage('công tắc'); await saveKeoToSheet(); } }; });
         body.querySelectorAll('[data-del-custom]').forEach(el => { el.onclick = async () => { if (!requirePinGuard('XÓA vĩnh viễn Patch')) return; const id = el.dataset.delCustom, i = keoMem.appPatches.findIndex(x => x && x.id === id); if (i >= 0) { resetPatchDomRuntime(normalizePatchId(id)); keoMem.appPatches.splice(i, 1); applySystemSyncToMainPage('xóa patch'); await saveKeoToSheet(); } }; });
         body.querySelectorAll('[data-del-rule]').forEach(el => { el.onclick = async () => { if (!requirePinGuard('XÓA Luật')) return; keoMem.teachingRules.splice(parseInt(el.dataset.delRule, 10), 1); applySystemSyncToMainPage('sửa luật'); await saveKeoToSheet(); }; });
@@ -686,9 +730,9 @@
     if (name === 'navigate_and_highlight') return await navigateToSection(args.section, { sceneIdx: args.sceneIdx, minimize: true });
     if (name === 'apply_app_patch' || name === 'toggle_app_patch') {
       const r = upsertAppPatch({ ...args, id: args.patchId }, { fromManualImport: false }); if (!r.ok) return r;
-      applySystemSyncToMainPage('lệnh Kẹo'); await saveKeoToSheet(); switchProjectorTab('taste');
-      notifyBoss(`🔔 Kẹo đã ${args.enabled === false ? 'tắt' : 'bật'} miếng vá!`, r.name);
-      return { ok: true, appliedPatch: r.id, enabled: args.enabled !== false };
+      applySystemSyncToMainPage('lệnh Kẹo'); const savedOk = await saveKeoToSheet(); switchProjectorTab('taste');
+      notifyBoss(savedOk ? `☁️ Kẹo đã ${args.enabled === false ? 'tắt' : 'bật'} miếng vá!` : `⚠️ Đã chỉnh trên máy nhưng CHƯA lên Sheet!`, r.name);
+      return { ok: true, appliedPatch: r.id, enabled: args.enabled !== false, savedToSheet: savedOk };
     }
     if (name === 'manage_hook') return await manageHookByKeo(args);
     if (name === 'update_hook_layers') { const r = api.updateHookLayers(args); await navigateToSection('hook', { minimize: true }); if (r?.ok !== false) notifyBoss('🔔 Kẹo đã sửa Hook!', 'Đã cập nhật Preview.'); return r; }
@@ -697,10 +741,33 @@
     if (name === 'set_theme_and_border') { api.setThemeAndBorder(args); await navigateToSection('preview', { minimize: true }); notifyBoss('🔔 Đã đổi Theme/Khung!', ''); return { ok: true }; }
     if (name === 'edit_scene') { const r = await api.editScene(args); await navigateToSection('scene', { sceneIdx: args.sceneIdx, minimize: true }); if (r?.ok !== false) notifyBoss(`🔔 Đã sửa Cảnh #${args.sceneIdx}!`, ''); return r; }
     if (name === 'reorder_scenes') { const r = await api.reorderScenes(args); if (r?.ok) notifyBoss('🔔 Đã đổi thứ tự cảnh!', r.newOrder || ''); return r; }
-    if (name === 'smart_teach_and_audit_rule' || name === 'teach_keo_skill') return await applyEvaluatedRuleFlow(args.instructionText, true);
+    if (name === 'smart_teach_and_audit_rule' || name === 'teach_keo_skill') {
+      const r = await applyEvaluatedRuleFlow(args.instructionText, true);
+      if (r && r.blocked) return { ok: false, blocked: true, verdict: r.verdict, message: 'LUẬT CHƯA LƯU vì phát hiện trùng/đá luật cũ! Hãy nhắc Ông Chủ bấm nút [Gộp/Sửa] hoặc [Vẫn ép lưu] trong khung vàng phía trên khung chat.' };
+      return r;
+    }
     if (name === 'audit_rules_and_patches') return await runFullAudit();
     if (name === 'set_titles_and_hashtags') { const tags = (Array.isArray(args.hashtags) ? args.hashtags : []).slice(0, 5).map(t => t.startsWith('#') ? t : `#${toHashtagSlug(t)}`); while (tags.length < 5) tags.push(['#viral', '#xh', '#lenxuhuong', '#review', '#xuhuong'].find(f => !tags.includes(f)) || `#tt${tags.length}`); keoMem.lastTitlesPack = { titles: (args.titles || []).slice(0, 3), hashtags: tags.slice(0, 5), createdAt: Date.now() }; saveKeoToSheet(); switchProjectorTab('titles_hashtags'); api.renderExternalTitlesPack?.(keoMem.lastTitlesPack); notifyBoss('🔔 Đã tạo Tiêu đề & 5 Hashtag!', ''); return { ok: true }; }
-    if (name === 'save_boss_taste_and_rule') { if (args.hookShockLevel) keoMem.bossTaste.hookShockLevel = args.hookShockLevel; if (args.themePreference) keoMem.bossTaste.themePreference = args.themePreference; if (args.colorStyle) keoMem.bossTaste.colorStyle = args.colorStyle; if (args.captionVoice) keoMem.bossTaste.captionVoice = args.captionVoice; if (args.newTeachingRule) await applyEvaluatedRuleFlow(args.newTeachingRule, true); applySystemSyncToMainPage('cập nhật gu'); await saveKeoToSheet(); switchProjectorTab('taste'); notifyBoss('🔔 Đã cập nhật Gu!', ''); return { ok: true }; }
+    if (name === 'save_boss_taste_and_rule') {
+      let ruleRes = null;
+      if (args.hookShockLevel) keoMem.bossTaste.hookShockLevel = args.hookShockLevel;
+      if (args.themePreference) keoMem.bossTaste.themePreference = args.themePreference;
+      if (args.colorStyle) keoMem.bossTaste.colorStyle = args.colorStyle;
+      if (args.captionVoice) keoMem.bossTaste.captionVoice = args.captionVoice;
+      if (args.newTeachingRule) ruleRes = await applyEvaluatedRuleFlow(args.newTeachingRule, true);
+      applySystemSyncToMainPage('cập nhật gu');
+      const savedOk = (ruleRes && ruleRes.ok) ? (ruleRes.savedToSheet !== false) : await saveKeoToSheet();
+      switchProjectorTab('taste');
+      if (ruleRes && ruleRes.blocked) {
+        return { ok: false, blocked: true, verdict: ruleRes.verdict, message: 'LUẬT CHƯA ĐƯỢC LƯU vì trùng hoặc xung đột luật cũ — nhắc Ông Chủ bấm [Gộp/Sửa] hoặc [Vẫn ép lưu] ở khung cảnh báo phía trên!' };
+      }
+      if (!savedOk) {
+        notifyBoss('⚠️ Đã lưu tạm trên máy nhưng CHƯA lên Sheet!', 'Hãy bấm 🔄 Đồng bộ lại.');
+        return { ok: true, savedToSheet: false, message: 'Đã lưu tạm trên máy nhưng CHƯA lên được Google Sheet!' };
+      }
+      notifyBoss('☁️ Đã cập nhật Gu lên Sheet!', '');
+      return { ok: true, savedToSheet: true };
+    }
     if (name === 'run_app_action') { const act = args.action, st = api.getStateSummary(); if (act === 'scan_topics' && !st.videoCount) return { ok: false, error: 'Chưa nạp Video thô!' }; if (act === 'run_pro_director' && (!st.hasAudio || !st.videoCount)) return { ok: false, error: 'Cần nạp Nhạc & Video!' }; if (['scan_topics', 'run_pro_director', 'design_new_hook', 'regrade_colors'].includes(act)) setTimeout(() => { window.KEO_ASSISTANT.close(); }, 350); if (act === 'play_preview') minimizePopupForVisual('▶️ Đang phát...'); return await api.runAction(act, args); }
     return { ok: false, error: `Tool không tồn tại: ${name}` };
   }
@@ -710,6 +777,7 @@
     const shortState = { dishTruth: state.dishTruth, currentTemplateId: sel ? sel.value : '', themeMode: state.themeMode, hookText: state.hookText, hasAudio: state.hasAudio, videoCount: state.videoCount, sceneCount: state.scenes?.length || 0, extraTools: Array.from(customToolRegistry.keys()) };
     return `Bạn tên KẸO — Quản lý trực tiếp App catamthanh cho Ông Chủ (khách xem nữ 10–20 tuổi).
 ⚠️ LUÔN dùng 100% TIẾNG VIỆT CÓ DẤU (xưng "em", gọi "Ông Chủ").
+⚠️ Nếu tool trả về blocked:true hoặc savedToSheet:false thì TUYỆT ĐỐI KHÔNG được nói là đã lưu xong; phải báo rõ tình trạng thật cho Ông Chủ biết!
 ${APP_TECH_MAP}
 QUY TẮC THÔNG MINH 95/100:
 - Dạy/thêm/sửa gu hoặc luật mới -> BẮT BUỘC gọi "smart_teach_and_audit_rule".
@@ -887,3 +955,4 @@ GU: ${JSON.stringify(keoMem.bossTaste)} | LUẬT: ${JSON.stringify(keoMem.teachi
     setTimeout(() => { applySystemSyncToMainPage(); }, 3800);
   });
 })();
+
