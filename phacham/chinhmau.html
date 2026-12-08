@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>GPU 4 Tầng Pro — Chỉnh Màu & Xuất 4K 60fps</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card: #11192b;
+      --border: #2a3752;
+      --pink: #ff5ca8;
+      --gold: #f5ee9e;
+      --cyan: #38bdf8;
+      --green: #10b981;
+      --text: #fffdf7;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 12px 12px 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1d1028 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 540px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .hero {
+      background: linear-gradient(135deg, #1e112a, #0f172a);
+      border: 1.5px solid var(--pink);
+      border-radius: 18px;
+      padding: 13px 14px;
+      box-shadow: 0 10px 28px rgba(255, 92, 168, 0.22);
+    }
+    .hero h1 { margin: 0; font-size: 17px; font-weight: 900; color: #ff9ec7; }
+    .hero-sub { font-size: 11.5px; color: var(--gold); margin-top: 4px; font-weight: 700; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+    }
+    .ctitle {
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--gold);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .file-box {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1.5px dashed var(--cyan);
+      background: #0b1120;
+      color: #7dd3fc;
+      font-weight: 800;
+      font-size: 13px;
+      text-align: center;
+      cursor: pointer;
+    }
+    .file-box input { display: none; }
+    .meta-pill {
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: #0b1120;
+      border-radius: 10px;
+      padding: 7px 10px;
+      border: 1px solid #1e293b;
+    }
+    .prev-stage {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #000;
+      border-radius: 14px;
+      border: 2px solid var(--pink);
+      overflow: hidden;
+      min-height: 200px;
+    }
+    canvas#prevGlCanvas {
+      display: block;
+      max-width: 100%;
+      max-height: 410px;
+      width: auto;
+      height: auto;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .split-tag {
+      position: absolute;
+      top: 8px;
+      padding: 3px 8px;
+      border-radius: 99px;
+      font-size: 10px;
+      font-weight: 900;
+      background: rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 10px 13px;
+      font-size: 12.5px;
+      font-weight: 900;
+      color: #fff;
+      background: #0284c7;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.pink { background: linear-gradient(135deg, #ff5ca8, #9333ea); }
+    .btn.green { background: linear-gradient(135deg, #059669, #10b981); }
+    .btn.gold { background: linear-gradient(135deg, #f4a7bb, #f5ee9e); color: #160d1e; }
+    .btn.dark { background: #334155; }
+    .btn.red { background: #dc2626; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chip {
+      padding: 6px 10px;
+      border-radius: 99px;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .chip.on {
+      background: linear-gradient(135deg, #f4a7bb, #f5ee9e);
+      color: #160d1e;
+      border-color: #fff;
+    }
+    .srow { margin-bottom: 8px; }
+    .stop { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 2px; }
+    input[type="range"] { width: 100%; margin: 0; accent-color: var(--pink); }
+    .exp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .prog-wrap { margin-top: 10px; display: none; }
+    .prog-bar { height: 9px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-top: 5px; }
+    .prog-bar > div { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #ff5ca8); transition: width 0.12s; }
+    .out-box { margin-top: 10px; display: none; }
+    .out-box video { width: 100%; max-height: 280px; border-radius: 12px; background: #000; }
+    .sense-line { margin-top: 6px; font-size: 11px; color: #7dd3fc; text-align: center; min-height: 16px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>🎨 GPU 4 Tầng Pro • Chỉnh Màu &amp; Xuất 4K 60fps</h1>
+    <div class="hero-sub">⚡ 100% Miễn phí • Chạy GPU Metal + Chip phần cứng iPhone (Không tốn API / Server)</div>
+  </div>
+
+  <!-- BƯỚC 1: NẠP VIDEO -->
+  <div class="card">
+    <div class="ctitle"><span>1️⃣ Chọn Video Thô (30fps / 60fps • 1080p / 4K)</span></div>
+    <label class="file-box">
+      📂 Chạm để chọn Video từ Thư viện Ảnh iPhone
+      <input type="file" id="fileInput" accept="video/*" />
+    </label>
+    <div class="meta-pill" id="fileMeta">Chưa chọn video. Hỗ trợ 4K 30fps, 4K 60fps, MOV/MP4.</div>
+  </div>
+
+  <!-- BƯỚC 2: PREVIEW SIÊU NHANH -->
+  <div class="card">
+    <div class="ctitle">
+      <span>2️⃣ Xem Thử Trực Tiếp (Chạm giữ video = Xem Gốc)</span>
+      <label style="font-size:11px;color:#cbd5e1;font-weight:700;display:inline-flex;align-items:center;gap:4px;">
+        <input type="checkbox" id="muteChk" /> 🔇 Tắt tiếng
+      </label>
+    </div>
+    <div class="prev-stage">
+      <canvas id="prevGlCanvas" width="360" height="640"></canvas>
+      <span class="split-tag" id="tagLeft" style="left:8px;color:#fff;display:none;">GỐC</span>
+      <span class="split-tag" id="tagRight" style="right:8px;color:#f5ee9e;display:none;">GPU 4 TẦNG</span>
+    </div>
+    <div class="sense-line" id="senseLine">🤖 Đang chờ video...</div>
+    <div class="row" style="margin-top:8px;">
+      <button type="button" id="playBtn" class="btn" disabled>▶️ Phát mượt</button>
+      <span id="timeTxt" style="font-size:11.5px;font-weight:800;color:var(--gold);">0.0s / 0.0s</span>
+      <label style="font-size:11px;display:inline-flex;align-items:center;gap:4px;">
+        <input type="checkbox" id="autoSenseChk" checked /> 🤖 Tự đo sáng/vàng
+      </label>
+    </div>
+    <div style="margin-top:8px;">
+      <input type="range" id="scrubRange" min="0" max="1000" value="0" disabled />
+    </div>
+    <div class="row" style="margin-top:8px;font-size:11px;color:var(--muted);">
+      <span>🌗 Kéo vạch chia Gốc / GPU: <b id="splitVal" style="color:var(--gold);">50%</b></span>
+      <button type="button" id="fullGpuBtn" class="chip" style="padding:3px 9px;">Xem 100% GPU</button>
+    </div>
+    <input type="range" id="splitRange" min="0" max="100" value="50" />
+  </div>
+
+  <!-- BƯỚC 3: CHỈNH THÔNG SỐ GPU 4 TẦNG -->
+  <div class="card">
+    <div class="ctitle">
+      <span>3️⃣ Bộ Chỉnh Màu GPU 4 Tầng (Tắt mờ • Nét • Khử vàng)</span>
+      <button type="button" id="resetBtn" class="chip" style="padding:3px 9px;">↺ Mặc định</button>
+    </div>
+    <div class="chips" id="presetChips"></div>
+    <div class="row" style="margin-bottom:10px;">
+      <button type="button" id="saveCustomBtn" class="btn dark" style="padding:6px 10px;font-size:11px;">💾 Lưu Gu Riêng</button>
+      <button type="button" id="loadCustomBtn" class="btn dark" style="padding:6px 10px;font-size:11px;">⭐ Nạp Gu Đã Lưu</button>
+    </div>
+    <div id="slidersBox"></div>
+  </div>
+
+  <!-- BƯỚC 4: XUẤT 2 CHẾ ĐỘ SIÊU NÉT NHANH -->
+  <div class="card">
+    <div class="ctitle">
+      <span>4️⃣ Xuất MP4 Giữ Đúng FPS Gốc &amp; Lưu Vào Ảnh</span>
+      <label style="font-size:11px;color:#cbd5e1;font-weight:700;display:inline-flex;align-items:center;gap:4px;">
+        <input type="checkbox" id="keepAudioChk" checked /> 🔊 Giữ âm gốc
+      </label>
+    </div>
+    <div class="exp-grid">
+      <button type="button" id="exp1080Btn" class="btn green" disabled>
+        ⚡ Xuất 1080p Nhanh<div style="font-size:10px;font-weight:600;opacity:0.9;">Siêu nét chuẩn TikTok</div>
+      </button>
+      <button type="button" id="exp4kBtn" class="btn gold" disabled>
+        💎 Xuất 4K Siêu Nét<div style="font-size:10px;font-weight:700;opacity:0.85;">Giữ nguyên 4K &amp; FPS</div>
+      </button>
+    </div>
+    <div class="prog-wrap" id="progWrap">
+      <div class="row">
+        <span id="progStatus" style="font-size:11.5px;color:var(--gold);font-weight:700;">Đang chuẩn bị...</span>
+        <button type="button" id="cancelExpBtn" class="btn red" style="padding:4px 9px;font-size:11px;display:none;">✕ Hủy</button>
+      </div>
+      <div class="prog-bar"><div id="progFill"></div></div>
+    </div>
+    <div class="out-box" id="outBox">
+      <video id="outVideo" controls playsinline webkit-playsinline></video>
+      <div class="exp-grid">
+        <button type="button" id="savePhotoBtn" class="btn pink">📲 Lưu vào Ảnh (iPhone)</button>
+        <a id="downloadA" class="btn" style="text-align:center;text-decoration:none;" download="video_gpu4_pro.mp4">⬇️ Tải file MP4</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const CUSTOM_KEY = 'gpu4_pro_custom_preset_v1';
+  const PRESETS = {
+    '4k-sharp': { label: '🔪 4K Nét Sạch', exposure: 0.04, contrast: 0.11, highlights: -0.30, shadows: 0.20, temp: -0.09, skinBright: 0.08, skinRosy: 0.05, foodWarm: 0.04, foliageGreen: 0.08, skyBlue: 0.06, sunsetGlow: 0.0, sharpness: 0.72, dodgePop: 0.10, bwAmount: 0.0 },
+    'fresh-clear': { label: '💎 Trong Trẻo', exposure: 0.06, contrast: 0.10, highlights: -0.32, shadows: 0.24, temp: -0.12, skinBright: 0.15, skinRosy: 0.09, foodWarm: 0.03, foliageGreen: 0.16, skyBlue: 0.14, sunsetGlow: 0.0, sharpness: 0.64, dodgePop: 0.11, bwAmount: 0.0 },
+    'anti-glare': { label: '🕶️ Chống Chói', exposure: 0.02, contrast: 0.12, highlights: -0.58, shadows: 0.26, temp: -0.10, skinBright: 0.10, skinRosy: 0.05, foodWarm: 0.05, foliageGreen: 0.08, skyBlue: 0.12, sunsetGlow: 0.0, sharpness: 0.65, dodgePop: 0.08, bwAmount: 0.0 },
+    'rosy-skin': { label: '🌸 Da Hồng', exposure: 0.05, contrast: 0.09, highlights: -0.28, shadows: 0.22, temp: -0.10, skinBright: 0.16, skinRosy: 0.20, foodWarm: 0.02, foliageGreen: 0.04, skyBlue: 0.05, sunsetGlow: 0.0, sharpness: 0.58, dodgePop: 0.10, bwAmount: 0.0 },
+    'fb-cinematic': { label: '🎬 Phim Nhẹ', exposure: 0.03, contrast: 0.14, highlights: -0.42, shadows: 0.20, temp: -0.05, skinBright: 0.08, skinRosy: 0.05, foodWarm: 0.12, foliageGreen: 0.08, skyBlue: 0.08, sunsetGlow: 0.0, sharpness: 0.68, dodgePop: 0.09, bwAmount: 0.0 },
+    'sunset-glow': { label: '🌅 Hoàng Hôn', exposure: 0.04, contrast: 0.11, highlights: -0.38, shadows: 0.20, temp: 0.12, skinBright: 0.08, skinRosy: 0.08, foodWarm: 0.14, foliageGreen: -0.02, skyBlue: -0.02, sunsetGlow: 0.48, sharpness: 0.60, dodgePop: 0.09, bwAmount: 0.0 },
+    'bw-moody': { label: '🖤 Đen Trắng', exposure: 0.02, contrast: 0.22, highlights: -0.32, shadows: 0.16, temp: 0.0, skinBright: 0.0, skinRosy: 0.0, foodWarm: 0.0, foliageGreen: 0.0, skyBlue: 0.0, sunsetGlow: 0.0, sharpness: 0.66, dodgePop: 0.0, bwAmount: 1.0 }
+  };
+
+  const SLIDERS = [
+    { k: 'intensity', name: '🎚️ Cường độ áp dụng (%)', min: 0, max: 100, step: 1, def: 85 },
+    { k: 'sharpness', name: '🔪 Độ nét 2 tầng (sharpness)', min: 0, max: 0.85, step: 0.01, def: 0.72 },
+    { k: 'dodgePop', name: '✨ Sáng trong CapCut (dodgePop)', min: 0, max: 0.18, step: 0.01, def: 0.10 },
+    { k: 'temp', name: '❄️☀️ Khử ám vàng / Ấm (temp)', min: -0.35, max: 0.35, step: 0.01, def: -0.09 },
+    { k: 'exposure', name: '☀️ Phơi sáng (exposure)', min: -0.30, max: 0.35, step: 0.01, def: 0.04 },
+    { k: 'contrast', name: '🌓 Tương phản (contrast)', min: -0.20, max: 0.35, step: 0.01, def: 0.11 },
+    { k: 'highlights', name: '🛡️ Hạ chói sáng (highlights)', min: -0.80, max: 0.20, step: 0.02, def: -0.30 },
+    { k: 'shadows', name: '🔦 Nâng vùng tối (shadows)', min: -0.15, max: 0.55, step: 0.01, def: 0.20 },
+    { k: 'skinBright', name: '😊 Sáng da (skinBright)', min: -0.10, max: 0.40, step: 0.01, def: 0.08 },
+    { k: 'skinRosy', name: '🌸 Hồng da (skinRosy)', min: -0.15, max: 0.35, step: 0.01, def: 0.05 },
+    { k: 'foodWarm', name: '🍜 Ấm màu món (foodWarm)', min: -0.20, max: 0.30, step: 0.01, def: 0.04 },
+    { k: 'foliageGreen', name: '🌿 Xanh lá (foliageGreen)', min: -0.25, max: 0.40, step: 0.01, def: 0.08 },
+    { k: 'skyBlue', name: '🌊 Xanh trời (skyBlue)', min: -0.25, max: 0.40, step: 0.01, def: 0.06 }
+  ];
+
+  const VS_SRC = `
+    attribute vec2 a_pos;
+    attribute vec2 a_uv;
+    varying vec2 v_uv;
+    void main() { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }
+  `;
+  const FS_SRC = `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+      precision highp float;
+    #else
+      precision mediump float;
+    #endif
+    uniform sampler2D u_tex;
+    uniform vec2 u_texel;
+    uniform float u_amt;
+    uniform float u_splitX;
+    uniform float u_exposure;
+    uniform float u_contrast;
+    uniform float u_highlights;
+    uniform float u_shadows;
+    uniform float u_temp;
+    uniform float u_skinBright;
+    uniform float u_skinRosy;
+    uniform float u_foodWarm;
+    uniform float u_foliageGreen;
+    uniform float u_skyBlue;
+    uniform float u_sunsetGlow;
+    uniform float u_bwAmount;
+    uniform float u_sharpness;
+    uniform float u_dodgePop;
+    varying vec2 v_uv;
+
+    float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+    vec3 rgb2hsv(vec3 c) {
+      vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+      vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+      vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+      float d = q.x - min(q.w, q.y);
+      float e = 1.0e-5;
+      return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+    }
+    float hueWeight(float h, float center, float radius) {
+      float dist = abs(h - center);
+      dist = min(dist, 1.0 - dist);
+      return 1.0 - smoothstep(radius * 0.35, radius, dist);
+    }
+    float computeSkinMask(vec3 c) {
+      vec3 hsv = rgb2hsv(c);
+      float hOk = hueWeight(hsv.x, 0.055, 0.075);
+      float sOk = smoothstep(0.10, 0.20, hsv.y) * (1.0 - smoothstep(0.58, 0.78, hsv.y));
+      float vOk = smoothstep(0.18, 0.32, hsv.z) * (1.0 - smoothstep(0.92, 0.99, hsv.z));
+      float rgOk = smoothstep(0.01, 0.07, c.r - c.g) * smoothstep(0.02, 0.10, c.r - c.b);
+      return clamp(hOk * sOk * vOk * rgOk, 0.0, 1.0);
+    }
+    void main() {
+      vec3 orig = texture2D(u_tex, v_uv).rgb;
+      if (v_uv.x < u_splitX || u_amt <= 0.005) {
+        if (u_splitX > 0.01 && abs(v_uv.x - u_splitX) < u_texel.x * 1.5) {
+          gl_FragColor = vec4(0.96, 0.93, 0.62, 1.0);
+        } else {
+          gl_FragColor = vec4(orig, 1.0);
+        }
+        return;
+      }
+      vec3 col = orig;
+      if (u_sharpness > 0.01) {
+        vec3 n1 = texture2D(u_tex, clamp(v_uv + vec2(0.0, u_texel.y * 1.1), 0.001, 0.999)).rgb;
+        vec3 s1 = texture2D(u_tex, clamp(v_uv - vec2(0.0, u_texel.y * 1.1), 0.001, 0.999)).rgb;
+        vec3 e1 = texture2D(u_tex, clamp(v_uv + vec2(u_texel.x * 1.1, 0.0), 0.001, 0.999)).rgb;
+        vec3 w1 = texture2D(u_tex, clamp(v_uv - vec2(u_texel.x * 1.1, 0.0), 0.001, 0.999)).rgb;
+        vec3 fineDetail = col - (n1 + s1 + e1 + w1) * 0.25;
+        vec3 c2a = texture2D(u_tex, clamp(v_uv + vec2( u_texel.x * 2.3,  u_texel.y * 2.3), 0.001, 0.999)).rgb;
+        vec3 c2b = texture2D(u_tex, clamp(v_uv + vec2(-u_texel.x * 2.3,  u_texel.y * 2.3), 0.001, 0.999)).rgb;
+        vec3 c2c = texture2D(u_tex, clamp(v_uv + vec2( u_texel.x * 2.3, -u_texel.y * 2.3), 0.001, 0.999)).rgb;
+        vec3 c2d = texture2D(u_tex, clamp(v_uv + vec2(-u_texel.x * 2.3, -u_texel.y * 2.3), 0.001, 0.999)).rgb;
+        vec3 clarityDetail = col - (c2a + c2b + c2c + c2d) * 0.25;
+        float dMag = length(fineDetail);
+        float noiseGate = smoothstep(0.010, 0.042, dMag);
+        float hiProtect = 1.0 - smoothstep(0.80, 0.97, luma(col)) * 0.65;
+        col = clamp(col + (fineDetail * 0.98 + clarityDetail * 0.40) * (u_sharpness * noiseGate * hiProtect), 0.0, 1.0);
+      }
+      if (abs(u_exposure) > 0.002) col *= exp2(u_exposure * 1.12);
+      if (abs(u_temp) > 0.002) {
+        float satT = rgb2hsv(col).y;
+        float neutralKeep = 1.0 - smoothstep(0.28, 0.72, satT) * 0.58;
+        float lumaKeep = 0.35 + 0.65 * smoothstep(0.12, 0.82, luma(col));
+        col = clamp(col + vec3(u_temp * 0.16, u_temp * 0.06, -u_temp * 0.25) * (neutralKeep * lumaKeep), 0.0, 1.0);
+      }
+      float y = luma(col);
+      if (abs(u_highlights) > 0.002) col += col * (u_highlights * 0.46 * smoothstep(0.38, 0.92, y));
+      if (abs(u_shadows) > 0.002) {
+        float shMask = (1.0 - smoothstep(0.06, 0.64, y)) * smoothstep(0.01, 0.10, y);
+        col += (pow(clamp(col, 0.0, 1.0), vec3(0.65)) - col) * (u_shadows * 0.78 * shMask);
+      }
+      if (abs(u_contrast) > 0.002) col = max(vec3(0.0), (col - 0.48) * (1.0 + u_contrast * 0.85) + 0.48);
+      col = clamp(col, 0.0, 1.0);
+      vec3 hsv = rgb2hsv(col);
+      float satMask = smoothstep(0.08, 0.24, hsv.y);
+      float foodSatMask = smoothstep(0.24, 0.46, hsv.y);
+      float skinW = computeSkinMask(col);
+      if (skinW > 0.01 && (abs(u_skinBright) > 0.002 || abs(u_skinRosy) > 0.002)) {
+        col += vec3(0.095, 0.085, 0.095) * (u_skinBright * skinW);
+        col += vec3(0.085, -0.025, 0.032) * (u_skinRosy * skinW);
+      }
+      float foodW = max(hueWeight(hsv.x, 0.08, 0.09), hueWeight(hsv.x, 0.97, 0.06)) * foodSatMask * (1.0 - skinW * 0.85);
+      if (foodW > 0.01 && abs(u_foodWarm) > 0.002) {
+        col = mix(vec3(luma(col)), col, 1.0 + u_foodWarm * 0.40 * foodW);
+        col += vec3(0.035, 0.010, -0.020) * (u_foodWarm * foodW);
+      }
+      float greenW = hueWeight(hsv.x, 0.33, 0.14) * satMask;
+      if (greenW > 0.01 && abs(u_foliageGreen) > 0.002) {
+        col = mix(vec3(luma(col)), col, 1.0 + u_foliageGreen * 0.50 * greenW);
+        col += vec3(-0.015, 0.035, -0.01) * (u_foliageGreen * greenW);
+      }
+      float skyW = hueWeight(hsv.x, 0.58, 0.12) * satMask;
+      if (skyW > 0.01 && abs(u_skyBlue) > 0.002) {
+        col = mix(vec3(luma(col)), col, 1.0 + u_skyBlue * 0.48 * skyW);
+        col += vec3(-0.02, 0.005, 0.04) * (u_skyBlue * skyW);
+      }
+      if (u_sunsetGlow > 0.01) {
+        float sunHi = smoothstep(0.28, 0.88, luma(col));
+        float diagRay = smoothstep(0.15, 0.95, 1.0 - (v_uv.x * 0.55 + (1.0 - v_uv.y) * 0.45));
+        col += vec3(0.14, 0.065, -0.055) * (u_sunsetGlow * sunHi * (0.65 + 0.55 * diagRay));
+      }
+      if (u_bwAmount > 0.01) {
+        float g = luma(col);
+        col = mix(col, vec3(clamp((g - 0.5) * 1.18 + 0.49, 0.0, 1.0)), u_bwAmount);
+      }
+      if (u_dodgePop > 0.002) {
+        float lyD = luma(col);
+        vec3 dodgeSrc = clamp((col - 0.10) * 1.10, 0.0, 0.70);
+        vec3 dodged = min(vec3(1.0), col / max(vec3(0.22), 1.0 - dodgeSrc * 0.62));
+        float hiSafe = 1.0 - smoothstep(0.54, 0.85, lyD);
+        col = mix(col, dodged, clamp(u_dodgePop * (0.25 + 0.75 * hiSafe), 0.0, 0.20));
+      }
+      float yEnd = luma(col);
+      if (yEnd > 0.78) {
+        float over = (yEnd - 0.78) / 0.22;
+        float compY = 0.78 + 0.18 * (over / (1.0 + over * 0.55));
+        col *= compY / max(yEnd, 0.001);
+      }
+      vec3 finalCol = mix(orig, clamp(col, 0.0, 1.0), u_amt);
+      if (u_splitX > 0.01 && abs(v_uv.x - u_splitX) < u_texel.x * 1.5) finalCol = vec3(0.96, 0.93, 0.62);
+      gl_FragColor = vec4(finalCol, 1.0);
+    }
+  `;
+
+  function createGpuPipeline(canvas, preserveBuf) {
+    const gl = canvas.getContext('webgl', { alpha: false, antialias: false, preserveDrawingBuffer: !!preserveBuf, powerPreference: 'high-performance' });
+    if (!gl) return null;
+    const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS_SRC));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS_SRC));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(prog, 'a_pos'), aUv = gl.getAttribLocation(prog, 'a_uv');
+    gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 16, 0);
+    gl.enableVertexAttribArray(aUv); gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 16, 8);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const locs = {};
+    ['u_tex','u_texel','u_amt','u_splitX','u_exposure','u_contrast','u_highlights','u_shadows','u_temp','u_skinBright','u_skinRosy','u_foodWarm','u_foliageGreen','u_skyBlue','u_sunsetGlow','u_bwAmount','u_sharpness','u_dodgePop'].forEach(n => locs[n] = gl.getUniformLocation(prog, n));
+    return {
+      canvas, gl, prog, tex, locs,
+      render(source, W, H, params, splitX) {
+        if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; gl.viewport(0, 0, W, H); }
+        gl.useProgram(prog);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        gl.uniform1i(locs.u_tex, 0);
+        gl.uniform2f(locs.u_texel, 1 / W, 1 / H);
+        gl.uniform1f(locs.u_amt, params.amt);
+        gl.uniform1f(locs.u_splitX, splitX);
+        gl.uniform1f(locs.u_exposure, params.exposure);
+        gl.uniform1f(locs.u_contrast, params.contrast);
+        gl.uniform1f(locs.u_highlights, params.highlights);
+        gl.uniform1f(locs.u_shadows, params.shadows);
+        gl.uniform1f(locs.u_temp, params.temp);
+        gl.uniform1f(locs.u_skinBright, params.skinBright);
+        gl.uniform1f(locs.u_skinRosy, params.skinRosy);
+        gl.uniform1f(locs.u_foodWarm, params.foodWarm);
+        gl.uniform1f(locs.u_foliageGreen, params.foliageGreen);
+        gl.uniform1f(locs.u_skyBlue, params.skyBlue);
+        gl.uniform1f(locs.u_sunsetGlow, params.sunsetGlow);
+        gl.uniform1f(locs.u_bwAmount, params.bwAmount);
+        gl.uniform1f(locs.u_sharpness, params.sharpness);
+        gl.uniform1f(locs.u_dodgePop, params.dodgePop);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+    };
+  }
+
+  const probeCvs = document.createElement('canvas'); probeCvs.width = 24; probeCvs.height = 42;
+  const probeCtx = probeCvs.getContext('2d', { willReadFrequently: true });
+  const autoState = { dExp: 0, dSh: 0, dHi: 0, dDodge: 0, dTemp: 0, lastLuma: -1 };
+  let probeTick = 0;
+
+  function senseSource(source, force) {
+    probeTick++;
+    if (!force && probeTick > 1 && (probeTick % 6) !== 0) return autoState;
+    try {
+      probeCtx.drawImage(source, 0, 0, 24, 42);
+      const d = probeCtx.getImageData(0, 0, 24, 42).data, tot = 24 * 42;
+      let sumY = 0, bright = 0, ySum = 0, nCnt = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+        const y = 0.299 * r + 0.587 * g + 0.114 * b;
+        sumY += y;
+        if (y > 0.80) bright++;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx > 0.01 ? (mx - mn) / mx : 0;
+        if (sat < 0.38 && y > 0.20 && y < 0.88) { ySum += ((r - b) * 0.65 + (g - b) * 0.35); nCnt++; }
+      }
+      const avgY = sumY / tot, bRat = bright / tot, avgYel = nCnt > 12 ? (ySum / nCnt) : 0;
+      const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      let tExp = 0, tSh = 0, tHi = 0, tDd = 0, tTp = 0;
+      if (avgY < 0.45) { tExp = cl((0.45 - avgY) * 0.45, 0, 0.10); tSh = cl((0.45 - avgY) * 0.48, 0, 0.14); }
+      else if (avgY > 0.58) { tExp = -cl((avgY - 0.58) * 0.25, 0, 0.06); }
+      if (bRat > 0.14) { tHi = -cl((bRat - 0.14) * 0.85, 0, 0.26); tDd = -cl((bRat - 0.14) * 0.22, 0, 0.05); }
+      if (avgYel > 0.03) tTp = -cl((avgYel - 0.03) * 1.15, 0, 0.16);
+      const cut = autoState.lastLuma < 0 || Math.abs(avgY - autoState.lastLuma) > 0.18;
+      const a = (force || cut) ? 1.0 : 0.18;
+      autoState.dExp += (tExp - autoState.dExp) * a;
+      autoState.dSh += (tSh - autoState.dSh) * a;
+      autoState.dHi += (tHi - autoState.dHi) * a;
+      autoState.dDodge += (tDd - autoState.dDodge) * a;
+      autoState.dTemp += (tTp - autoState.dTemp) * a;
+      autoState.lastLuma = avgY;
+    } catch {}
+    return autoState;
+  }
+
+  let curPreset = '4k-sharp', vals = {}, rawFile = null, rawObjUrl = '', outBlob = null, outObjUrl = '';
+  let srcMeta = { w: 0, h: 0, fps: 30, dur: 0 }, isPlaying = false, holdOrig = false, activeConv = null, isExporting = false;
+  let rvfcId = 0, rafId = 0;
+
+  SLIDERS.forEach(s => vals[s.k] = s.def);
+
+  const vid = document.createElement('video');
+  vid.playsInline = true; vid.setAttribute('playsinline', ''); vid.setAttribute('webkit-playsinline', ''); vid.preload = 'auto';
+
+  const prevCvs = document.getElementById('prevGlCanvas');
+  const prevPipe = createGpuPipeline(prevCvs, false);
+  let expPipe = null, rotCvs = null, rotCtx = null;
+
+  function buildParams(source, forceSense) {
+    const p = PRESETS[curPreset] || PRESETS['4k-sharp'];
+    const useSense = document.getElementById('autoSenseChk').checked && (p.bwAmount < 0.5) && (p.sunsetGlow < 0.15);
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    let exp = Number(vals.exposure), hi = Number(vals.highlights), sh = Number(vals.shadows), temp = Number(vals.temp), dodge = Number(vals.dodgePop);
+    if (useSense && source) {
+      const a = senseSource(source, forceSense);
+      exp = cl(exp + a.dExp, -0.25, 0.30);
+      hi = cl(hi + a.dHi, -0.80, -0.15);
+      sh = cl(sh + a.dSh, 0.0, 0.50);
+      temp = cl(temp + a.dTemp, -0.28, 0.25);
+      dodge = cl(dodge + a.dDodge, 0.02, 0.16);
+      document.getElementById('senseLine').textContent = `🤖 Tự bù: Ám vàng ${a.dTemp.toFixed(2)} • Sáng ${a.dExp >= 0 ? '+' : ''}${a.dExp.toFixed(2)} • Chói ${a.dHi.toFixed(2)} • Tối +${a.dSh.toFixed(2)}`;
+    } else if (source) {
+      document.getElementById('senseLine').textContent = '🎛️ Đang dùng thông số tay cố định (đã tắt tự cảm biến)';
+    }
+    return {
+      amt: (Number(vals.intensity) || 0) / 100,
+      exposure: exp, contrast: Number(vals.contrast), highlights: hi, shadows: sh, temp,
+      skinBright: Number(vals.skinBright), skinRosy: Number(vals.skinRosy), foodWarm: Number(vals.foodWarm),
+      foliageGreen: Number(vals.foliageGreen), skyBlue: Number(vals.skyBlue),
+      sunsetGlow: p.sunsetGlow || 0, bwAmount: p.bwAmount || 0,
+      sharpness: Number(vals.sharpness), dodgePop: dodge
+    };
+  }
+
+  function drawPreviewFrame(forceSense) {
+    if (!vid.videoWidth || !prevPipe) return;
+    const vw = vid.videoWidth, vh = vid.videoHeight;
+    const sc = Math.min(1, 720 / Math.max(vw, vh));
+    const pw = Math.max(2, Math.round(vw * sc) & ~1), ph = Math.max(2, Math.round(vh * sc) & ~1);
+    const splitPct = holdOrig ? 100 : (parseInt(document.getElementById('splitRange').value, 10) || 0);
+    const pr = buildParams(vid, forceSense);
+    prevPipe.render(vid, pw, ph, pr, splitPct / 100);
+    const tl = document.getElementById('tagLeft'), tr = document.getElementById('tagRight');
+    if (holdOrig) { tl.style.display = 'block'; tr.style.display = 'none'; }
+    else if (splitPct > 5 && splitPct < 95) { tl.style.display = 'block'; tr.style.display = 'block'; }
+    else { tl.style.display = 'none'; tr.style.display = 'none'; }
+    const dur = vid.duration || 0, ct = vid.currentTime || 0;
+    document.getElementById('timeTxt').textContent = `${ct.toFixed(1)}s / ${dur.toFixed(1)}s`;
+    if (dur > 0) document.getElementById('scrubRange').value = Math.round((ct / dur) * 1000);
+  }
+
+  function renderPresetsUI() {
+    const box = document.getElementById('presetChips');
+    box.innerHTML = Object.keys(PRESETS).map(k => `<button type="button" class="chip ${k === curPreset ? 'on' : ''}" data-p="${k}">${PRESETS[k].label}</button>`).join('');
+    box.querySelectorAll('[data-p]').forEach(b => {
+      b.onclick = () => { applyPreset(b.dataset.p); };
+    });
+  }
+
+  function renderSlidersUI() {
+    const box = document.getElementById('slidersBox');
+    box.innerHTML = SLIDERS.map(s => {
+      const v = Number(vals[s.k]);
+      return `<div class="srow"><div class="stop"><span>${s.name}</span><b id="v_${s.k}" style="color:var(--gold);">${s.step >= 1 ? Math.round(v) : v.toFixed(2)}</b></div><input type="range" data-k="${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" /></div>`;
+    }).join('');
+    box.querySelectorAll('input[data-k]').forEach(inp => {
+      inp.oninput = () => {
+        const k = inp.dataset.k, v = parseFloat(inp.value);
+        vals[k] = v;
+        document.getElementById('v_' + k).textContent = k === 'intensity' ? Math.round(v) : v.toFixed(2);
+        if (!isPlaying) drawPreviewFrame(false);
+      };
+    });
+  }
+
+  function applyPreset(pid) {
+    curPreset = pid;
+    const p = PRESETS[pid] || PRESETS['4k-sharp'];
+    SLIDERS.forEach(s => { if (s.k !== 'intensity' && p[s.k] !== undefined) vals[s.k] = p[s.k]; });
+    renderPresetsUI();
+    renderSlidersUI();
+    if (!isPlaying) drawPreviewFrame(false);
+  }
+
+  renderPresetsUI();
+  renderSlidersUI();
+
+  function stopPlay() {
+    isPlaying = false;
+    cancelAnimationFrame(rafId);
+    if (rvfcId && vid.cancelVideoFrameCallback) try { vid.cancelVideoFrameCallback(rvfcId); } catch {}
+    try { vid.pause(); } catch {}
+    document.getElementById('playBtn').textContent = '▶️ Phát mượt';
+  }
+
+  function pumpPlay() {
+    if (!isPlaying) return;
+    drawPreviewFrame(false);
+    if (vid.ended) { vid.currentTime = 0; vid.play().catch(() => {}); }
+    if (typeof vid.requestVideoFrameCallback === 'function') {
+      rvfcId = vid.requestVideoFrameCallback(() => pumpPlay());
+    } else {
+      rafId = requestAnimationFrame(pumpPlay);
+    }
+  }
+
+  function seekPreview(t) {
+    return new Promise(resolve => {
+      if (Math.abs((vid.currentTime || 0) - t) < 0.008 && vid.readyState >= 2) return resolve();
+      let done = false;
+      const fin = () => { if (done) return; done = true; vid.removeEventListener('seeked', fin); clearTimeout(tm); resolve(); };
+      const tm = setTimeout(fin, 450);
+      vid.addEventListener('seeked', fin, { once: true });
+      try { vid.currentTime = Math.max(0, Math.min(t, Math.max(0.01, (vid.duration || t) - 0.01))); } catch { fin(); }
+    });
+  }
+
+  let mbPromise = null;
+  function loadMediabunny() {
+    if (!mbPromise) {
+      mbPromise = Promise.all([
+        import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.4/+esm'),
+        import('https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1.66.4/+esm').catch(() => null)
+      ]).then(([mb, aac]) => {
+        if (aac && typeof aac.registerAacEncoder === 'function') try { aac.registerAacEncoder(); } catch {}
+        return mb;
+      });
+    }
+    return mbPromise;
+  }
+
+  document.getElementById('fileInput').onchange = async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    stopPlay();
+    if (rawObjUrl) try { URL.revokeObjectURL(rawObjUrl); } catch {}
+    rawFile = f;
+    rawObjUrl = URL.createObjectURL(f);
+    vid.src = rawObjUrl;
+    vid.muted = !!document.getElementById('muteChk').checked;
+    vid.load();
+    document.getElementById('outBox').style.display = 'none';
+    document.getElementById('fileMeta').textContent = '⏳ Đang đọc thông số 4K / FPS gốc...';
+
+    vid.onloadedmetadata = async () => {
+      srcMeta.w = vid.videoWidth || 1080;
+      srcMeta.h = vid.videoHeight || 1920;
+      srcMeta.dur = vid.duration || 0;
+      srcMeta.fps = 30;
+      ['playBtn', 'scrubRange', 'exp1080Btn', 'exp4kBtn'].forEach(id => document.getElementById(id).disabled = false);
+      await seekPreview(Math.min(0.15, srcMeta.dur * 0.05));
+      drawPreviewFrame(true);
+
+      try {
+        const mb = await loadMediabunny();
+        const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(f) });
+        const vt = await input.getPrimaryVideoTrack();
+        if (vt) {
+          const dw = await vt.getDisplayWidth();
+          const dh = await vt.getDisplayHeight();
+          const fm = await vt.computeFrameRateMetrics();
+          const bestFps = Math.round(fm && fm.bestGuessFrameRate ? fm.bestGuessFrameRate : 30);
+          srcMeta.w = dw || srcMeta.w;
+          srcMeta.h = dh || srcMeta.h;
+          srcMeta.fps = bestFps >= 45 ? 60 : (bestFps <= 26 ? 24 : 30);
+          if (bestFps > 26 && bestFps < 45) srcMeta.fps = 30;
+        }
+        if (typeof input.dispose === 'function') input.dispose();
+      } catch {}
+      document.getElementById('fileMeta').innerHTML =
+        `✅ <b>${srcMeta.w}×${srcMeta.h}</b> • <b>${srcMeta.fps}fps</b> • <b>${srcMeta.dur.toFixed(1)}s</b> • ${(f.size / 1048576).toFixed(1)} MB`;
+    };
+  };
+
+  document.getElementById('playBtn').onclick = () => {
+    if (!vid.videoWidth) return;
+    if (isPlaying) { stopPlay(); return; }
+    vid.muted = !!document.getElementById('muteChk').checked;
+    if (vid.currentTime >= (vid.duration || 1) - 0.08) vid.currentTime = 0;
+    isPlaying = true;
+    document.getElementById('playBtn').textContent = '⏸️ Tạm dừng';
+    vid.play().catch(() => {});
+    pumpPlay();
+  };
+  document.getElementById('muteChk').onchange = e => { vid.muted = !!e.target.checked; };
+  document.getElementById('autoSenseChk').onchange = () => { if (!isPlaying) drawPreviewFrame(true); };
+  document.getElementById('scrubRange').oninput = async e => {
+    if (!vid.videoWidth) return;
+    stopPlay();
+    await seekPreview(((parseFloat(e.target.value) || 0) / 1000) * (vid.duration || 0));
+    drawPreviewFrame(true);
+  };
+  document.getElementById('splitRange').oninput = e => {
+    document.getElementById('splitVal').textContent = e.target.value + '%';
+    if (!isPlaying) drawPreviewFrame(false);
+  };
+  document.getElementById('fullGpuBtn').onclick = () => {
+    document.getElementById('splitRange').value = 0;
+    document.getElementById('splitVal').textContent = '0%';
+    if (!isPlaying) drawPreviewFrame(false);
+  };
+  document.getElementById('resetBtn').onclick = () => { vals.intensity = 85; applyPreset(curPreset); };
+  document.getElementById('saveCustomBtn').onclick = () => {
+    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify({ curPreset, vals })); alert('⭐ Đã lưu Gu màu riêng trên máy!'); } catch {}
+  };
+  document.getElementById('loadCustomBtn').onclick = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CUSTOM_KEY) || 'null');
+      if (!saved) { alert('Chưa có Gu nào được lưu.'); return; }
+      if (saved.curPreset && PRESETS[saved.curPreset]) curPreset = saved.curPreset;
+      if (saved.vals) vals = { ...vals, ...saved.vals };
+      renderPresetsUI(); renderSlidersUI();
+      if (!isPlaying) drawPreviewFrame(false);
+    } catch {}
+  };
+
+  const holdStart = () => { if (!vid.videoWidth) return; holdOrig = true; if (!isPlaying) drawPreviewFrame(false); };
+  const holdEnd = () => { if (!holdOrig) return; holdOrig = false; if (!isPlaying) drawPreviewFrame(false); };
+  prevCvs.addEventListener('pointerdown', holdStart);
+  prevCvs.addEventListener('pointerup', holdEnd);
+  prevCvs.addEventListener('pointercancel', holdEnd);
+  prevCvs.addEventListener('pointerleave', holdEnd);
+
+  async function runHardwareExport(targetLongEdge) {
+    if (!rawFile || isExporting) return;
+    isExporting = true;
+    stopPlay();
+
+    const b1080 = document.getElementById('exp1080Btn'), b4k = document.getElementById('exp4kBtn');
+    const progWrap = document.getElementById('progWrap'), progSt = document.getElementById('progStatus');
+    const progFill = document.getElementById('progFill'), cancelBtn = document.getElementById('cancelExpBtn');
+    const outBox = document.getElementById('outBox');
+
+    b1080.disabled = true; b4k.disabled = true;
+    progWrap.style.display = 'block'; outBox.style.display = 'none'; cancelBtn.style.display = 'inline-block';
+    progFill.style.width = '2%';
+
+    const srcW = srcMeta.w || vid.videoWidth || 1080;
+    const srcH = srcMeta.h || vid.videoHeight || 1920;
+    const longSrc = Math.max(srcW, srcH);
+    const scale = targetLongEdge >= longSrc ? 1 : (targetLongEdge / longSrc);
+    const outW = Math.max(2, Math.round(srcW * scale) & ~1);
+    const outH = Math.max(2, Math.round(srcH * scale) & ~1);
+    const fps = srcMeta.fps || 30;
+    const is4k = Math.max(outW, outH) >= 3000;
+    const bitrate = is4k ? (fps >= 50 ? 38000000 : 26000000) : (fps >= 50 ? 14000000 : 10000000);
+
+    try {
+      progSt.textContent = `⚡ Đang khởi tạo phần cứng xuất ${outW}×${outH} @ ${fps}fps...`;
+      const mb = await loadMediabunny();
+
+      if (!expPipe) {
+        const expCvs = document.createElement('canvas');
+        expPipe = createGpuPipeline(expCvs, true);
+      }
+
+      const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(rawFile) });
+      const target = new mb.BufferTarget();
+      const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+
+      let chosenCodec = 'avc';
+      if (typeof mb.getFirstEncodableVideoCodec === 'function') {
+        try {
+          const c = await mb.getFirstEncodableVideoCodec(['avc', 'hevc'], { width: outW, height: outH });
+          if (c) chosenCodec = c;
+        } catch {}
+      }
+
+      const keepAudio = document.getElementById('keepAudioChk').checked;
+      const tStart = Date.now();
+      autoState.lastLuma = -1;
+
+      const conv = await mb.Conversion.init({
+        input,
+        output,
+        tracks: 'primary',
+        video: {
+          width: outW,
+          height: outH,
+          fit: 'fill',
+          processedWidth: outW,
+          processedHeight: outH,
+          codec: chosenCodec,
+          bitrate,
+          keyFrameInterval: 1,
+          hardwareAcceleration: 'prefer-hardware',
+          forceTranscode: true,
+          process: (sample) => {
+            const rot = sample.rotation || 0;
+            let src = null;
+            if (rot === 0 && !sample.flip && typeof sample.toCanvasImageSource === 'function') {
+              src = sample.toCanvasImageSource();
+            } else {
+              if (!rotCvs) { rotCvs = document.createElement('canvas'); rotCtx = rotCvs.getContext('2d'); }
+              if (rotCvs.width !== outW || rotCvs.height !== outH) { rotCvs.width = outW; rotCvs.height = outH; }
+              sample.draw(rotCtx, 0, 0, outW, outH);
+              src = rotCvs;
+            }
+            const pr = buildParams(src, false);
+            expPipe.render(src, outW, outH, pr, 0.0);
+            return expPipe.canvas;
+          }
+        },
+        audio: keepAudio ? {} : { discard: true }
+      });
+
+      if (!conv.isValid) {
+        throw new Error('Thiết bị không hỗ trợ xuất cấu hình ' + outW + '×' + outH + ' (' + chosenCodec + ').');
+      }
+
+      activeConv = conv;
+      conv.onProgress = (p) => {
+        const pct = Math.max(1, Math.min(100, Math.round(p * 100)));
+        const el = (Date.now() - tStart) / 1000;
+        const eta = p > 0.04 ? Math.max(0, Math.ceil((el / p) * (1 - p))) : 0;
+        progFill.style.width = pct + '%';
+        progSt.textContent = `🚀 Đang xuất ${outW}×${outH} @ ${fps}fps • ${pct}%` + (eta > 0 ? ` • còn ~${eta}s` : '');
+      };
+
+      await conv.execute();
+      if (typeof input.dispose === 'function') try { input.dispose(); } catch {}
+
+      outBlob = new Blob([target.buffer], { type: 'video/mp4' });
+      if (outObjUrl) try { URL.revokeObjectURL(outObjUrl); } catch {}
+      outObjUrl = URL.createObjectURL(outBlob);
+
+      document.getElementById('outVideo').src = outObjUrl;
+      const dlA = document.getElementById('downloadA');
+      dlA.href = outObjUrl;
+      dlA.download = `gpu4_${is4k ? '4k' : '1080p'}_${fps}fps_${Date.now()}.mp4`;
+
+      const took = ((Date.now() - tStart) / 1000).toFixed(1);
+      progFill.style.width = '100%';
+      progSt.textContent = `✅ Xong ${outW}×${outH} @ ${fps}fps trong ${took}s (${(outBlob.size / 1048576).toFixed(1)} MB)!`;
+      outBox.style.display = 'block';
+    } catch (err) {
+      if (err && err.name === 'ConversionCanceledError') {
+        progSt.textContent = '⏹️ Đã hủy xuất video.';
+      } else {
+        progSt.textContent = '❌ Lỗi xuất: ' + (err && err.message ? err.message : err);
+      }
+    } finally {
+      activeConv = null;
+      isExporting = false;
+      cancelBtn.style.display = 'none';
+      b1080.disabled = false;
+      b4k.disabled = false;
+    }
+  }
+
+  document.getElementById('exp1080Btn').onclick = () => runHardwareExport(1920);
+  document.getElementById('exp4kBtn').onclick = () => runHardwareExport(3840);
+  document.getElementById('cancelExpBtn').onclick = () => {
+    if (activeConv && typeof activeConv.cancel === 'function') try { activeConv.cancel(); } catch {}
+  };
+
+  document.getElementById('savePhotoBtn').onclick = async () => {
+    if (!outBlob) return;
+    const fname = document.getElementById('downloadA').download || ('gpu4_' + Date.now() + '.mp4');
+    const file = new File([outBlob], fname, { type: 'video/mp4' });
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+      try { await navigator.share({ files: [file], title: 'Lưu Video GPU 4 Tầng' }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    document.getElementById('downloadA').click();
+  };
+})();
+</script>
+</body>
+</html>
