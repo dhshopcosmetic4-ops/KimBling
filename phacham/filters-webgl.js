@@ -1,4 +1,5 @@
-// BỘ CHỈNH MÀU GPU 4 TẦNG HYBRID V5 (TỰ CẢM BIẾN ĐO SÁNG • CHỐNG CHÓI • KHỬ ÁM VÀNG • TẮT MỜ 100%)
+// BỘ CHỈNH MÀU GPU 4 TẦNG HYBRID V6 (TỰ ĐO TRUNG TÂM + KHỬ ÁM VÀNG + CHỐNG CHÓI + TẮT MỜ HẬU CẢNH)
+// Tối ưu chạy phần cứng WebGL trên iPhone Safari • Tự thích nghi mọi cảnh quay quán/đồ ăn/spa
 window.FILTERS_WEBGL = {
   _canvas: null,
   _gl: null,
@@ -8,35 +9,41 @@ window.FILTERS_WEBGL = {
   _probeCanvas: null,
   _probeCtx: null,
   _probeTick: 0,
-  _autoState: { dExp: 0, dHi: 0, dSh: 0, dTemp: 0, dDodge: 0, lastLuma: -1 },
+  _autoState: { dExp: 0, dCon: 0, dHi: 0, dSh: 0, dTemp: 0, dSkinB: 0, dDodge: 0, lastCenterY: -1 },
 
   PRESETS: {
     '4k-sharp': {
-      exposure: 0.04, contrast: 0.11, highlights: -0.30, shadows: 0.20, temp: -0.09,
+      exposure: 0.04, contrast: 0.11, highlights: -0.32, shadows: 0.22, temp: -0.10,
       skinBright: 0.08, skinRosy: 0.05, foodWarm: 0.04, foliageGreen: 0.08,
       skyBlue: 0.06, sunsetGlow: 0.0, skinSoft: 0.0, sharpness: 0.72, bwAmount: 0.0,
       dodgePop: 0.10, bgBlur: 0.0
     },
+    'fresh-clear': {
+      exposure: 0.06, contrast: 0.10, highlights: -0.34, shadows: 0.25, temp: -0.14,
+      skinBright: 0.14, skinRosy: 0.09, foodWarm: 0.03, foliageGreen: 0.16,
+      skyBlue: 0.14, sunsetGlow: 0.0, skinSoft: 0.0, sharpness: 0.66, bwAmount: 0.0,
+      dodgePop: 0.11, bgBlur: 0.0
+    },
     'anti-glare': {
-      exposure: 0.02, contrast: 0.12, highlights: -0.58, shadows: 0.26, temp: -0.10,
-      skinBright: 0.10, skinRosy: 0.05, foodWarm: 0.05, foliageGreen: 0.08,
+      exposure: 0.02, contrast: 0.12, highlights: -0.60, shadows: 0.28, temp: -0.11,
+      skinBright: 0.10, skinRosy: 0.05, foodWarm: 0.04, foliageGreen: 0.08,
       skyBlue: 0.12, sunsetGlow: 0.0, skinSoft: 0.0, sharpness: 0.65, bwAmount: 0.0,
       dodgePop: 0.08, bgBlur: 0.0
     },
-    'fresh-clear': {
-      exposure: 0.06, contrast: 0.10, highlights: -0.32, shadows: 0.24, temp: -0.12,
-      skinBright: 0.15, skinRosy: 0.09, foodWarm: 0.03, foliageGreen: 0.16,
-      skyBlue: 0.14, sunsetGlow: 0.0, skinSoft: 0.0, sharpness: 0.64, bwAmount: 0.0,
-      dodgePop: 0.11, bgBlur: 0.0
-    },
     'rosy-skin': {
-      exposure: 0.05, contrast: 0.09, highlights: -0.28, shadows: 0.22, temp: -0.10,
-      skinBright: 0.16, skinRosy: 0.20, foodWarm: 0.02, foliageGreen: 0.04,
-      skyBlue: 0.05, sunsetGlow: 0.0, skinSoft: 0.0, sharpness: 0.58, bwAmount: 0.0,
-      dodgePop: 0.10, bgBlur: 0.0
+      exposure: 0.05, contrast: 0.09, highlights: -0.30, shadows: 0.24, temp: -0.11,
+      skinBright: 0.18, skinRosy: 0.20, foodWarm: 0.02, foliageGreen: 0.04,
+      skyBlue: 0.05, sunsetGlow: 0.0, skinSoft: 0.08, sharpness: 0.60, bwAmount: 0.0,
+      dodgePop: 0.11, bgBlur: 0.0, hasPerson: 1
+    },
+    'spa-glow': {
+      exposure: 0.07, contrast: 0.08, highlights: -0.36, shadows: 0.28, temp: -0.15,
+      skinBright: 0.24, skinRosy: 0.18, foodWarm: 0.0, foliageGreen: 0.04,
+      skyBlue: 0.05, sunsetGlow: 0.0, skinSoft: 0.10, sharpness: 0.66, bwAmount: 0.0,
+      dodgePop: 0.13, bgBlur: 0.0, hasPerson: 1
     },
     'fb-cinematic': {
-      exposure: 0.03, contrast: 0.14, highlights: -0.42, shadows: 0.20, temp: -0.05,
+      exposure: 0.03, contrast: 0.14, highlights: -0.42, shadows: 0.22, temp: -0.06,
       skinBright: 0.08, skinRosy: 0.05, foodWarm: 0.12, foliageGreen: 0.08,
       skyBlue: 0.08, sunsetGlow: 0.0, skinSoft: 0.0, sharpness: 0.68, bwAmount: 0.0,
       dodgePop: 0.09, bgBlur: 0.0
@@ -69,23 +76,28 @@ window.FILTERS_WEBGL = {
     const sun = Number(clamp(src.sunsetGlow, 0.0, 0.75, 0).toFixed(3));
     let sharp = Number(clamp(src.sharpness, 0.0, 0.85, 0).toFixed(3));
     let fw = Number(clamp(src.foodWarm, -0.20, 0.30, 0).toFixed(3));
+    const hasPers = src.hasPerson ? 1 : 0;
 
     const hasGrade = (Math.abs(exp) + Math.abs(con) + Math.abs(hi) + Math.abs(sh) + Math.abs(sharp)) > 0.01;
     if (hasGrade) {
-      if (sharp < 0.48) sharp = 0.56;
-      if (exp < 0.02 && sh < 0.14 && bw < 0.5) sh = 0.18;
-      if (hi > -0.18 && bw < 0.5) hi = -0.24;
-      if (sun < 0.15 && fw > 0.14) fw = 0.10;
+      if (sharp < 0.50) sharp = 0.60;
+      if (exp < 0.02 && sh < 0.16 && bw < 0.5) sh = 0.20;
+      if (hi > -0.20 && bw < 0.5) hi = -0.26;
+      if (sun < 0.15 && fw > 0.14) fw = 0.08;
     }
 
     let tempVal = 0;
     if (src.temp !== undefined) tempVal = Number(clamp(src.temp, -0.35, 0.35, 0).toFixed(3));
-    else if (hasGrade && bw < 0.5 && sun < 0.15) tempVal = fw > 0.12 ? -0.06 : -0.10;
+    else if (hasGrade && bw < 0.5 && sun < 0.15) tempVal = fw > 0.10 ? -0.07 : -0.12;
+
+    let safeSoft = clamp(src.skinSoft, 0.0, 0.20, 0);
+    if (!hasPers) safeSoft = 0.0;
+    else safeSoft = Math.min(safeSoft, 0.12);
 
     let autoDodge = 0;
     if (src.dodgePop === undefined && bw < 0.5 && hasGrade) {
       if (hi <= -0.45 || exp <= -0.04) autoDodge = 0.08;
-      else if (exp >= 0.03 || sh >= 0.14) autoDodge = 0.10;
+      else if (exp >= 0.03 || sh >= 0.14) autoDodge = 0.11;
       else autoDodge = 0.09;
     }
 
@@ -97,19 +109,19 @@ window.FILTERS_WEBGL = {
       temp: tempVal,
       skinBright: Number(clamp(src.skinBright, -0.10, 0.40, 0).toFixed(3)),
       skinRosy: Number(clamp(src.skinRosy, -0.15, 0.35, 0).toFixed(3)),
+      skinSoft: Number(safeSoft.toFixed(3)),
       foodWarm: fw,
       foliageGreen: Number(clamp(src.foliageGreen, -0.25, 0.40, 0).toFixed(3)),
       skyBlue: Number(clamp(src.skyBlue, -0.25, 0.40, 0).toFixed(3)),
       sunsetGlow: sun,
-      skinSoft: 0.0,
       sharpness: sharp,
       bwAmount: bw,
       dodgePop: Number(clamp(src.dodgePop !== undefined ? src.dodgePop : autoDodge, 0.0, 0.18, 0).toFixed(3)),
-      bgBlur: 0.0,
+      bgBlur: 0.0, // Tắt 100% làm mờ hậu cảnh
       focusX: Number(clamp(src.focusX, 0.15, 0.85, 0.5).toFixed(3)),
       focusY: Number(clamp(src.focusY, 0.15, 0.85, 0.48).toFixed(3)),
       focusRadius: Number(clamp(src.focusRadius, 0.28, 0.58, 0.34).toFixed(3)),
-      hasPerson: src.hasPerson ? 1 : 0
+      hasPerson: hasPers
     };
   },
 
@@ -124,64 +136,91 @@ window.FILTERS_WEBGL = {
     return true;
   },
 
+  // Cảm biến thông minh 3 vùng: Vùng Trung Tâm (chủ thể) + Vùng Tối + Vùng Sáng Chói + Ám Vàng
   _senseFrame: function (sourceCanvas) {
     this._probeTick = (this._probeTick || 0) + 1;
     if (this._probeTick > 1 && (this._probeTick % 4) !== 0) return this._autoState;
     try {
+      const PW = 24, PH = 42;
       if (!this._probeCanvas) {
         this._probeCanvas = document.createElement('canvas');
-        this._probeCanvas.width = 24;
-        this._probeCanvas.height = 42;
+        this._probeCanvas.width = PW;
+        this._probeCanvas.height = PH;
         this._probeCtx = this._probeCanvas.getContext('2d', { willReadFrequently: true });
       }
       if (!this._probeCtx) return this._autoState;
-      this._probeCtx.drawImage(sourceCanvas, 0, 0, 24, 42);
-      const data = this._probeCtx.getImageData(0, 0, 24, 42).data;
-      const total = 24 * 42;
-      let sumY = 0, brightCnt = 0, yellowSum = 0, neutralCnt = 0;
+      this._probeCtx.drawImage(sourceCanvas, 0, 0, PW, PH);
+      const data = this._probeCtx.getImageData(0, 0, PW, PH).data;
+      const total = PW * PH;
 
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
-        const y = 0.299 * r + 0.587 * g + 0.114 * b;
-        sumY += y;
-        if (y > 0.80) brightCnt++;
-        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-        const sat = mx > 0.01 ? (mx - mn) / mx : 0;
-        if (sat < 0.38 && y > 0.20 && y < 0.88) {
-          yellowSum += ((r - b) * 0.65 + (g - b) * 0.35);
-          neutralCnt++;
+      let sumY = 0, centerY = 0, centerCnt = 0;
+      let darkCnt = 0, brightCnt = 0, yellowSum = 0, neutralCnt = 0;
+
+      for (let py = 0; py < PH; py++) {
+        const inCy = (py >= 6 && py <= 33); // 15%..80% chiều dọc
+        for (let px = 0; px < PW; px++) {
+          const i = (py * PW + px) * 4;
+          const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+          const y = 0.299 * r + 0.587 * g + 0.114 * b;
+          sumY += y;
+          if (y < 0.34) darkCnt++;
+          if (y > 0.78) brightCnt++;
+          if (inCy && px >= 4 && px <= 19) {
+            centerY += y;
+            centerCnt++;
+          }
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          const sat = mx > 0.01 ? (mx - mn) / mx : 0;
+          if (sat < 0.42 && y > 0.18 && y < 0.90) {
+            yellowSum += ((r - b) * 0.65 + (g - b) * 0.35);
+            neutralCnt++;
+          }
         }
       }
 
       const avgY = sumY / total;
+      const avgCenterY = centerCnt > 0 ? (centerY / centerCnt) : avgY;
+      const darkRatio = darkCnt / total;
       const brightRatio = brightCnt / total;
       const avgYellow = neutralCnt > 12 ? (yellowSum / neutralCnt) : 0;
 
       const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-      let tExp = 0, tSh = 0, tHi = 0, tDodge = 0, tTemp = 0;
-      if (avgY < 0.45) {
-        tExp = clamp((0.45 - avgY) * 0.45, 0, 0.10);
-        tSh = clamp((0.45 - avgY) * 0.48, 0, 0.14);
-      } else if (avgY > 0.58) {
-        tExp = -clamp((avgY - 0.58) * 0.25, 0, 0.06);
+      let tExp = 0, tCon = 0, tSh = 0, tHi = 0, tDodge = 0, tTemp = 0, tSkinB = 0;
+
+      // 1. Chủ thể ở giữa tối hoặc nhiều vùng tối -> bù sáng & bóng tối mạnh tay hơn (kể cả khi nền sau sáng)
+      const lackLight = Math.max(0, 0.49 - avgCenterY) + Math.max(0, darkRatio - 0.24) * 0.35;
+      if (lackLight > 0.01) {
+        tExp = clamp(lackLight * 0.42, 0, 0.12);
+        tSh = clamp(lackLight * 0.72, 0, 0.24);
+        tSkinB = clamp(lackLight * 0.45, 0, 0.14);
+        tDodge = clamp(lackLight * 0.20, 0, 0.05);
+        tCon = clamp(lackLight * 0.18, 0, 0.04);
+      } else if (avgY > 0.60) {
+        tExp = -clamp((avgY - 0.60) * 0.28, 0, 0.07);
       }
-      if (brightRatio > 0.14) {
-        tHi = -clamp((brightRatio - 0.14) * 0.85, 0, 0.26);
-        tDodge = -clamp((brightRatio - 0.14) * 0.22, 0, 0.05);
+
+      // 2. Có vùng chói sáng (cửa sổ, tủ kính, ly trắng) -> kéo highlights chống chói
+      if (brightRatio > 0.12) {
+        tHi = -clamp((brightRatio - 0.12) * 0.95, 0, 0.32);
+        tDodge = Math.min(tDodge, 0.02) - clamp((brightRatio - 0.18) * 0.20, 0, 0.04);
       }
-      if (avgYellow > 0.03) {
-        tTemp = -clamp((avgYellow - 0.03) * 1.15, 0, 0.16);
+
+      // 3. Ám vàng đèn quán / tường kem -> tự rút vàng về trắng trong
+      if (avgYellow > 0.025) {
+        tTemp = -clamp((avgYellow - 0.025) * 1.35, 0, 0.20);
       }
 
       const st = this._autoState;
-      const isSceneCut = st.lastLuma < 0 || Math.abs(avgY - st.lastLuma) > 0.18;
-      const alpha = isSceneCut ? 1.0 : 0.18;
-      st.dExp = st.dExp + (tExp - st.dExp) * alpha;
-      st.dSh = st.dSh + (tSh - st.dSh) * alpha;
-      st.dHi = st.dHi + (tHi - st.dHi) * alpha;
-      st.dDodge = st.dDodge + (tDodge - st.dDodge) * alpha;
-      st.dTemp = st.dTemp + (tTemp - st.dTemp) * alpha;
-      st.lastLuma = avgY;
+      const isSceneCut = st.lastCenterY < 0 || Math.abs(avgCenterY - st.lastCenterY) > 0.16;
+      const alpha = isSceneCut ? 1.0 : 0.20;
+      st.dExp += (tExp - st.dExp) * alpha;
+      st.dCon += (tCon - st.dCon) * alpha;
+      st.dSh += (tSh - st.dSh) * alpha;
+      st.dHi += (tHi - st.dHi) * alpha;
+      st.dDodge += (tDodge - st.dDodge) * alpha;
+      st.dTemp += (tTemp - st.dTemp) * alpha;
+      st.dSkinB += (tSkinB - st.dSkinB) * alpha;
+      st.lastCenterY = avgCenterY;
     } catch {}
     return this._autoState;
   },
@@ -234,6 +273,7 @@ window.FILTERS_WEBGL = {
 
         uniform float u_skinBright;
         uniform float u_skinRosy;
+        uniform float u_skinSoft;
         uniform float u_foodWarm;
         uniform float u_foliageGreen;
         uniform float u_skyBlue;
@@ -276,6 +316,35 @@ window.FILTERS_WEBGL = {
         void main() {
           vec3 orig = texture2D(u_tex, v_uv).rgb;
           vec3 col = orig;
+
+          // Mịn da bảo vệ cạnh siêu chặt (chỉ kích hoạt rất nhẹ khi Spa/Chân dung, không làm mờ nét mày/môi/ly)
+          if (u_skinSoft > 0.005) {
+            float sm = computeSkinMask(col);
+            if (sm > 0.04) {
+              vec2 o1 = u_texel * 1.5;
+              vec2 o2 = u_texel * 2.8;
+              vec3 p0 = texture2D(u_tex, clamp(v_uv + vec2( o1.x,  o1.y), 0.001, 0.999)).rgb;
+              vec3 p1 = texture2D(u_tex, clamp(v_uv + vec2(-o1.x,  o1.y), 0.001, 0.999)).rgb;
+              vec3 p2 = texture2D(u_tex, clamp(v_uv + vec2( o1.x, -o1.y), 0.001, 0.999)).rgb;
+              vec3 p3 = texture2D(u_tex, clamp(v_uv + vec2(-o1.x, -o1.y), 0.001, 0.999)).rgb;
+              vec3 p4 = texture2D(u_tex, clamp(v_uv + vec2( o2.x,  0.0), 0.001, 0.999)).rgb;
+              vec3 p5 = texture2D(u_tex, clamp(v_uv + vec2(-o2.x,  0.0), 0.001, 0.999)).rgb;
+              vec3 p6 = texture2D(u_tex, clamp(v_uv + vec2( 0.0,  o2.y), 0.001, 0.999)).rgb;
+              vec3 p7 = texture2D(u_tex, clamp(v_uv + vec2( 0.0, -o2.y), 0.001, 0.999)).rgb;
+              float es = 145.0;
+              float w0 = exp(-dot(p0 - col, p0 - col) * es);
+              float w1 = exp(-dot(p1 - col, p1 - col) * es);
+              float w2 = exp(-dot(p2 - col, p2 - col) * es);
+              float w3 = exp(-dot(p3 - col, p3 - col) * es);
+              float w4 = exp(-dot(p4 - col, p4 - col) * es);
+              float w5 = exp(-dot(p5 - col, p5 - col) * es);
+              float w6 = exp(-dot(p6 - col, p6 - col) * es);
+              float w7 = exp(-dot(p7 - col, p7 - col) * es);
+              float ws = 1.0 + w0 + w1 + w2 + w3 + w4 + w5 + w6 + w7;
+              vec3 sCol = (col + p0*w0 + p1*w1 + p2*w2 + p3*w3 + p4*w4 + p5*w5 + p6*w6 + p7*w7) / ws;
+              col = mix(col, sCol, sm * clamp(u_skinSoft, 0.0, 0.20));
+            }
+          }
 
           // Tầng Làm Nét 2 Tầng (Crisp Detail 1.1px + Độ trong khối Clarity 2.3px)
           if (u_sharpness > 0.01) {
@@ -441,6 +510,7 @@ window.FILTERS_WEBGL = {
         temp: gl.getUniformLocation(prog, 'u_temp'),
         skinBright: gl.getUniformLocation(prog, 'u_skinBright'),
         skinRosy: gl.getUniformLocation(prog, 'u_skinRosy'),
+        skinSoft: gl.getUniformLocation(prog, 'u_skinSoft'),
         foodWarm: gl.getUniformLocation(prog, 'u_foodWarm'),
         foliageGreen: gl.getUniformLocation(prog, 'u_foliageGreen'),
         skyBlue: gl.getUniformLocation(prog, 'u_skyBlue'),
@@ -470,19 +540,23 @@ window.FILTERS_WEBGL = {
 
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     let exp = params.exposure || 0;
+    let con = params.contrast || 0;
     let hi = params.highlights || 0;
     let sh = params.shadows || 0;
     let temp = params.temp || 0;
+    let skinB = params.skinBright || 0;
     let dodge = params.dodgePop || 0;
 
-    // Tự đo sáng, độ chói & độ ám vàng của từng cảnh (trừ Đen trắng & Hoàng hôn)
+    // Tự đo 3 vùng cho mọi video trên catamthanh (trừ Đen trắng & Hoàng hôn)
     if ((params.bwAmount || 0) < 0.5 && (params.sunsetGlow || 0) < 0.15) {
       const auto = this._senseFrame(sourceCanvas);
-      exp = clamp(exp + auto.dExp, -0.25, 0.30);
-      hi = clamp(hi + auto.dHi, -0.80, -0.15);
-      sh = clamp(sh + auto.dSh, 0.0, 0.50);
-      temp = clamp(temp + auto.dTemp, -0.28, 0.25);
-      dodge = clamp(dodge + auto.dDodge, 0.02, 0.16);
+      exp = clamp(exp + auto.dExp, -0.25, 0.32);
+      con = clamp(con + auto.dCon, -0.15, 0.35);
+      hi = clamp(hi + auto.dHi, -0.80, -0.16);
+      sh = clamp(sh + auto.dSh, 0.0, 0.55);
+      temp = clamp(temp + auto.dTemp, -0.32, 0.25);
+      skinB = clamp(skinB + auto.dSkinB, -0.10, 0.40);
+      dodge = clamp(dodge + auto.dDodge, 0.02, 0.17);
     }
 
     const gl = this._gl;
@@ -496,12 +570,13 @@ window.FILTERS_WEBGL = {
     gl.uniform2f(this._locs.texel, 1 / W, 1 / H);
     gl.uniform1f(this._locs.amt, amt);
     gl.uniform1f(this._locs.exposure, exp);
-    gl.uniform1f(this._locs.contrast, params.contrast || 0);
+    gl.uniform1f(this._locs.contrast, con);
     gl.uniform1f(this._locs.highlights, hi);
     gl.uniform1f(this._locs.shadows, sh);
     gl.uniform1f(this._locs.temp, temp);
-    gl.uniform1f(this._locs.skinBright, params.skinBright || 0);
+    gl.uniform1f(this._locs.skinBright, skinB);
     gl.uniform1f(this._locs.skinRosy, params.skinRosy || 0);
+    gl.uniform1f(this._locs.skinSoft, params.skinSoft || 0);
     gl.uniform1f(this._locs.foodWarm, params.foodWarm || 0);
     gl.uniform1f(this._locs.foliageGreen, params.foliageGreen || 0);
     gl.uniform1f(this._locs.skyBlue, params.skyBlue || 0);
