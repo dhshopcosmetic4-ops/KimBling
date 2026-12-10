@@ -1,4 +1,4 @@
-/* cinema-text-studio.js V3 — Full CapCut Pro + Toàn Bộ Hook DNA V2 (Curved, Washi, Underline, Tag, Decor, Word-Pop Từng Từ, 3D, Hollow, Neon Fast, Mixed-Font, 64px To Nét) */
+/* cinema-text-studio.js V3.1 — Full CapCut Pro + Hook DNA V2 (Hook 64px + Phụ Đề Sạch Nét Không Bóng Mờ + Fix Che Thanh Tab) */
 (function () {
   'use strict';
 
@@ -55,6 +55,13 @@
     'lyric-typewriter': '⌨️ Gõ Chữ Mời Bình Luận'
   };
 
+  const SUB_DNA_STYLES = {
+    'dna-clean-outline': '✨ Phụ Đề DNA V2 Sạch Nét (Không Bóng Mờ)',
+    'dna-pastel-pill': '🎀 Phụ Đề Hộp Pastel 1 Màu Phẳng',
+    'dna-torn-washi': '📄 Phụ Đề Giấy Xé + Băng Keo Washi',
+    'app-default': '⚙️ Dùng Phụ Đề Gốc Của App'
+  };
+
   const PALETTES = [
     { name: 'Candy BlackPink', c1: '#FF5CA8', c2: '#F5EE9E', c3: '#F4A7BB', ink: '#160D1E', subBg: '#160D1E', subText: '#FFFDF7' },
     { name: 'Creamy Rose', c1: '#F4A7BB', c2: '#FFFDF7', c3: '#E9D5FF', ink: '#160D1E', subBg: '#F4A7BB', subText: '#160D1E' },
@@ -66,6 +73,7 @@
     aiDesignOn: true,
     aiCopyOn: true,
     cinemaRenderOn: true,
+    subDnaMode: 'dna-clean-outline',
     design: {
       fontPair: 'trendy-genz',
       surface: 'extrude-3d',
@@ -98,7 +106,7 @@
   let lastHookDrawnTs = -1;
   let lastEndDrawnTs = -1;
   let layoutCache = null;
-  let inHookDraw = false, inEndDraw = false, inBorderDraw = false;
+  let inHookDraw = false, inEndDraw = false, inBorderDraw = false, inSubDraw = false;
   let step6TargetEl = null;
 
   function loadState() {
@@ -111,7 +119,8 @@
         if (!ANIM_IN[d.animIn]) d.animIn = 'word-pop';
         if (!ANIM_LOOP[d.animLoop]) d.animLoop = 'sparkle-orbit';
         if (!END_STYLES[d.endStyle]) d.endStyle = 'clean-cinema-float';
-        return { ...DEFAULT_STATE, ...r, design: d, texts: { ...DEFAULT_STATE.texts, ...(r.texts || {}) } };
+        const sm = SUB_DNA_STYLES[r.subDnaMode] ? r.subDnaMode : 'dna-clean-outline';
+        return { ...DEFAULT_STATE, ...r, subDnaMode: sm, design: d, texts: { ...DEFAULT_STATE.texts, ...(r.texts || {}) } };
       }
     } catch {}
     return JSON.parse(JSON.stringify(DEFAULT_STATE));
@@ -145,10 +154,7 @@
           '700 44px "Dancing Script"', '400 40px "Pacifico"', '900 48px "Playfair Display"',
           '700 48px "Space Grotesk"', '800 32px "Be Vietnam Pro"', '700 32px "Mali"'
         ];
-        Promise.all(loads.map(f => document.fonts.load(f).catch(() => {}))).then(() => {
-          layoutCache = null;
-          refreshPreview();
-        });
+        Promise.all(loads.map(f => document.fonts.load(f).catch(() => {}))).then(() => { layoutCache = null; refreshPreview(); });
         document.fonts.ready.then(() => { layoutCache = null; refreshPreview(); });
       }
     } catch {}
@@ -202,7 +208,6 @@
     return sz;
   }
 
-  // TĂNG CỠ CHỮ TO RÕ CHUẨN TIKTOK (64px trên 720p, tự chia tối đa 2 dòng cân xứng)
   function wrapHighlightLines(c, text, fontName, basePx, maxW) {
     const clean = cleanTextStr(text);
     if (!clean) return { lines: [], fontSize: basePx };
@@ -239,14 +244,12 @@
       c.font = `800 ${bSz}px "${fp.sub}", -apple-system, sans-serif`;
       bTotalW = c.measureText(bStr).width;
     }
-    // Chữ highlight TO RÕ: 64*S (1 dòng) / ~56*S (2 dòng)
     const hl = wrapHighlightLines(c, state.texts.highlight, fp.main, Math.round(64 * S), w * 0.86);
     const sStr = cleanTextStr(state.texts.subline);
     const sSz = sStr ? fitFontSize(c, sStr, fp.sub, '700', Math.round(28 * S), w * 0.84) : 0;
     c.font = `700 ${sSz}px "${fp.sub}", -apple-system, sans-serif`;
     const sW = sStr ? c.measureText(sStr).width : 0;
 
-    // Chữ Kết thúc TO RÕ (không khung vuông): 50*S
     const eMain = cleanTextStr(state.texts.endTitle) || 'Mấy bà chấm mấy điểm?';
     const eMainSz = fitFontSize(c, eMain, fp.main, '900', Math.round(50 * S), w * 0.86);
     const eSub = cleanTextStr(state.texts.endSub) || 'Comment bên dưới cho tui biết nha';
@@ -256,7 +259,6 @@
     return layoutCache;
   }
 
-  // VẼ GIẤY XÉ + BĂNG KEO WASHI TỪ HOOK DNA V2 (GIỮ 1 MÀU PASTEL PHẲNG CHO BADGE)
   function drawBadgeBox(c, x, y, w, h, bg, S, styleKind) {
     c.save();
     c.fillStyle = bg;
@@ -283,7 +285,6 @@
     c.restore();
   }
 
-  // VẼ CHỮ UỐN CONG VÒNG CUNG (CURVED TEXT — TỪ HOOK DNA V2)
   function drawCurvedTextLine(c, text, cx, cy, curveVal, fontSize, fontName, surface, pal, globalT, S, isHook) {
     const chars = Array.from(text);
     if (!chars.length || Math.abs(curveVal) < 0.05) {
@@ -331,7 +332,6 @@
     c.restore();
   }
 
-  // BỤI SAO VECTOR QUANH CHỮ (KHÔNG DÙNG STICKER NƠ/TIM -> KHÔNG VI PHẠM LUẬT CẢNH 1)
   function drawVectorSparkles(c, w, cy, t, S) {
     c.save();
     for (let i = 0; i < 8; i++) {
@@ -351,7 +351,6 @@
     c.restore();
   }
 
-  // VẼ ĐA DẠNG CHẤT LIỆU CAPCUT PRO (KHÔNG DÙNG shadowBlur CHẬM MÁY)
   function drawStyledLine(c, text, cx, cy, fontSize, fontName, surface, pal, globalT, S, isOpeningHook) {
     c.save();
     const fp = FONT_PAIRS[state.design.fontPair] || FONT_PAIRS['trendy-genz'];
@@ -360,7 +359,6 @@
     c.textBaseline = 'middle';
     const tw = c.measureText(text).width;
 
-    // 1. Hollow Backdrop (Chữ rỗng tạp chí cỡ đại phía sau lệch nhẹ không che badge)
     if (surface === 'hollow-backdrop') {
       c.save();
       c.font = `900 ${Math.round(fontSize * 1.32)}px "${fontName}", sans-serif`;
@@ -369,8 +367,6 @@
       c.strokeText(text, cx + 6 * S, cy - 8 * S);
       c.restore();
     }
-
-    // 2. Vệt dạ quang sau chữ (Highlighter Bar)
     if (surface === 'highlighter-bar') {
       c.save();
       c.fillStyle = pal.c1;
@@ -378,19 +374,10 @@
       drawBadgeBox(c, cx - tw / 2 - 14 * S, cy - fontSize * 0.42, tw + 28 * S, fontSize * 0.88, pal.c1, S, 'pill');
       c.restore();
     }
-
-    // 3. Neon Bloom giả lập 2 tầng stroke mềm (nhanh gấp 10x shadowBlur, sáng rõ đẹp!)
     if (surface === 'neon-glow-fast') {
-      c.strokeStyle = 'rgba(255, 92, 168, 0.25)';
-      c.lineWidth = 20 * S;
-      c.lineJoin = 'round';
-      c.strokeText(text, cx, cy);
-      c.strokeStyle = 'rgba(245, 238, 158, 0.35)';
-      c.lineWidth = 12 * S;
-      c.strokeText(text, cx, cy);
+      c.strokeStyle = 'rgba(255, 92, 168, 0.25)'; c.lineWidth = 20 * S; c.lineJoin = 'round'; c.strokeText(text, cx, cy);
+      c.strokeStyle = 'rgba(245, 238, 158, 0.35)'; c.lineWidth = 12 * S; c.strokeText(text, cx, cy);
     }
-
-    // 4. 3D Block Extrude dày rõ rệt (6 tầng lệch góc)
     if (surface === 'extrude-3d') {
       for (let d = 7; d >= 1; d--) {
         c.fillStyle = d > 3 ? pal.ink : pal.c1;
@@ -400,23 +387,13 @@
       c.fillStyle = 'rgba(22, 13, 30, 0.6)';
       c.fillText(text, cx + 3 * S, cy + 4 * S);
     }
-
-    // 5. Viền kép tam lớp (Multi-Outline)
     if (surface === 'multi-outline') {
-      c.strokeStyle = pal.c1;
-      c.lineWidth = 14 * S;
-      c.lineJoin = 'round';
-      c.strokeText(text, cx, cy);
-      c.strokeStyle = '#FFFDF7';
-      c.lineWidth = 10 * S;
-      c.strokeText(text, cx, cy);
+      c.strokeStyle = pal.c1; c.lineWidth = 14 * S; c.lineJoin = 'round'; c.strokeText(text, cx, cy);
+      c.strokeStyle = '#FFFDF7'; c.lineWidth = 10 * S; c.strokeText(text, cx, cy);
     }
-    c.strokeStyle = pal.ink;
-    c.lineWidth = 7.5 * S;
-    c.lineJoin = 'round';
+    c.strokeStyle = pal.ink; c.lineWidth = 7.5 * S; c.lineJoin = 'round';
     c.strokeText(text, cx, cy);
 
-    // 6. Mixed-Script (Từ cuối hoặc từ khóa viết bằng font viết tay mềm khác hẳn!)
     if (surface === 'mixed-script') {
       const ws = text.split(' ');
       if (ws.length >= 2) {
@@ -439,37 +416,27 @@
       }
     }
 
-    // 7. Tô ruột chữ (Chỉ Ombre Pastel ở Hook đầu)
     if ((surface === 'pastel-ombre' || surface === 'shining-sweep' || surface === 'extrude-3d') && isOpeningHook) {
       const grad = c.createLinearGradient(cx - tw / 2, cy - fontSize * 0.4, cx + tw / 2, cy + fontSize * 0.4);
-      grad.addColorStop(0, pal.c1);
-      grad.addColorStop(0.5, pal.c2);
-      grad.addColorStop(1, pal.c3);
+      grad.addColorStop(0, pal.c1); grad.addColorStop(0.5, pal.c2); grad.addColorStop(1, pal.c3);
       c.fillStyle = grad;
-    } else if (surface === 'highlighter-bar') {
-      c.fillStyle = '#FFFDF7';
     } else {
       c.fillStyle = '#FFFDF7';
     }
     c.fillText(text, cx, cy);
 
-    // 8. Vệt sáng lướt qua mặt chữ (Shining Sweep)
     if (surface === 'shining-sweep' || state.design.animLoop === 'light-sweep-loop') {
       const cycle = (globalT * 0.78) % 1.4;
       if (cycle <= 1.0) {
         const sx = (cx - tw * 0.6) + cycle * (tw * 1.2);
         const sg = c.createLinearGradient(sx - 34 * S, cy - fontSize * 0.4, sx + 34 * S, cy + fontSize * 0.4);
-        sg.addColorStop(0, 'rgba(255,255,255,0)');
-        sg.addColorStop(0.5, 'rgba(255,255,255,0.9)');
-        sg.addColorStop(1, 'rgba(255,255,255,0)');
-        c.fillStyle = sg;
-        c.fillText(text, cx, cy);
+        sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.9)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = sg; c.fillText(text, cx, cy);
       }
     }
     c.restore();
   }
 
-  // NẢY TỪNG TỪ THẬT SỰ (TỪNG TỪ PHÓNG TO 1.38x -> 1.0x THEO THỨ TỰ)
   function drawWordPopLine(c, lineTxt, cx, cy, fontSize, fontName, surface, pal, inP, lineIdx, totalLines, globalT, S, isHook) {
     const words = lineTxt.split(' ');
     c.save();
@@ -515,10 +482,7 @@
       drawBadgeBox(c, cx - uw / 2, y - 2 * S, uw, 5 * S, g, S, 'pill');
     } else {
       c.strokeStyle = pal.c1; c.lineWidth = 4 * S; c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(cx - uw / 2, y);
-      c.quadraticCurveTo(cx, y + 8 * S, cx + uw / 2, y - 1 * S);
-      c.stroke();
+      c.beginPath(); c.moveTo(cx - uw / 2, y); c.quadraticCurveTo(cx, y + 8 * S, cx + uw / 2, y - 1 * S); c.stroke();
     }
     c.restore();
   }
@@ -526,13 +490,9 @@
   function renderCinemaHookFrame(c, w, h, localT, sceneDur, globalT) {
     if (!state.cinemaRenderOn) return;
     ensureGoogleFonts();
-    const S = w / 720;
-    const d = state.design;
-    const pal = PALETTES[d.paletteIdx % PALETTES.length];
+    const S = w / 720, d = state.design, pal = PALETTES[d.paletteIdx % PALETTES.length];
     const fp = FONT_PAIRS[d.fontPair] || FONT_PAIRS['trendy-genz'];
-    const lay = getCachedLayout(c, w);
-    const cyMain = h * 0.35;
-    const twoLines = lay.hl.lines.length >= 2;
+    const lay = getCachedLayout(c, w), cyMain = h * 0.35, twoLines = lay.hl.lines.length >= 2;
 
     const inP = Math.min(1, Math.max(0, localT / 0.62));
     const outP = sceneDur > 0.6 && localT > sceneDur - 0.22 ? Math.max(0, (sceneDur - localT) / 0.22) : 1;
@@ -545,52 +505,37 @@
       sc = inP < 1 ? (1.85 - 0.85 * easeOutCubic(inP)) : 1;
       if (localT > 0.35 && localT < 0.6) {
         const dc = 1 - (localT - 0.35) / 0.25;
-        shkX = Math.sin(localT * 90) * 3.5 * S * dc;
-        shkY = Math.cos(localT * 78) * 3 * S * dc;
+        shkX = Math.sin(localT * 90) * 3.5 * S * dc; shkY = Math.cos(localT * 78) * 3 * S * dc;
       }
-    } else if (d.animIn === 'spring-pop') {
-      sc = 0.5 + 0.5 * easeOutBack(inP);
-    } else if (d.animIn === 'curve-rise') {
-      yOff = (1 - easeOutCubic(inP)) * 45 * S;
-    }
+    } else if (d.animIn === 'spring-pop') sc = 0.5 + 0.5 * easeOutBack(inP);
+    else if (d.animIn === 'curve-rise') yOff = (1 - easeOutCubic(inP)) * 45 * S;
 
     let rot = (d.tiltDeg || 0) * Math.PI / 180;
-    if (d.animLoop === 'bass-pulse') {
-      sc *= (1 + 0.05 * Math.pow(Math.max(0, Math.sin(globalT * Math.PI * 2.1)), 4));
-    } else if (d.animLoop === 'cute-pendulum') {
-      rot += Math.sin(globalT * 2.5) * 0.03;
-    }
+    if (d.animLoop === 'bass-pulse') sc *= (1 + 0.05 * Math.pow(Math.max(0, Math.sin(globalT * Math.PI * 2.1)), 4));
+    else if (d.animLoop === 'cute-pendulum') rot += Math.sin(globalT * 2.5) * 0.03;
 
     if (d.trailerFlare) drawCrispLightAccent(c, w, cyMain, localT, S);
     if (d.animLoop === 'sparkle-orbit') drawVectorSparkles(c, w, cyMain, globalT, S);
 
-    c.translate(w / 2 + shkX, cyMain + shkY + yOff);
-    c.rotate(rot);
-    c.scale(sc, sc);
-    c.translate(-w / 2, -cyMain);
+    c.translate(w / 2 + shkX, cyMain + shkY + yOff); c.rotate(rot); c.scale(sc, sc); c.translate(-w / 2, -cyMain);
 
     const badgeY = cyMain - (twoLines ? 116 : 92) * S;
     const hlStartY = twoLines ? (cyMain - 28 * S) : cyMain;
     const hlStepY = lay.hl.fontSize * 1.16;
     const subY = cyMain + (twoLines ? 108 : 84) * S;
 
-    // 1. BADGE TRÊN (hỗ trợ Giấy Xé + Washi Tape từ Hook DNA V2)
     if (lay.bStr) {
       const bSlide = d.animIn === 'split-slide' ? (1 - easeOutCubic(inP)) * -100 * S : 0;
       const bw = lay.bTotalW + 38 * S, bh = 38 * S;
       drawBadgeBox(c, w / 2 - bw / 2 + bSlide, badgeY - bh / 2, bw, bh, pal.subBg, S, d.badgeStyle || 'torn-sticker');
       c.font = `800 ${lay.bSz}px "${fp.sub}", -apple-system, sans-serif`;
-      c.fillStyle = pal.subText;
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
+      c.fillStyle = pal.subText; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText(lay.bStr, w / 2 + bSlide, badgeY);
     }
 
-    // 2. HIGHLIGHT CHÍNH (64px To Nét + Word-Pop Từng Từ / Curved Text / 8 Surfaces)
     if (lay.hl.lines.length) {
       for (let i = 0; i < lay.hl.lines.length; i++) {
-        const lineTxt = lay.hl.lines[i];
-        const lineY = hlStartY + i * hlStepY;
+        const lineTxt = lay.hl.lines[i], lineY = hlStartY + i * hlStepY;
         if (d.animIn === 'word-pop') {
           drawWordPopLine(c, lineTxt, w / 2, lineY, lay.hl.fontSize, fp.main, d.surface, pal, inP, i, lay.hl.lines.length, globalT, S, true);
         } else if (d.animIn === 'typewriter') {
@@ -600,8 +545,7 @@
           drawCurvedTextLine(c, lineTxt, w / 2, lineY, d.curved, lay.hl.fontSize, fp.main, d.surface, pal, globalT, S, true);
         } else {
           if (d.animIn === 'highlighter-reveal') {
-            c.save();
-            c.font = `900 ${lay.hl.fontSize}px "${fp.main}", sans-serif`;
+            c.save(); c.font = `900 ${lay.hl.fontSize}px "${fp.main}", sans-serif`;
             const fw = c.measureText(lineTxt).width + 20 * S;
             c.fillStyle = pal.c2; c.globalAlpha *= 0.85;
             c.fillRect(w / 2 - fw / 2, lineY - lay.hl.fontSize * 0.42, fw * easeOutCubic(inP), lay.hl.fontSize * 0.84);
@@ -612,18 +556,13 @@
       }
     }
 
-    // 3. SUBLINE DƯỚI + UNDERLINE STYLE TỪ HOOK DNA V2
     if (lay.sStr) {
       const sSlide = d.animIn === 'split-slide' ? (1 - easeOutCubic(inP)) * 100 * S : 0;
       c.font = `700 ${lay.sSz}px "${fp.sub}", -apple-system, sans-serif`;
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillStyle = 'rgba(22, 13, 30, 0.58)';
-      c.fillText(lay.sStr, w / 2 + sSlide + 2.5 * S, subY + 3 * S);
-      c.strokeStyle = pal.ink; c.lineWidth = 5.5 * S; c.lineJoin = 'round';
-      c.strokeText(lay.sStr, w / 2 + sSlide, subY);
-      c.fillStyle = '#FFFDF7';
-      c.fillText(lay.sStr, w / 2 + sSlide, subY);
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = 'rgba(22, 13, 30, 0.58)'; c.fillText(lay.sStr, w / 2 + sSlide + 2.5 * S, subY + 3 * S);
+      c.strokeStyle = pal.ink; c.lineWidth = 5.5 * S; c.lineJoin = 'round'; c.strokeText(lay.sStr, w / 2 + sSlide, subY);
+      c.fillStyle = '#FFFDF7'; c.fillText(lay.sStr, w / 2 + sSlide, subY);
       drawUnderlineFx(c, d.underlineStyle || 'hand-wave', w / 2 + sSlide, subY + 24 * S, Math.min(w * 0.58, lay.sW * 0.88), pal, inP, S);
     }
     c.restore();
@@ -632,63 +571,176 @@
   function renderCinemaEndFrame(c, w, h, localT, sceneDur, globalT) {
     if (!state.cinemaRenderOn) return;
     ensureGoogleFonts();
-    const S = w / 720;
-    const d = state.design;
-    const pal = PALETTES[d.paletteIdx % PALETTES.length];
+    const S = w / 720, d = state.design, pal = PALETTES[d.paletteIdx % PALETTES.length];
     const fp = FONT_PAIRS[d.fontPair] || FONT_PAIRS['trendy-genz'];
-    const lay = getCachedLayout(c, w);
-    const cy = h * 0.45;
-    const inP = Math.min(1, Math.max(0, localT / 0.48));
+    const lay = getCachedLayout(c, w), cy = h * 0.45, inP = Math.min(1, Math.max(0, localT / 0.48));
     const endStyle = d.endStyle || 'clean-cinema-float';
 
     c.save();
     c.globalAlpha = easeOutCubic(inP);
-
     if (endStyle === 'soft-tilt-title') {
       c.translate(w / 2, cy); c.rotate(-0.025); c.translate(-w / 2, -cy);
       drawCrispLightAccent(c, w, cy - 22 * S, localT, S);
     }
-
     const endSurf = d.surface === 'pastel-ombre' ? 'shining-sweep' : d.surface;
-    if (d.animIn === 'word-pop') {
-      drawWordPopLine(c, lay.eMain, w / 2, cy - 26 * S, lay.eMainSz, fp.main, endSurf, pal, inP, 0, 1, globalT, S, false);
-    } else {
-      drawStyledLine(c, lay.eMain, w / 2, cy - 26 * S, lay.eMainSz, fp.main, endSurf, pal, globalT, S, false);
-    }
+    if (d.animIn === 'word-pop') drawWordPopLine(c, lay.eMain, w / 2, cy - 26 * S, lay.eMainSz, fp.main, endSurf, pal, inP, 0, 1, globalT, S, false);
+    else drawStyledLine(c, lay.eMain, w / 2, cy - 26 * S, lay.eMainSz, fp.main, endSurf, pal, globalT, S, false);
 
-    if (endStyle === 'pastel-underline-cta') {
-      drawUnderlineFx(c, 'glow-bar', w / 2, cy + 12 * S, w * 0.5, pal, inP, S);
-    }
+    if (endStyle === 'pastel-underline-cta') drawUnderlineFx(c, 'glow-bar', w / 2, cy + 12 * S, w * 0.5, pal, inP, S);
 
-    const showLen = (endStyle === 'lyric-typewriter' || endStyle === 'clean-cinema-float')
-      ? Math.max(1, Math.ceil(Math.min(1, localT / 0.78) * lay.eSub.length))
-      : lay.eSub.length;
+    const showLen = (endStyle === 'lyric-typewriter' || endStyle === 'clean-cinema-float') ? Math.max(1, Math.ceil(Math.min(1, localT / 0.78) * lay.eSub.length)) : lay.eSub.length;
     const subTxt = lay.eSub.slice(0, showLen) + (localT < 0.82 && endStyle === 'lyric-typewriter' ? '|' : '');
 
     c.font = `700 ${lay.eSubSz}px "${fp.sub}", -apple-system, sans-serif`;
-    c.textAlign = 'center';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(22, 13, 30, 0.58)'; c.fillText(subTxt, w / 2 + 2.5 * S, cy + 48 * S);
+    c.strokeStyle = pal.ink; c.lineWidth = 5.5 * S; c.lineJoin = 'round'; c.strokeText(subTxt, w / 2, cy + 46 * S);
+    c.fillStyle = pal.c2; c.fillText(subTxt, w / 2, cy + 46 * S);
+    c.restore();
+  }
+
+  // ===== BỘ PHỤ ĐỀ CHUẨN HOOK DNA V2 (SẠCH NÉT, KHÔNG BÓNG MỜ NHÒE, ĐỒNG NHẤT CỠ CHỮ) =====
+  function parseHighlightTokens(rawStr) {
+    const clean = String(rawStr || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const tokens = [];
+    const segs = clean.split(/(\*[^*]+\*)/g);
+    for (const seg of segs) {
+      if (!seg) continue;
+      const isHi = seg.length >= 2 && seg.startsWith('*') && seg.endsWith('*');
+      const txt = isHi ? seg.slice(1, -1) : seg;
+      const words = txt.split(' ').filter(Boolean);
+      for (const w of words) tokens.push({ text: w, hi: isHi });
+    }
+    return tokens;
+  }
+
+  function renderDnaV2SubtitleFrame(c, w, h, seg, localT, sceneDur) {
+    if (window.__KEO_SUB_ON === false) return;
+    if (!seg) return;
+    const raw = String(seg.subTitle || seg.caption || '').trim();
+    if (!raw) return;
+    const subSel = document.getElementById('subStyleSelect');
+    if (subSel && subSel.value === 'none') return;
+
+    ensureGoogleFonts();
+    const S = w / 720;
+    const pal = PALETTES[state.design.paletteIdx % PALETTES.length];
+    const fp = FONT_PAIRS[state.design.fontPair] || FONT_PAIRS['trendy-genz'];
+    const fontName = fp.sub || 'Be Vietnam Pro';
+    const subMode = state.subDnaMode || 'dna-clean-outline';
+
+    // Nếu câu dài > 11 từ, tự tách vế theo dấu phẩy/chấm đều theo thời lượng cảnh
+    let activeText = raw;
+    const allWords = raw.replace(/\*/g, '').split(' ').filter(Boolean);
+    if (allWords.length > 11 && sceneDur > 2.2) {
+      const chunks = raw.split(/[,.;!?]+/).map(x => x.trim()).filter(Boolean);
+      if (chunks.length >= 2) {
+        const idx = Math.min(chunks.length - 1, Math.max(0, Math.floor((localT / Math.max(0.5, sceneDur)) * chunks.length)));
+        activeText = chunks[idx];
+      }
+    }
+
+    const tokens = parseHighlightTokens(activeText);
+    if (!tokens.length) return;
+
+    const posVal = document.getElementById('subPosSelect')?.value || 'bottom';
+    const baseY = posVal === 'top' ? h * 0.21 : (posVal === 'middle' ? h * 0.55 : h * 0.77);
+    const sz = Math.round(28 * S);
+    const maxW = w * 0.84;
+
+    c.save();
+    c.shadowBlur = 0; c.shadowOffsetX = 0; c.shadowOffsetY = 0;
+    c.font = `800 ${sz}px "${fontName}", -apple-system, sans-serif`;
+    const spW = c.measureText(' ').width;
+
+    // Chia tối đa 2 dòng cân đối, đồng nhất cỡ chữ
+    const lines = [[]];
+    let curW = 0;
+    for (const tk of tokens) {
+      const tw = c.measureText(tk.text).width;
+      if (lines[lines.length - 1].length > 0 && curW + spW + tw > maxW && lines.length < 2) {
+        lines.push([tk]);
+        curW = tw;
+      } else {
+        if (lines[lines.length - 1].length > 0) curW += spW;
+        lines[lines.length - 1].push(tk);
+        curW += tw;
+      }
+    }
+
+    const lineWidths = lines.map(ln => ln.reduce((a, t, idx) => a + c.measureText(t.text).width + (idx > 0 ? spW : 0), 0));
+    const maxLineW = Math.max(...lineWidths, 40 * S);
+    const lineH = sz * 1.32;
+    const totalH = lines.length * lineH;
+    const startY = baseY - totalH / 2 + lineH / 2;
+
+    const fadeP = Math.min(1, Math.max(0, localT / 0.16));
+    c.globalAlpha = fadeP;
+
+    // Vẽ hộp nền 1 màu Pastel phẳng nếu chọn chế độ Hộp / Giấy xé Washi
+    if (subMode === 'dna-pastel-pill' || subMode === 'dna-torn-washi') {
+      const padX = 22 * S, padY = 10 * S;
+      drawBadgeBox(c, w / 2 - maxLineW / 2 - padX, startY - lineH / 2 - padY + 4 * S, maxLineW + padX * 2, totalH + padY * 2 - 8 * S, pal.subBg, S, subMode === 'dna-torn-washi' ? 'torn-sticker' : 'pill');
+    }
+
+    c.textAlign = 'left';
     c.textBaseline = 'middle';
-    c.fillStyle = 'rgba(22, 13, 30, 0.58)';
-    c.fillText(subTxt, w / 2 + 2.5 * S, cy + 48 * S);
-    c.strokeStyle = pal.ink; c.lineWidth = 5.5 * S; c.lineJoin = 'round';
-    c.strokeText(subTxt, w / 2, cy + 46 * S);
-    c.fillStyle = pal.c2;
-    c.fillText(subTxt, w / 2, cy + 46 * S);
+    const isDarkBox = (subMode === 'dna-pastel-pill' || subMode === 'dna-torn-washi') && pal.subBg !== '#160D1E' && pal.subBg !== '#1E112A';
+
+    for (let li = 0; li < lines.length; li++) {
+      const ln = lines[li], lw = lineWidths[li];
+      let x = w / 2 - lw / 2;
+      const y = startY + li * lineH;
+      for (let ti = 0; ti < ln.length; ti++) {
+        const tk = ln[ti];
+        c.font = `${tk.hi ? '900' : '800'} ${sz}px "${fontName}", -apple-system, sans-serif`;
+        const wTok = c.measureText(tk.text).width;
+
+        if (subMode === 'dna-clean-outline') {
+          c.fillStyle = 'rgba(22, 13, 30, 0.58)';
+          c.fillText(tk.text, x + 2 * S, y + 2.5 * S);
+          c.strokeStyle = pal.ink;
+          c.lineWidth = 5.8 * S;
+          c.lineJoin = 'round';
+          c.strokeText(tk.text, x, y);
+          c.fillStyle = tk.hi ? '#FF9EC7' : '#FFFDF7';
+          c.fillText(tk.text, x, y);
+        } else {
+          if (!isDarkBox) {
+            c.strokeStyle = '#160D1E'; c.lineWidth = 3 * S; c.lineJoin = 'round';
+            c.strokeText(tk.text, x, y);
+            c.fillStyle = tk.hi ? pal.c2 : pal.subText;
+          } else {
+            c.fillStyle = tk.hi ? '#DB2777' : pal.ink;
+          }
+          c.fillText(tk.text, x, y);
+        }
+        x += wTok + spW;
+      }
+    }
     c.restore();
   }
 
   function getTimeAndScene(args) {
-    let c = null, t = -1;
+    let c = null, t = -1, segArg = null;
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
       if (!c && a && typeof a.save === 'function' && a.canvas) c = a;
       if (t < 0 && typeof a === 'number' && isFinite(a) && a >= 0 && a < 300) t = a;
+      if (!segArg && a && typeof a === 'object' && !a.canvas && (a.subTitle !== undefined || a.dur !== undefined || a.start !== undefined)) segArg = a;
     }
     if (t < 0) { const v = document.querySelector('video'); if (v && isFinite(v.currentTime)) t = v.currentTime; }
     if (t < 0) { try { const st = getApi()?.getStateSummary?.(); if (st && typeof st.currentTime === 'number') t = st.currentTime; } catch {} }
     const p = getPlanRef();
-    let sceneRole = 'body', localT = t, sceneDur = 3;
+    let sceneRole = 'body', localT = t, sceneDur = 3, activeSeg = segArg;
     if (p && p.length && t >= 0) {
+      if (!activeSeg) {
+        for (const s of p) {
+          const stS = Number(s.start || 0), dS = Number(s.dur || 0);
+          if (t >= stS && t <= stS + dS + 0.05) { activeSeg = s; break; }
+        }
+      }
       const s0 = p[0], s0Start = Number(s0.start || 0), s0Dur = Number(s0.dur || 2.8);
       if (t >= s0Start && t <= s0Start + s0Dur + 0.04) { sceneRole = 'hook'; localT = t - s0Start; sceneDur = s0Dur; }
       else if (p.length >= 2) {
@@ -696,7 +748,12 @@
         if (t >= sLStart && t <= sLStart + sLDur + 0.08) { sceneRole = 'end'; localT = t - sLStart; sceneDur = sLDur; }
       }
     }
-    return { c, t, sceneRole, localT, sceneDur };
+    if (activeSeg) {
+      const segS = Number(activeSeg.start || 0);
+      sceneDur = Number(activeSeg.dur || sceneDur);
+      localT = (t >= segS - 0.05 && t <= segS + sceneDur + 0.08) ? Math.max(0, t - segS) : Math.max(0, t);
+    }
+    return { c, t, sceneRole, localT, sceneDur, activeSeg };
   }
 
   function installCanvasHooks() {
@@ -715,6 +772,7 @@
       };
       wH._cinWrap = 1; window.renderHookWithVisualStyle = wH;
     }
+
     if (typeof window.renderScenePosterV2 === 'function' && !window.renderScenePosterV2._cinWrap) {
       const origP = window.renderScenePosterV2;
       const wP = function () {
@@ -730,6 +788,26 @@
       };
       wP._cinWrap = 1; window.renderScenePosterV2 = wP;
     }
+
+    if (typeof window.drawPerBeatSubtitle === 'function' && !window.drawPerBeatSubtitle._cinSubWrap) {
+      const origS = window.drawPerBeatSubtitle;
+      const wS = function () {
+        if (window.__KEO_SUB_ON === false) return;
+        if (inSubDraw) return origS.apply(this, arguments);
+        if (state.subDnaMode !== 'app-default') {
+          const info = getTimeAndScene(arguments);
+          if (info.c && info.activeSeg && (info.activeSeg.subTitle || info.activeSeg.caption)) {
+            inSubDraw = true;
+            try { renderDnaV2SubtitleFrame(info.c, info.c.canvas.width, info.c.canvas.height, info.activeSeg, info.localT, info.sceneDur); return; } finally { inSubDraw = false; }
+          }
+        }
+        return origS.apply(this, arguments);
+      };
+      wS._cinSubWrap = 1;
+      if (origS._kSub) wS._kSub = 1;
+      window.drawPerBeatSubtitle = wS;
+    }
+
     if (typeof window.drawOmbreFrameBorder === 'function' && !window.drawOmbreFrameBorder._cinFb) {
       const origB = window.drawOmbreFrameBorder;
       const wB = function () {
@@ -949,10 +1027,10 @@ LUẬT VIẾT CÓ CẢM XÚC NHƯ NGƯỜI THẬT:
           box.id = 'cinStep5Box';
           box.style.cssText = 'margin:6px 0 8px;padding:8px 10px;border-radius:12px;background:linear-gradient(135deg,#1e112a,#0b1120);border:1.5px solid #ff5ca8;color:#fffdf7;font-size:11.5px;';
           box.innerHTML = `
-            <div style="font-weight:900;color:#f5ee9e;margin-bottom:5px;">🎬 Chế Độ Chữ CapCut Pro &amp; Trailer (Mặc Định AI):</div>
+            <div style="font-weight:900;color:#f5ee9e;margin-bottom:5px;">🎬 Chế Độ Chữ CapCut Pro &amp; Hook DNA V2 (Mặc Định AI):</div>
             <label style="display:flex;align-items:center;gap:6px;margin:0 0 4px;cursor:pointer;">
               <input type="checkbox" id="cinS5DesChk" ${state.aiDesignOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#ff5ca8;" />
-              <span>🤖 AI Tự Đề Xuất Font, Chất Liệu &amp; Hiệu Ứng (Đầu &amp; Cuối)</span>
+              <span>🤖 AI Tự Đề Xuất Font, Chất Liệu &amp; Hiệu Ứng (Đầu, Phụ Đề &amp; Cuối)</span>
             </label>
             <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
               <input type="checkbox" id="cinS5CopyChk" ${state.aiCopyOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#34d399;" />
@@ -1030,11 +1108,21 @@ LUẬT VIẾT CÓ CẢM XÚC NHƯ NGƯỜI THẬT:
     fill('cinPickAnim', ANIM_IN, state.design.animIn);
     fill('cinPickLoop', ANIM_LOOP, state.design.animLoop);
     fill('cinPickEnd', END_STYLES, state.design.endStyle);
+    fill('cinPickSub', SUB_DNA_STYLES, state.subDnaMode || 'dna-clean-outline');
     const cSel = document.getElementById('cinPickCurve');
     if (cSel) cSel.value = String(state.design.curved || 0);
   }
 
+  function fixStickyNavOverlap() {
+    const nb = document.getElementById('ktabNavBar');
+    if (nb && nb.style.position === 'sticky') {
+      nb.style.position = 'relative';
+      nb.style.top = 'auto';
+    }
+  }
+
   function renderPreviewPanel() {
+    fixStickyNavOverlap();
     const rc = document.getElementById('reviewCard'), cv = document.getElementById('previewCanvas');
     if (!rc || !cv) return;
     let panel = document.getElementById('cinPreviewPanel');
@@ -1044,7 +1132,7 @@ LUẬT VIẾT CÓ CẢM XÚC NHƯ NGƯỜI THẬT:
       panel.style.cssText = 'margin:6px auto 8px;padding:9px 10px;max-width:440px;background:#160d1e;border:1.5px solid #f5ee9e;border-radius:13px;color:#fffdf7;font-size:11.5px;';
       panel.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-          <b style="color:#ff9ec7;">🎬 Studio Chữ CapCut Pro (Đầu &amp; Cuối)</b>
+          <b style="color:#ff9ec7;">🎬 Studio Chữ &amp; Phụ Đề Hook DNA V2</b>
           <div style="display:flex;gap:4px;">
             <button type="button" id="cinManToggleBtn" style="width:auto;margin:0;padding:3px 8px;border-radius:99px;background:#1e293b;color:#f5ee9e;border:1px solid #475569;font-size:10.5px;font-weight:800;cursor:pointer;">🎛️ Tự chọn</button>
             <button type="button" id="cinUndoBtn" style="width:auto;margin:0;padding:3px 8px;border-radius:99px;background:#334155;color:#cbd5e1;border:0;font-size:10.5px;font-weight:800;cursor:pointer;">↩️</button>
@@ -1066,6 +1154,7 @@ LUẬT VIẾT CÓ CẢM XÚC NHƯ NGƯỜI THẬT:
             <option value="-0.35">🌈 Uốn Cong Vòm</option>
             <option value="0.35">🥣 Uốn Cong Ngửa</option>
           </select>
+          <select id="cinPickSub" style="grid-column:1/-1;margin:0;padding:5px;font-size:11px;border-radius:7px;background:#1e112a;color:#a7f3d0;border:1px solid #ff5ca8;"></select>
         </div>
         <div id="cinCurStyleLine" style="font-size:10.5px;color:#cbd5e1;margin-bottom:4px;"></div>
         <div id="cin3OptsBox" style="display:none;margin-top:6px;"></div>`;
@@ -1090,10 +1179,11 @@ LUẬT VIẾT CÓ CẢM XÚC NHƯ NGƯỜI THẬT:
         state.design.animLoop = document.getElementById('cinPickLoop').value;
         state.design.endStyle = document.getElementById('cinPickEnd').value;
         state.design.curved = parseFloat(document.getElementById('cinPickCurve').value) || 0;
+        state.subDnaMode = document.getElementById('cinPickSub').value || 'dna-clean-outline';
         state.cinemaRenderOn = true;
         saveState(); syncActiveHookDna(); renderPreviewPanel(); refreshPreview();
       };
-      ['cinPickFont', 'cinPickSurf', 'cinPickAnim', 'cinPickLoop', 'cinPickEnd', 'cinPickCurve'].forEach(id => {
+      ['cinPickFont', 'cinPickSurf', 'cinPickAnim', 'cinPickLoop', 'cinPickEnd', 'cinPickCurve', 'cinPickSub'].forEach(id => {
         document.getElementById(id).onchange = onManChange;
       });
     }
@@ -1107,8 +1197,8 @@ LUẬT VIẾT CÓ CẢM XÚC NHƯ NGƯỜI THẬT:
     if (info) {
       const fp = FONT_PAIRS[state.design.fontPair]?.label || state.design.fontPair;
       const sf = SURFACES[state.design.surface] || state.design.surface;
-      const an = ANIM_IN[state.design.animIn] || state.design.animIn;
-      const nxt = `${fp} • ${sf} • ${an}`;
+      const sb = SUB_DNA_STYLES[state.subDnaMode] || 'DNA V2';
+      const nxt = `${fp} • ${sf} • ${sb}`;
       if (info.textContent !== nxt) info.textContent = nxt;
     }
   }
@@ -1133,6 +1223,7 @@ LUẬT VIẾT CÓ CẢM XÚC NHƯ NGƯỜI THẬT:
     syncActiveHookDna();
     setInterval(() => {
       installCanvasHooks();
+      fixStickyNavOverlap();
       if (!document.getElementById('cinStep5Box') || !document.getElementById('cinS6Badge')) injectStep5And6Ui();
       if (!document.getElementById('cinPreviewPanel')) renderPreviewPanel();
       checkAutoTriggerAfterDirector();
@@ -1162,5 +1253,3 @@ LUẬT VIẾT CÓ CẢM XÚC NHƯ NGƯỜI THẬT:
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
-
-
