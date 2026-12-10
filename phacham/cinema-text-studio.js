@@ -1,4 +1,4 @@
-/* cinema-text-studio.js — Chữ Trailer Rạp Phim & CapCut Pro (Đầu & Cuối • 5 Font Pairs • 8 Surfaces • 7 AnimIn • Bước 5/6/Preview 3 Câu) */
+/* cinema-text-studio.js — Chữ Trailer Rạp Phim & CapCut Pro (Đầu & Cuối • Tự ẩn Mẫu Chữ Hook Bước 5 khi bật AI • 3 Câu Preview) */
 (function () {
   'use strict';
 
@@ -6,10 +6,10 @@
   const RECENT_KEY = 'catamthanh_recent_cinema_combos';
 
   const FONT_PAIRS = {
-    'trailer-cinema': { label: '🎬 Rạp Phim Hoành Tráng', main: 'Oswald', sub: 'Be Vietnam Pro', badgeTrack: 0.22 },
+    'trailer-cinema': { label: '🎬 Rạp Phim Hoành Tráng', main: 'Oswald', sub: 'Be Vietnam Pro', badgeTrack: 0.20 },
     'trendy-genz': { label: '💖 Trendy Gen Z (Đậm + Viết Tay)', main: 'Montserrat', sub: 'Dancing Script', badgeTrack: 0.10 },
     'cute-fb': { label: '🧋 Cute Đồ Ăn / Trà Sữa', main: 'Baloo 2', sub: 'Mali', badgeTrack: 0.06 },
-    'luxury-chill': { label: '🌸 Spa / Cafe Chill Sang', main: 'Playfair Display', sub: 'Be Vietnam Pro', badgeTrack: 0.18 },
+    'luxury-chill': { label: '🌸 Spa / Cafe Chill Sang', main: 'Playfair Display', sub: 'Be Vietnam Pro', badgeTrack: 0.16 },
     'blackpink-chic': { label: '⚡ BlackPink Chic Cá Tính', main: 'Space Grotesk', sub: 'Montserrat', badgeTrack: 0.14 }
   };
 
@@ -85,7 +85,6 @@
   let lastAutoPlanSig = '';
   let lastHookDrawnTs = -1;
   let lastEndDrawnTs = -1;
-  let hooksWrapped = false;
 
   function loadState() {
     try {
@@ -165,7 +164,6 @@
     } catch {}
   }
 
-  // ===== ENGINE VẼ CHỮ TRAILER & CAPCUT PRO TRÊN CANVAS 2D =====
   function easeOutBack(x) {
     const c1 = 1.70158, c3 = c1 + 1;
     return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
@@ -182,26 +180,6 @@
     return sz;
   }
 
-  function drawTrackedText(c, text, cx, cy, trackingPx, fillFn, strokeCol, strokeW) {
-    if (!trackingPx) {
-      if (strokeW > 0) { c.strokeStyle = strokeCol; c.lineWidth = strokeW; c.lineJoin = 'round'; c.strokeText(text, cx, cy); }
-      fillFn(cx, cy);
-      return;
-    }
-    const chars = Array.from(text);
-    const widths = chars.map(ch => c.measureText(ch).width);
-    const totalW = widths.reduce((a, b) => a + b, 0) + trackingPx * Math.max(0, chars.length - 1);
-    let x = cx - totalW / 2;
-    c.textAlign = 'left';
-    for (let i = 0; i < chars.length; i++) {
-      const ch = chars[i];
-      if (strokeW > 0) { c.strokeStyle = strokeCol; c.lineWidth = strokeW; c.lineJoin = 'round'; c.strokeText(ch, x, cy); }
-      fillFn(x, cy, widths[i]);
-      x += widths[i] + trackingPx;
-    }
-    c.textAlign = 'center';
-  }
-
   function drawWashiPill(c, x, y, w, h, bg, S, torn) {
     c.save();
     c.fillStyle = bg;
@@ -215,16 +193,11 @@
       const teeth = 8;
       c.moveTo(x, y);
       c.lineTo(x + w, y);
-      for (let i = 0; i <= teeth; i++) {
-        c.lineTo(x + w + (i % 2 === 0 ? 3 * S : -2 * S), y + (h * i) / teeth);
-      }
+      for (let i = 0; i <= teeth; i++) c.lineTo(x + w + (i % 2 === 0 ? 3 * S : -2 * S), y + (h * i) / teeth);
       c.lineTo(x, y + h);
-      for (let i = teeth; i >= 0; i--) {
-        c.lineTo(x + (i % 2 === 0 ? -3 * S : 2 * S), y + (h * i) / teeth);
-      }
+      for (let i = teeth; i >= 0; i--) c.lineTo(x + (i % 2 === 0 ? -3 * S : 2 * S), y + (h * i) / teeth);
       c.closePath();
       c.fill();
-      // Miếng băng keo Washi nhỏ ở góc trên
       c.fillStyle = 'rgba(245, 238, 158, 0.78)';
       c.translate(x + w * 0.5, y);
       c.rotate(-0.08);
@@ -280,7 +253,6 @@
     c.textBaseline = 'middle';
     const tw = c.measureText(text).width;
 
-    // 1. Hollow Backdrop (Chữ rỗng tạp chí khổng lồ phía sau)
     if (surface === 'hollow-backdrop') {
       c.save();
       c.font = `900 ${Math.round(fontSize * 1.48)}px "${fontName}", sans-serif`;
@@ -289,16 +261,12 @@
       c.strokeText(text, cx, cy - 6 * S);
       c.restore();
     }
-
-    // 2. 3D Block Extrude (Chữ 3D nổi khối 5 tầng)
     if (surface === 'extrude-3d') {
       for (let d = 6; d >= 1; d--) {
         c.fillStyle = d > 3 ? pal.ink : pal.c1;
         c.fillText(text, cx + d * 1.3 * S, cy + d * 1.5 * S);
       }
     }
-
-    // 3. Glassmorphism / Torn Washi backdrop box
     if (surface === 'glass-badge' || surface === 'torn-washi') {
       const boxBg = surface === 'glass-badge' ? 'rgba(22, 13, 30, 0.62)' : pal.c3;
       drawWashiPill(c, cx - tw / 2 - 18 * S, cy - fontSize * 0.68, tw + 36 * S, fontSize * 1.36, boxBg, S, surface === 'torn-washi');
@@ -308,8 +276,6 @@
         c.strokeRect(cx - tw / 2 - 18 * S, cy - fontSize * 0.68, tw + 36 * S, fontSize * 1.36);
       }
     }
-
-    // 4. Neon Bloom Glow
     if (surface === 'neon-bloom' || surface === 'shining-sweep') {
       c.shadowColor = pal.c1;
       c.shadowBlur = (surface === 'neon-bloom' ? 22 : 12) * S;
@@ -318,8 +284,6 @@
       c.shadowBlur = 8 * S;
       c.shadowOffsetY = 3 * S;
     }
-
-    // 5. Viền kép sắc nét (Multi-Outline)
     if (surface === 'multi-outline') {
       c.strokeStyle = pal.c1;
       c.lineWidth = 12 * S;
@@ -331,7 +295,6 @@
     c.lineJoin = 'round';
     c.strokeText(text, cx, cy);
 
-    // 6. Tô ruột chữ (Chỉ Ombre 2-3 màu Pastel ở Hook mở đầu theo đúng luật app!)
     if ((surface === 'pastel-ombre' || surface === 'shining-sweep') && isOpeningHook) {
       const grad = c.createLinearGradient(cx - tw / 2, cy - fontSize * 0.4, cx + tw / 2, cy + fontSize * 0.4);
       grad.addColorStop(0, pal.c1);
@@ -345,7 +308,6 @@
     }
     c.fillText(text, cx, cy);
 
-    // 7. Shining Sweep / Light Sweep Loop (Vệt sáng trắng xéo lướt mặt chữ kiểu CapCut Shine)
     if (surface === 'shining-sweep' || state.design.animLoop === 'light-sweep-loop') {
       const cycle = (globalT * 0.75) % 1.4;
       if (cycle <= 1.0) {
@@ -371,14 +333,12 @@
     const fp = FONT_PAIRS[d.fontPair] || FONT_PAIRS['trailer-cinema'];
     const cyMain = h * 0.33;
 
-    // Tính tiến trình animIn (0..1 trong 0.55s) & animOut (cuối cảnh 0.25s)
     const inP = Math.min(1, Math.max(0, localT / 0.55));
     const outP = sceneDur > 0.6 && localT > sceneDur - 0.25 ? Math.max(0, (sceneDur - localT) / 0.25) : 1;
 
     c.save();
     c.globalAlpha = Math.min(1, inP * 1.8) * outP;
 
-    // Micro-shake điện ảnh ở 0.18s đầu nếu dùng trailer-zoom-slam
     let shkX = 0, shkY = 0, sc = 1;
     if (d.animIn === 'trailer-zoom-slam') {
       sc = inP < 1 ? (2.15 - 1.15 * easeOutCubic(inP)) : 1;
@@ -394,7 +354,6 @@
       sc = 1.08 - 0.08 * easeOutCubic(inP);
     }
 
-    // Bass Pulse / Pendulum Loop
     let rot = (d.tiltDeg || 0) * Math.PI / 180;
     if (d.animLoop === 'bass-pulse') {
       sc *= (1 + 0.045 * Math.pow(Math.max(0, Math.sin(globalT * Math.PI * 2.1)), 4));
@@ -402,7 +361,6 @@
       rot += Math.sin(globalT * 2.6) * 0.032;
     }
 
-    // Tia sáng Lens Flare kiểu rạp phim
     if (d.trailerFlare) {
       drawAnamorphicFlare(c, w, h, cyMain, localT, S);
       drawVectorSparkleDust(c, w, cyMain, globalT, S);
@@ -413,35 +371,29 @@
     c.scale(sc, sc);
     c.translate(-w / 2, -cyMain);
 
-    // 1. BADGE TRÊN (giãn chữ rộng kiểu Poster Trailer)
     if (tx.badge) {
       const bSlide = d.animIn === 'split-slide' ? (1 - easeOutCubic(inP)) * -120 * S : 0;
-      c.save();
-      const bSz = fitFontSize(c, tx.badge.toUpperCase(), fp.sub, '800', 22 * S, w * 0.78);
-      c.font = `800 ${bSz}px "${fp.sub}", sans-serif`;
-      const bw = c.measureText(tx.badge.toUpperCase()).width + 38 * S;
-      drawWashiPill(c, w / 2 - bw / 2 + bSlide, cyMain - 66 * S, bw, 36 * S, pal.subBg, S, d.surface === 'torn-washi');
-      c.fillStyle = pal.subText;
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      drawTrackedText(c, tx.badge.toUpperCase(), w / 2 + bSlide, cyMain - 48 * S, bSz * (fp.badgeTrack || 0.14), (x, y) => c.fillText(tx.badge.toUpperCase()[0] ? '' : '', x, y), '', 0);
-      // Vẽ tracked char chuẩn
-      c.restore();
+      const bStr = tx.badge.toUpperCase();
+      const bSz = fitFontSize(c, bStr, fp.sub, '800', 22 * S, w * 0.78);
       c.save();
       c.font = `800 ${bSz}px "${fp.sub}", sans-serif`;
-      c.fillStyle = pal.subText;
-      c.textBaseline = 'middle';
-      const chars = Array.from(tx.badge.toUpperCase());
       const trk = bSz * (fp.badgeTrack || 0.12);
+      const chars = Array.from(bStr);
       const ws = chars.map(ch => c.measureText(ch).width);
       const tot = ws.reduce((a, b) => a + b, 0) + trk * Math.max(0, chars.length - 1);
-      let bx = w / 2 - tot / 2 + bSlide;
+      const bw = tot + 38 * S;
+      drawWashiPill(c, w / 2 - bw / 2 + bSlide, cyMain - 66 * S, bw, 36 * S, pal.subBg, S, d.surface === 'torn-washi');
+      c.fillStyle = pal.subText;
+      c.textBaseline = 'middle';
       c.textAlign = 'left';
-      for (let i = 0; i < chars.length; i++) { c.fillText(chars[i], bx, cyMain - 48 * S); bx += ws[i] + trk; }
+      let bx = w / 2 - tot / 2 + bSlide;
+      for (let i = 0; i < chars.length; i++) {
+        c.fillText(chars[i], bx, cyMain - 48 * S);
+        bx += ws[i] + trk;
+      }
       c.restore();
     }
 
-    // 2. CỤM HIGHLIGHT CHÍNH (hỗ trợ Word-Pop, Typewriter, Highlighter Reveal)
     if (tx.highlight) {
       let hlText = tx.highlight;
       if (d.animIn === 'word-pop') {
@@ -466,7 +418,6 @@
       renderMainStyledText(c, hlText, w / 2, cyMain, hSz, fp.main, d.surface, pal, localT, globalT, S, true);
     }
 
-    // 3. SUBLINE DƯỚI + GẠCH CHÂN VẼ TAY
     if (tx.subline) {
       const sSlide = d.animIn === 'split-slide' ? (1 - easeOutCubic(inP)) * 120 * S : 0;
       const sSz = fitFontSize(c, tx.subline, fp.sub, '700', 28 * S, w * 0.82);
@@ -481,7 +432,6 @@
       c.fillStyle = '#FFFDF7';
       c.fillText(tx.subline, w / 2 + sSlide, cyMain + 56 * S);
 
-      // Gạch chân vẽ tay động
       const uw = Math.min(w * 0.62, c.measureText(tx.subline).width * 0.9) * easeOutCubic(inP);
       c.strokeStyle = pal.c1;
       c.lineWidth = 3.5 * S;
@@ -491,7 +441,6 @@
       c.stroke();
       c.restore();
     }
-
     c.restore();
   }
 
@@ -510,7 +459,6 @@
     c.globalAlpha = easeOutCubic(inP);
 
     if (endStyle === 'trailer-end-title') {
-      // Thanh điện ảnh mờ rạp phim trên dưới nhẹ nhàng
       const barH = 54 * S * easeOutCubic(inP);
       c.fillStyle = 'rgba(22, 13, 30, 0.72)';
       c.fillRect(0, 0, w, barH);
@@ -528,7 +476,6 @@
       }
     }
 
-    // Câu hỏi kết chính (dùng 1 màu phẳng dịu mắt đúng luật thân/kết, có hiệu ứng sáng quét/typewriter)
     const eMain = tx.endTitle || 'BẠN CHẤM MẤY ĐIỂM?';
     const eSub = tx.endSub || 'Comment ngay bên dưới nha 👇';
     const mSz = fitFontSize(c, eMain, fp.main, '900', 40 * S, w * 0.78);
@@ -544,7 +491,6 @@
       c.fillText(eMain, w / 2, cy - 8 * S);
     }
 
-    // Dòng phụ kết thúc kiểu Typewriter gõ chữ
     const showLen = Math.max(1, Math.ceil(Math.min(1, localT / 0.85) * eSub.length));
     const subTyped = eSub.slice(0, showLen) + (localT < 0.9 ? '|' : '');
     const sSz = fitFontSize(c, eSub, fp.sub, '700', 24 * S, w * 0.76);
@@ -561,7 +507,6 @@
     c.restore();
   }
 
-  // ===== ĐẤU NỐI VÀO HOOK RENDER & END POSTER CỦA APP =====
   function getTimeAndScene(args) {
     let c = null, t = -1;
     for (let i = 0; i < args.length; i++) {
@@ -651,7 +596,6 @@
     }
   }
 
-  // ===== BỘ NÃO AI ART DIRECTOR & COPYWRITER (5 LUẬT VÀNG + 3 PHƯƠNG ÁN) =====
   async function callCinemaGemini(promptText) {
     const api = getApi(), keys = api?.getGeminiKeys ? api.getGeminiKeys() : [];
     if (!keys.length) return null;
@@ -778,11 +722,8 @@ Trả JSON thuần: {"options":[{"styleName":"...","badge":"...","highlight":"..
           { styleName: '⚡ Điện Ảnh Cao Trào', badge: 'SIÊU PHẨM MỚI LỘ DIỆN', highlight: 'ĐỈNH NÓC KỊCH TRẦN', subline: 'Đừng xem lúc đói kẻo chịu hổng nổi đâu nha 🔥', endTitle: 'BẠN CHỌN TEAM NÀO?', endSub: 'Bình luận phía dưới cho tui biết nha 💬' }
         ];
       }
-      if (applyFirstImmediately && opts[0]) {
-        applyTextOption(opts[0], false);
-      } else {
-        render3OptionsBox(opts);
-      }
+      if (applyFirstImmediately && opts[0]) applyTextOption(opts[0], false);
+      else render3OptionsBox(opts);
       return opts;
     } finally {
       busyAi = false; updatePreviewButtonsState();
@@ -804,51 +745,83 @@ Trả JSON thuần: {"options":[{"styleName":"...","badge":"...","highlight":"..
     if (showToast) window.KEO_ASSISTANT?.notify?.('✍️ Đã áp dụng câu Hook & Kết mới!', state.texts.highlight, { durationMs: 3000 });
   }
 
-  // ===== GẮN GIAO DIỆN BƯỚC 5, BƯỚC 6 & PREVIEW =====
+  function toggleOldHookSelectInStep5() {
+    const hideOld = !!(state.aiDesignOn || state.aiCopyOn);
+    const labels = document.querySelectorAll('label, span, div, b');
+    for (const lb of labels) {
+      const t = (lb.textContent || '').trim();
+      if (t.length < 40 && t.indexOf('Mẫu Chữ Hook') >= 0) {
+        const fieldBox = lb.parentElement;
+        if (fieldBox && fieldBox.querySelector('select')) {
+          fieldBox.style.display = hideOld ? 'none' : '';
+        }
+      }
+    }
+  }
+
   function injectStep5And6Ui() {
-    // Tìm ô Mẫu Chữ Hook ở Bước 5
-    const allDivs = document.querySelectorAll('div, section');
-    for (const el of allDivs) {
-      const tx = el.textContent || '';
-      if (tx.indexOf('BƯỚC 5') >= 0 && tx.indexOf('Mẫu Chữ Hook') >= 0 && el.querySelector('select') && !document.getElementById('cinStep5Box')) {
-        const box = document.createElement('div');
-        box.id = 'cinStep5Box';
-        box.style.cssText = 'margin:8px 0 4px;padding:8px 10px;border-radius:12px;background:linear-gradient(135deg,#1e112a,#0b1120);border:1.5px solid #ff5ca8;color:#fffdf7;font-size:11.5px;';
-        box.innerHTML = `
-          <div style="font-weight:900;color:#f5ee9e;margin-bottom:5px;">🎬 Chế Độ Trailer Rạp Phim (Mặc Định AI):</div>
-          <label style="display:flex;align-items:center;gap:6px;margin:0 0 4px;cursor:pointer;">
-            <input type="checkbox" id="cinS5DesChk" ${state.aiDesignOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#ff5ca8;" />
-            <span>🤖 AI Tự Đề Xuất Kiểu Chữ, Mẫu &amp; Hiệu Ứng (Đầu &amp; Cuối)</span>
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
-            <input type="checkbox" id="cinS5CopyChk" ${state.aiCopyOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#34d399;" />
-            <span>✍️ AI Tự Phối Tiêu Đề Hook &amp; Kết Theo SP + Kịch Bản</span>
-          </label>`;
-        const sel = el.querySelector('select');
-        const targetCard = sel ? (sel.closest('.card, div[style*="border"]') || sel.parentNode) : el;
-        targetCard.parentNode.insertBefore(box, targetCard);
-        document.getElementById('cinS5DesChk').onchange = (e) => { state.aiDesignOn = e.target.checked; saveState(); updateStep6SummaryLine(); };
-        document.getElementById('cinS5CopyChk').onchange = (e) => { state.aiCopyOn = e.target.checked; saveState(); updateStep6SummaryLine(); };
+    const labels = document.querySelectorAll('label, span, div, b');
+    for (const lb of labels) {
+      const t = (lb.textContent || '').trim();
+      if (t.length < 40 && t.indexOf('Mẫu Chữ Hook') >= 0) {
+        const fieldBox = lb.parentElement;
+        const gridBox = fieldBox ? fieldBox.parentElement : null;
+        if (!gridBox || !gridBox.querySelector('select')) continue;
+
+        let pWalk = gridBox, inStep5 = false;
+        for (let k = 0; k < 5 && pWalk; k++) {
+          const ptx = pWalk.textContent || '';
+          if (ptx.indexOf('BƯỚC 5') >= 0 && ptx.indexOf('BƯỚC 6') < 0) { inStep5 = true; break; }
+          if (ptx.indexOf('BƯỚC 5') >= 0 && pWalk.querySelectorAll('select').length >= 3) { inStep5 = true; break; }
+          pWalk = pWalk.parentElement;
+        }
+        if (!inStep5) continue;
+
+        if (!document.getElementById('cinStep5Box')) {
+          const box = document.createElement('div');
+          box.id = 'cinStep5Box';
+          box.style.cssText = 'margin:6px 0 8px;padding:8px 10px;border-radius:12px;background:linear-gradient(135deg,#1e112a,#0b1120);border:1.5px solid #ff5ca8;color:#fffdf7;font-size:11.5px;';
+          box.innerHTML = `
+            <div style="font-weight:900;color:#f5ee9e;margin-bottom:5px;">🎬 Chế Độ Trailer Rạp Phim (Mặc Định AI):</div>
+            <label style="display:flex;align-items:center;gap:6px;margin:0 0 4px;cursor:pointer;">
+              <input type="checkbox" id="cinS5DesChk" ${state.aiDesignOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#ff5ca8;" />
+              <span>🤖 AI Tự Đề Xuất Kiểu Chữ, Mẫu &amp; Hiệu Ứng (Đầu &amp; Cuối)</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+              <input type="checkbox" id="cinS5CopyChk" ${state.aiCopyOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#34d399;" />
+              <span>✍️ AI Tự Phối Tiêu Đề Hook &amp; Kết Theo SP + Kịch Bản</span>
+            </label>`;
+          gridBox.parentNode.insertBefore(box, gridBox);
+          document.getElementById('cinS5DesChk').onchange = (e) => { state.aiDesignOn = e.target.checked; saveState(); toggleOldHookSelectInStep5(); updateStep6SummaryLine(); };
+          document.getElementById('cinS5CopyChk').onchange = (e) => { state.aiCopyOn = e.target.checked; saveState(); toggleOldHookSelectInStep5(); updateStep6SummaryLine(); };
+        }
         break;
       }
     }
+    toggleOldHookSelectInStep5();
     updateStep6SummaryLine();
   }
 
   function updateStep6SummaryLine() {
-    const divs = document.querySelectorAll('div, p, li');
-    for (const el of divs) {
+    const all = document.querySelectorAll('div, p, li, span');
+    let target = null;
+    for (const el of all) {
       const tx = el.textContent || '';
-      if (tx.indexOf('5. Phong cách đã khóa:') >= 0 && el.children.length <= 4 && !document.getElementById('cinS6Badge')) {
-        const sp = document.createElement('div');
-        sp.id = 'cinS6Badge';
-        sp.style.cssText = 'margin-top:4px;color:#f5ee9e;font-weight:800;font-size:11px;';
-        el.appendChild(sp);
+      if (tx.indexOf('5. Phong cách đã khóa:') >= 0 && tx.length < 450) {
+        if (!target || tx.length < (target.textContent || '').length) target = el;
       }
+    }
+    if (target && !document.getElementById('cinS6Badge')) {
+      const sp = document.createElement('div');
+      sp.id = 'cinS6Badge';
+      sp.style.cssText = 'margin-top:4px;color:#f5ee9e;font-weight:800;font-size:11px;';
+      target.appendChild(sp);
     }
     const b = document.getElementById('cinS6Badge');
     if (b) {
-      b.textContent = `🎬 Trailer AI: ${(state.aiDesignOn ? 'BẬT Đề xuất Kiểu/Hiệu ứng' : 'Tắt')} • ${(state.aiCopyOn ? 'BẬT Phối Hook theo SP' : 'Tắt')}`;
+      b.textContent = (state.aiDesignOn || state.aiCopyOn)
+        ? `🎬 Trailer AI đang nắm quyền thay Mẫu cũ: ${(state.aiDesignOn ? 'BẬT Đề xuất Kiểu/Hiệu ứng' : 'Tắt')} • ${(state.aiCopyOn ? 'BẬT Phối Hook theo SP' : 'Tắt')}`
+        : '🎨 Đang dùng Mẫu Chữ Hook chọn tay ở Bước 5';
     }
   }
 
@@ -926,7 +899,6 @@ Trả JSON thuần: {"options":[{"styleName":"...","badge":"...","highlight":"..
     }
   }
 
-  // ===== TỰ KÍCH HOẠT KHI AI SIÊU EDITOR DỰNG XONG KỊCH BẢN =====
   async function checkAutoTriggerAfterDirector() {
     const p = getPlanRef();
     const rc = document.getElementById('reviewCard');
