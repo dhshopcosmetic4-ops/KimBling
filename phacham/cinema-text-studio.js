@@ -730,15 +730,19 @@ Trả JSON thuần: {"options":[{"styleName":"...","badge":"...","highlight":"..
     }
   }
 
+  function cleanHookStars(s) {
+    return String(s || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+  }
+
   function applyTextOption(opt, showToast = true) {
     if (!opt) return;
     undoStack.push(JSON.parse(JSON.stringify(state)));
     state.texts = {
-      badge: String(opt.badge || '').trim(),
-      highlight: String(opt.highlight || '').trim(),
-      subline: String(opt.subline || '').trim(),
-      endTitle: String(opt.endTitle || '').trim(),
-      endSub: String(opt.endSub || '').trim()
+      badge: cleanHookStars(opt.badge),
+      highlight: cleanHookStars(opt.highlight),
+      subline: cleanHookStars(opt.subline),
+      endTitle: cleanHookStars(opt.endTitle),
+      endSub: cleanHookStars(opt.endSub)
     };
     state.cinemaRenderOn = true;
     saveState(); syncActiveHookDna(); renderPreviewPanel(); refreshPreview();
