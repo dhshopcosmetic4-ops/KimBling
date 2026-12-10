@@ -1,0 +1,63 @@
+# HANDOFF SPEC V2 — AI STUDIO PRO (KimBling/phacham)
+
+## 1. KIẾN TRÚC & CÁC FILE ĐANG CHẠY TRÊN GITHUB (`dhshopcosmetic4-ops/phacham`)
+Ứng dụng dựng video dọc TikTok/Reels (720×1280 Preview / 1080×1920 Export MP4 bằng `mediabunny@1.66.4`) chạy thuần trình duyệt cho **iPhone Safari**, đồng bộ Google Sheet `"Lamvideo"` qua Google Apps Script (`Code.gs`).
+
+### Các file chính cùng cấp thư mục:
+1. `catamthanh.html`: Lõi app (Video/Audio Queue, `analyzeAudioMetrics`, `extractSamplesSinglePass`, Đạo diễn AI, Hook DNA V2 `window.ACTIVE_HOOK_DNA`, 11 SFX 48kHz, Canvas renderer `drawSourceToFrame`, `renderHookWithVisualStyle`, `renderScenePosterV2`, `drawPerBeatSubtitle`, `drawOmbreFrameBorder`, Export MP4, `window.STUDIO_API`, `WAKE_LOCK_MGR`).
+2. `Code.gs` (GAS đã nâng cấp):
+   - Tab `KhoCongThuc` (600 mẫu chia 5 ngăn, gồm ~48 bài `type: "music_item"` trong Kho Nhạc Tủ).
+   - Tab `KeoTroLy`: Đã nâng cấp **Sheet-First SSOT + Atomic `keoOp`** (trong `LockService`: `upsertPatches`, `togglePatches`, `deletePatch`, `addRule`, `deleteRule`, `replaceRules`, `updateTaste`, `setTitlesPack`, `mergeStickerNotes`), hỗ trợ chép/xóa từng dòng `patch_*` / `rule_*` trực tiếp trên Sheet (không đè trùng key, `rule_*` gõ tiếng Việt thường không cần ngoặc kép JSON), và chốt chặn chống ghi đè rỗng `keoSave`.
+3. `keo-assistant.js` (**Não Kẹo V2.2**):
+   - Đồng bộ 1 chiều từ Sheet `KeoTroLy` khi khởi động (bỏ hẳn logic `localTs > remoteTs` đẩy đè Sheet khi Safari xóa cache lúc 24h đêm).
+   - Tự sao lưu/phục hồi `sheetUrl` qua IndexedDB `KeoUrlBackupDB` + biến `DEFAULT_SHEET_URL` ở đầu file (nhớ điền link WebApp `Code.gs` vào `DEFAULT_SHEET_URL`).
+   - Tự tin cậy chạy lại `run_js` patch tải từ Sheet chính chủ.
+   - Đã mở rộng tool qua `registerTool` / `unregisterTool`.
+4. `cinema-text-studio.js` (**V2** — đang nạp qua patch `load_cinema_text_studio_v1`):
+   - Gắn 2 công tắc mặc định BẬT ở **Bước 5** và tự động ẩn dropdown `🎨 Mẫu Chữ Hook` cũ (Mẫu 9) khi AI bật để không đá nhau.
+   - Tự động chạy khi **Bước 6 (`🤖 AI Siêu Editor Bắt Đầu Dựng Video`)** dựng xong `plan`, hiển thị trên Preview với 2 nút tách biệt: **`🎨 AI Đổi Kiểu & Hiệu Ứng`** (giữ nguyên chữ) vs **`✍️ AI Viết Lại 3 Câu Tự Nhiên`** (danh sách 3 phương án gồm cả Mở đầu & Kết thúc không khung vuông, kèm Hoàn tác).
+5. `audio-director.js` (đang nạp qua patch `keo_audio_director_step3_v1`):
+   - Kho Âm Thanh Đa Nguồn ở **Bước 3**: tự nạp `./audio/catalog.json` (9 bài) + 6 SFX điện ảnh tổng hợp (`braam`, `riser`, `boom`, `whoosh`, `sparkle`, `vinyl`) + thêm từ link TikTok (`tikwm`) + thêm từ iPhone (lưu `IndexedDB` `KeoAudioVaultDB`), nút `[✕]` xóa được mọi bài, ô nhập số giây (`#kadDurInp`), cắt khoảng lặng đầu/đuôi (`getActiveRange`), tự phối & tự bấm `Chốt Đoạn Nhạc` khi Bước 4 ra kịch bản (`4. Kịch bản: ✅ Đã duyệt`).
+6. Thư mục `./audio/` (cùng cấp `catamthanh.html`): `catalog.json` + 9 file `.wav`:
+   - Hook (3): `hook_01_conan.wav`, `hook_02_blake.wav`, `hook_03_molten_core.wav`
+   - BGM (6): `bgm_01_funny_song.wav`, `bgm_02_kinh_van_hoa.wav`, `bgm_03_cute_cover.wav`, `bgm_04_subway_surfers.wav`, `bgm_05_little_things.wav`, `bgm_06_vanitosa.wav`
+7. Module JS gốc khác: `fx-studio.js`, `hook-templates.js`, `ai-presets.js`, `visualizer.js`, `motion-effects.js`, `filters-webgl.js`.
+
+## 2. CÁC BẢN VÁ (`appPatches` trên `KeoTroLy`) ĐANG HOẠT ĐỘNG
+- Hệ thống gốc của chủ app: `boss_director_flow_v1` (UI Bước 1–6 mới + nút `🤖 AI Siêu Editor Bắt Đầu Dựng Video`), `gpu4_tuner_lab_v1` (`🎨 GPU 4K Pro V2` có Wake Lock riêng), `keo_time_machine_and_brain_v1`, `keo_max_authority_pack_v1`, `audio_pro_commander`, `standalone_reply_comment_v1`, `Thu Giọng Thật V2.2`.
+- Bản vá mới đã cài:
+  1. `step4_warmlock_countdown_and_sub_toggle_v3`: Khóa nút Bước 4 + Screen Wake Lock riêng Bước 4 + Đếm ngược 4 chặng + Bật/Tắt Phụ đề riêng ở Preview & MP4 (`window.__KEO_SUB_ON`).
+  2. `keo_3in1_duck_beatflash_genztitle_v1`: 3 nút Preview (`🎚️ Né Nhạc ASMR`, `✨ Chớp Beat`, `💬 Soi Ảnh Giật Tít`).
+  3. `keo_ui_button_commander_v1`: Tool `inspect_ui_buttons` & `customize_ui_button` lưu vị trí nút lên `bossTaste.uiButtonLayouts` (đã dời `🎨 GPU 4K Pro` sang `right:14px; bottom:68px`).
+  4. `keo_audio_splitter_9tracks_v1`: Nút nổi tách 9 bài (đã dùng xong, có thể tắt cho nhẹ).
+  5. `keo_audio_director_step3_v1`: Loader `./audio-director.js`.
+  6. `load_cinema_text_studio_v1`: Loader `./cinema-text-studio.js`.
+  7. `keo_ultra_slim_accordion_v1`: Thu gọn mỗi Bước (Cài đặt, Bước 1–6, Preview, Xuất MP4) còn 1–2 dòng + chế độ chỉ mở 1 mục + ẩn/hiện `#beatsContainer` để chống lag Safari.
+
+## 3. RÀNG BUỘC KỸ THUẬT & GU THẨM MỸ KHÔNG ĐƯỢC PHÁ
+1. **Global Contract:** Không bọc `catamthanh.html` thành IIFE/ES Module; giữ global `plan`, `renderBeatsUI`, `renderTemplateFields`, `scheduleAutoSave`, `STUDIO_API`, `KEO_ASSISTANT`.
+2. **Safari iOS Patch Rules (`run_js`):**
+   - TUYỆT ĐỐI KHÔNG dùng `MutationObserver` trên `document.body`, KHÔNG dùng `window.alert` override, KHÔNG dùng `{...obj}` spread trong `new Function`, KHÔNG dùng `\'` hoặc `\.` chưa escape trong JSON string.
+   - Không dùng `ctx.shadowBlur` nặng trên Canvas 2D (thay bằng hard offset shadow + crisp stroke để đạt 60fps trên iPhone).
+   - Không quét `querySelectorAll('div, span...')` liên tục trong `setInterval`.
+   - **Wake Lock để riêng từng mục** (không đụng `WAKE_LOCK_MGR` chung hay `gpu4_tuner_lab_v1`).
+3. **Thẩm mỹ & Luật Kẹo (Khách nữ 10–20 tuổi, F&B/Spa):**
+   - Candy BlackPink Pastel (70% Pastel dịu + 30% `#160D1E` / `#FF5CA8`).
+   - Chỉ `highlight` Hook đầu mới dùng Ombre Pastel; thân/kết giữ 1 màu sạch. Cảnh 1 cấm sticker nơ/tim cục súc (dùng vector/hiệu ứng chữ).
+   - Cảnh cuối **KHÔNG bỏ chữ vào khung vuông**, không làm mờ đục hậu cảnh video.
+   - Nhạc nền 95% liền mạch, không có khoảng lặng giữa các đoạn, có thể tự giảm nhẹ khi có ASMR 40% / TTS.
+   - Chữ viết phải **tự nhiên như người thật (Gen Z 19t)**, cấm từ sáo rỗng AI ("đỉnh nóc kịch trần", "siêu phẩm", "mê chữ ê kéo dài", "khoan lướt qua"...).
+
+## 4. VIỆC CẦN LÀM TIẾP NGAY TRONG PHIÊN MỚI (THEO TEST VIDEO THỰC TẾ)
+1. **Nâng cấp `cinema-text-studio.js` (lên V3) — Khắc phục chữ Hook quá nhỏ & hiện chỉ có 1 kiểu chữ/hiệu ứng:**
+   - **Tăng kích thước chữ Hook mở đầu & Kết thúc:** `highlight` lên **`60–68 * S`** (tỉ lệ trên 720p), `badge` `22 * S`, `subline` `28 * S`, `endTitle` `48–54 * S`, giữ khoảng cách giữa các dòng thoáng (`>= 32 * S`).
+   - **Sửa lỗi Font rơi về mặc định giống nhau:** Đưa `<link>` Google Fonts (`Oswald`, `Montserrat`, `Baloo 2`, `Dancing Script`, `Pacifico`, `Playfair Display`, `Space Grotesk`, `Be Vietnam Pro`, `Mali`) vào trực tiếp `<head>` của `catamthanh.html` (và đợi `document.fonts.ready` / kiểm tra `document.fonts.check`) để Canvas vẽ ra đúng từng kiểu chữ khác biệt rõ rệt; hỗ trợ **Mixed-Font** (từ nhấn dùng font viết tay mềm kết hợp font đậm).
+   - **Khôi phục ĐẦY ĐỦ hiệu ứng CapCut Pro & Trailer điện ảnh rõ nét (vẫn chạy 60fps không dùng `shadowBlur`):**
+     - *Chất liệu:* Pastel Ombre + Shining Sweep (vệt sáng lướt mặt chữ rõ), 3D Extrude nổi khối 6px, Multi-Outline 3 lớp, Chữ rỗng tạp chí (`hollow-backdrop`) nét thanh phía sau lệch hợp lý không đè dòng khác, Nhấn nền vệt dạ quang (`highlighter-bar`), Viền sáng giả lập (2 lớp stroke alpha mềm thay cho `shadowBlur`).
+     - *Chuyển động:* `word-pop` thật sự nảy phóng `1.35x -> 1.0x` cho TỪNG từ, `trailer-zoom-slam` phóng từ `1.8x -> 1.0x` + micro-shake 2px + tia sáng mỏng ngang chữ, `spring-pop`, `split-slide`, `typewriter` có con trỏ `|`, `bass-pulse` nhún theo nhịp, `cute-pendulum`.
+     - Thêm **menu chọn tay trực tiếp Combo/Font/Hiệu ứng ngay trong Preview** (ngoài nút AI tự chọn) để chủ app bấm thử từng kiểu ngay lập tức.
+   - Đọc thêm nội dung hộp comment đầu clip (nếu có `reply_comment_banner`) để AI viết câu Hook ăn khớp không bị lặp ý.
+2. **Nâng cấp `audio-director.js` — Kết hợp TOÀN BỘ `48/100` bài trong `Kho Nhạc Tủ` (`KhoCongThuc`):**
+   - Hiện video test mới phát 1 bài (`Vanitosa`). Cần lấy thêm toàn bộ danh sách `music_item` từ `KhoCongThuc` (qua `localStorage catamthanh_formula_bank` hoặc `Code.gs ?action=list`), hiển thị chung vào Kho Bước 3 với nút `▶` / `✕`.
+   - Khi AI chọn trúng bài từ `Kho Nhạc Tủ` (lưu dạng link TikTok `tkUrl`), tự động fetch qua `tikwm.com/api/`, cắt sạch khoảng lặng đầu/đuôi (`getActiveRange`), cache vào `KeoAudioVaultDB`, và trộn đa chặng liền mạch cùng 9 bài `./audio/` + nhạc iPhone + SFX rạp phim.
+   - Đảm bảo khi `AI Siêu Editor` dựng xong, audio từ Kho thực sự thay thế bản nhạc cũ và không bị chớp trắng gắt khi tắt `✨ Chớp Beat`.

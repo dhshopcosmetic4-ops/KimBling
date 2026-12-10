@@ -1,4 +1,4 @@
-/* audio-director.js — Kho Âm Thanh Đa Nguồn (Xóa Mọi Bài • Cắt Khoảng Lặng Đầu/Đuôi • Auto Bước 4 -> Chốt Nhạc Mở Khóa Bước 6) */
+/* audio-director.js V2 — Kho Âm Thanh Hợp Nhất (48+ Bài Kho Nhạc Tủ + 9 Bài ./audio/ + TikTok + iPhone + 6 SFX • Hết Khoảng Lặng • Xóa Mọi Bài) */
 (function () {
   'use strict';
 
@@ -7,6 +7,7 @@
   const AUTO_KEY = 'catamthanh_keo_vault_auto';
   const DUR_KEY = 'catamthanh_keo_vault_dur';
   const HIDDEN_KEY = 'catamthanh_keo_vault_hidden_v1';
+  const FORMULA_BANK_KEY = 'catamthanh_formula_bank';
 
   const BUILTIN_SFX = [
     { id: 'sfx_trailer_braam', role: 'sfx', title: '🎬 Trailer Braam (Kèn Rạp Phim)', notes: 'Trầm hùng hoành tráng mở đầu/kết trailer', builtin: 'braam' },
@@ -18,8 +19,10 @@
   ];
 
   let catalog = null;
+  let khoTuItems = [];
   let vaultItems = [];
   let hiddenIds = loadHiddenIds();
+  let filterRole = 'all';
   const bufCache = {};
   let curMix = null;
   let busy = false;
@@ -27,14 +30,12 @@
   let lastScriptSig = '';
   let playCtx = null;
   let playSrc = null;
+  let step6BoxEl = null;
 
   try { autoVaultOn = localStorage.getItem(AUTO_KEY) !== '0'; } catch {}
 
   function loadHiddenIds() {
-    try {
-      const a = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]');
-      return Array.isArray(a) ? a : [];
-    } catch { return []; }
+    try { const a = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
   }
   function saveHiddenIds() {
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenIds)); } catch {}
@@ -99,9 +100,7 @@
       off.oncomplete = (ev) => { if (!done) { done = true; resolve(ev.renderedBuffer); } };
       try {
         const p = off.startRendering();
-        if (p && typeof p.then === 'function') {
-          p.then((b) => { if (!done) { done = true; resolve(b); } }, (e) => { if (!done) { done = true; reject(e); } });
-        }
+        if (p && typeof p.then === 'function') p.then((b) => { if (!done) { done = true; resolve(b); } }, (e) => { if (!done) { done = true; reject(e); } });
       } catch (e) { if (!done) { done = true; reject(e); } }
     });
   }
@@ -114,11 +113,8 @@
     });
   }
 
-  // TÌM VÙNG ÂM THANH THẬT (CẮT BỎ KHOẢNG LẶNG ĐẦU & ĐUÔI CỦA MỌI FILE)
   function getActiveRange(buf) {
-    const d = buf.getChannelData(0), sr = buf.sampleRate;
-    const step = Math.max(1, Math.floor(sr * 0.02));
-    const thr = 0.015;
+    const d = buf.getChannelData(0), sr = buf.sampleRate, step = Math.max(1, Math.floor(sr * 0.02)), thr = 0.015;
     let s0 = 0, s1 = buf.duration;
     for (let i = 0; i < d.length; i += step) {
       let mx = 0;
@@ -134,22 +130,17 @@
     return { offset: s0, dur: s1 - s0 };
   }
 
-  // Xuất WAV đã tự cắt sạch khoảng lặng đầu/đuôi
   function abToCleanWavBytes(ab, maxSec) {
-    const rng = getActiveRange(ab);
-    const sr = 44100, inSr = ab.sampleRate, chC = Math.min(2, ab.numberOfChannels);
-    const startIdx = Math.floor(rng.offset * inSr);
-    const availIn = Math.max(1, Math.floor(rng.dur * inSr));
+    const rng = getActiveRange(ab), sr = 44100, inSr = ab.sampleRate, chC = Math.min(2, ab.numberOfChannels);
+    const startIdx = Math.floor(rng.offset * inSr), availIn = Math.max(1, Math.floor(rng.dur * inSr));
     const maxIn = maxSec ? Math.min(availIn, Math.floor(maxSec * inSr)) : availIn;
     const ratio = inSr / sr, outLen = Math.max(1, Math.floor(maxIn / ratio));
     const chans = [], fade = Math.min(Math.floor(sr * 0.015), Math.floor(outLen / 4));
     let peak = 0.001;
-
     for (let c = 0; c < chC; c++) {
       const sd = ab.getChannelData(c), out = new Float32Array(outLen);
       for (let i = 0; i < outLen; i++) {
-        const pos = startIdx + i * ratio;
-        const idx = Math.min(ab.length - 1, Math.floor(pos)), frac = pos - idx, nxt = Math.min(ab.length - 1, idx + 1);
+        const pos = startIdx + i * ratio, idx = Math.min(ab.length - 1, Math.floor(pos)), frac = pos - idx, nxt = Math.min(ab.length - 1, idx + 1);
         let v = sd[idx] * (1 - frac) + sd[nxt] * frac;
         if (i < fade) v *= (i / fade);
         else if (i > outLen - fade) v *= ((outLen - i) / fade);
@@ -223,6 +214,34 @@
     ns.connect(flt); flt.connect(g); ns.start(tAt); ns.stop(tAt + dur + 0.02);
   }
 
+  // ĐỌC TOÀN BỘ 48+ BÀI TỪ KHO NHẠC TỦ (localStorage catamthanh_formula_bank & fallback Code.gs ?action=list)
+  async function loadKhoNhacTu() {
+    let items = [];
+    try {
+      const bank = JSON.parse(localStorage.getItem(FORMULA_BANK_KEY) || '[]');
+      if (Array.isArray(bank)) items = bank.filter(x => x && x.type === 'music_item');
+    } catch {}
+    if (!items.length) {
+      try {
+        const cfg = getApi()?.getSheetConfig?.();
+        if (cfg && cfg.sheetUrl) {
+          const sep = cfg.sheetUrl.includes('?') ? '&' : '?';
+          const r = await fetch(`${cfg.sheetUrl}${sep}action=list&sheetId=${encodeURIComponent(cfg.sheetId || '')}&_t=${Date.now()}`);
+          const j = await r.json().catch(() => null);
+          if (j && Array.isArray(j.items)) items = j.items.filter(x => x && x.type === 'music_item');
+        }
+      } catch {}
+    }
+    khoTuItems = items.map(it => {
+      const tkUrl = (it.scenePattern && (it.scenePattern.tkUrl || it.scenePattern.audioUrl)) || it.tkUrl || '';
+      const catTag = it.category || 'Kho Nhạc Tủ';
+      const note = it.notes || catTag;
+      const lower = (it.name + ' ' + note).toLowerCase();
+      const role = (lower.includes('hook') || lower.includes('mở đầu') || lower.includes('kịch tính')) ? 'hook' : 'bgm';
+      return { id: 'kt_' + it.id, rawId: it.id, role, title: it.name || 'Nhạc Tủ', tkUrl, notes: `${catTag} • ${note}`, source: 'khotu' };
+    }).filter(x => x.tkUrl);
+  }
+
   async function loadAllVault() {
     try {
       if (!catalog) {
@@ -230,6 +249,7 @@
         if (res.ok) catalog = await res.json();
       }
     } catch {}
+    await loadKhoNhacTu();
     vaultItems = await dbGetAll();
     renderVaultList();
   }
@@ -239,11 +259,16 @@
     if (catalog && Array.isArray(catalog.tracks)) {
       for (const t of catalog.tracks) {
         if (!includeHidden && hiddenIds.includes(t.id)) continue;
-        all.push({ id: t.id, file: t.file, role: t.role || 'bgm', title: t.title, mood: t.mood || [], bpm: t.bpm || 120, durationSec: t.durationSec || 5, notes: t.notes || '', source: 'github' });
+        all.push({ id: t.id, file: t.file, role: t.role || 'bgm', title: t.title, mood: t.mood || [], notes: t.notes || '', source: 'github' });
       }
     }
     for (const v of vaultItems) {
-      all.push({ id: v.id, role: v.role || 'bgm', title: v.title, mood: [], bpm: 120, durationSec: v.durationSec || 10, notes: v.notes || '', source: v.source || 'local', wavBuffer: v.wavBuffer });
+      if (String(v.id || '').startsWith('ktcache_')) continue;
+      all.push({ id: v.id, role: v.role || 'bgm', title: v.title, mood: [], notes: v.notes || '', source: v.source || 'local', wavBuffer: v.wavBuffer });
+    }
+    for (const kt of khoTuItems) {
+      if (!includeHidden && hiddenIds.includes(kt.id)) continue;
+      all.push(kt);
     }
     return all;
   }
@@ -253,6 +278,29 @@
     if (tr.wavBuffer) {
       const b1 = await decodeSafe(ac, tr.wavBuffer);
       bufCache[tr.id] = b1; return b1;
+    }
+    if (tr.source === 'khotu' && tr.tkUrl) {
+      // Kiểm tra cache trong IndexedDB trước
+      const cached = vaultItems.find(x => x.id === 'ktcache_' + tr.id);
+      if (cached && cached.wavBuffer) {
+        const bc = await decodeSafe(ac, cached.wavBuffer);
+        bufCache[tr.id] = bc; return bc;
+      }
+      // Tải qua tikwm hoặc trực tiếp rồi lưu cache cắt khoảng lặng vào IndexedDB
+      let mediaUrl = tr.tkUrl;
+      if (/tiktok\.com/i.test(tr.tkUrl)) {
+        const r = await fetch('https://www.tikwm.com/api/?url=' + encodeURIComponent(tr.tkUrl) + '&hd=1');
+        const j = await r.json();
+        mediaUrl = j?.data?.music || j?.data?.play || '';
+        if (!mediaUrl) throw new Error(`Không bóc được link bài "${tr.title}"`);
+      }
+      const mr = await fetch(mediaUrl);
+      if (!mr.ok) throw new Error(`Lỗi tải "${tr.title}" HTTP ${mr.status}`);
+      const rawBuf = await decodeSafe(ac, await mr.arrayBuffer());
+      const wv = abToCleanWavBytes(rawBuf, 38);
+      await dbPut({ id: 'ktcache_' + tr.id, title: tr.title, source: 'ktcache', wavBuffer: wv.bytes.buffer, durationSec: wv.durationSec, createdAt: Date.now() });
+      const cleanBuf = await decodeSafe(ac, wv.bytes.buffer);
+      bufCache[tr.id] = cleanBuf; return cleanBuf;
     }
     let base = (catalog && catalog.basePath) ? catalog.basePath : './audio/';
     if (!base.endsWith('/')) base += '/';
@@ -288,12 +336,18 @@
     if (!box) return;
     const all = getCombinedTracks(false);
     const sfxVis = BUILTIN_SFX.filter(s => !hiddenIds.includes(s.id));
-    if (cntEl) cntEl.textContent = `(${all.length} bài + ${sfxVis.length} SFX)`;
+    if (cntEl) cntEl.textContent = `(${all.length} bài: 9 gốc + ${khoTuItems.length} Kho Tủ + ${vaultItems.filter(v => !String(v.id).startsWith('ktcache_')).length} máy • ${sfxVis.length} SFX)`;
     if (rstEl) {
       rstEl.style.display = hiddenIds.length ? 'inline-block' : 'none';
-      rstEl.textContent = `↺ Khôi phục ${hiddenIds.length} bài đã ẩn`;
+      rstEl.textContent = `↺ Khôi phục ${hiddenIds.length} bài ẩn`;
     }
     box.innerHTML = '';
+
+    const filtered = all.filter(it => {
+      if (filterRole === 'all') return true;
+      if (filterRole === 'khotu') return it.source === 'khotu';
+      return it.role === filterRole;
+    });
 
     const mkRow = (it) => {
       const r = document.createElement('div');
@@ -301,26 +355,18 @@
       const left = document.createElement('div');
       left.style.cssText = 'flex:1;min-width:0;';
       const ic = it.role === 'hook' ? '🔥' : (it.role === 'sfx' ? '⚡' : '🎵');
-      const tg = it.source === 'github' ? '[Kho gốc]' : (it.source === 'tiktok' ? '[TikTok]' : (it.source === 'iphone' ? '[iPhone]' : '[Rạp Phim]'));
-      const nm = document.createElement('div');
-      nm.textContent = `${ic} ${it.title}`;
-      nm.style.cssText = 'font-weight:800;color:#fffdf7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
-      const nt = document.createElement('div');
-      nt.textContent = `${tg} ${it.notes || ''}`;
-      nt.style.cssText = 'font-size:10px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      const tg = it.source === 'github' ? '[Kho ./audio]' : (it.source === 'khotu' ? '[Kho Tủ]' : (it.source === 'tiktok' ? '[TikTok]' : (it.source === 'iphone' ? '[iPhone]' : '[Rạp Phim]')));
+      const nm = document.createElement('div'); nm.textContent = `${ic} ${it.title}`; nm.style.cssText = 'font-weight:800;color:#fffdf7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      const nt = document.createElement('div'); nt.textContent = `${tg} ${it.notes || ''}`; nt.style.cssText = 'font-size:10px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
       left.appendChild(nm); left.appendChild(nt);
 
-      const btns = document.createElement('div');
-      btns.style.cssText = 'display:flex;gap:4px;flex-shrink:0;';
-      const bp = document.createElement('button');
-      bp.type = 'button'; bp.textContent = '▶';
+      const btns = document.createElement('div'); btns.style.cssText = 'display:flex;gap:4px;flex-shrink:0;';
+      const bp = document.createElement('button'); bp.type = 'button'; bp.textContent = '▶';
       bp.style.cssText = 'width:auto;margin:0;padding:4px 8px;border-radius:99px;background:#0284c7;color:#fff;border:0;font-size:10.5px;font-weight:900;cursor:pointer;';
       bp.onclick = () => previewItem(it).catch(e => setSt('❌ ' + e.message));
       btns.appendChild(bp);
 
-      const bd = document.createElement('button');
-      bd.type = 'button'; bd.textContent = '✕';
-      bd.title = 'Xóa âm thanh này khỏi Kho';
+      const bd = document.createElement('button'); bd.type = 'button'; bd.textContent = '✕';
       bd.style.cssText = 'width:auto;margin:0;padding:4px 7px;border-radius:99px;background:#7f1d1d;color:#fca5a5;border:0;font-size:10.5px;font-weight:900;cursor:pointer;';
       bd.onclick = async () => {
         stopPlayNow();
@@ -339,59 +385,40 @@
       return r;
     };
 
-    all.forEach(it => box.appendChild(mkRow(it)));
-    sfxVis.forEach(it => box.appendChild(mkRow(it)));
+    filtered.forEach(it => box.appendChild(mkRow(it)));
+    if (filterRole === 'all' || filterRole === 'sfx') sfxVis.forEach(it => box.appendChild(mkRow(it)));
   }
 
   function readApprovedStep6Script() {
-    const divs = document.querySelectorAll('div, section');
-    let s6Txt = '', approved = false;
-    for (const el of divs) {
-      const tx = el.textContent || '';
-      if (tx.indexOf('BƯỚC 6') >= 0 && tx.indexOf('4. Kịch bản:') >= 0 && tx.length < 4000) {
-        if (tx.indexOf('Đã duyệt') >= 0) {
-          approved = true;
-          const idx4 = tx.indexOf('4. Kịch bản:');
-          const idx5 = tx.indexOf('5. Phong cách');
-          s6Txt = tx.slice(idx4, idx5 > idx4 ? idx5 : idx4 + 800).split(' ').filter(Boolean).join(' ');
-        }
-        break;
+    if (!step6BoxEl || !document.body.contains(step6BoxEl)) {
+      step6BoxEl = null;
+      const divs = document.querySelectorAll('div, section');
+      for (const el of divs) {
+        const tx = el.textContent || '';
+        if (tx.indexOf('BƯỚC 6') >= 0 && tx.indexOf('4. Kịch bản:') >= 0 && tx.length < 4000) { step6BoxEl = el; break; }
       }
     }
-    return { approved, text: s6Txt };
+    if (!step6BoxEl) return { approved: false, text: '' };
+    const tx = step6BoxEl.textContent || '';
+    if (tx.indexOf('Đã duyệt') < 0) return { approved: false, text: '' };
+    const idx4 = tx.indexOf('4. Kịch bản:'), idx5 = tx.indexOf('5. Phong cách');
+    return { approved: true, text: tx.slice(idx4, idx5 > idx4 ? idx5 : idx4 + 800).split(' ').filter(Boolean).join(' ') };
   }
 
   function readStep4Script() {
     const dish = (document.getElementById('dishGroundTruthInput')?.value || '').trim();
     const idea = (document.getElementById('bossIdeaInput')?.value || '').trim();
     const s6 = readApprovedStep6Script();
-    let s4Txt = s6.text || '';
-    if (!s4Txt) {
-      const cards = document.querySelectorAll('.card, div, section');
-      for (const el of cards) {
-        const tx = el.textContent || '';
-        if (tx.indexOf('BƯỚC 4') >= 0 && tx.length < 2500) {
-          const tas = el.querySelectorAll('textarea');
-          if (tas.length) {
-            tas.forEach(ta => { if (ta.value.trim()) s4Txt += ' ' + ta.value.trim(); });
-          } else {
-            s4Txt = tx.split(' ').filter(Boolean).join(' ').slice(0, 700);
-          }
-          break;
-        }
-      }
-    }
     const p = getPlan();
     let pTxt = '';
     if (p && p.length) {
       pTxt = p.map((s, k) => `Cảnh ${k + 1} [${Number(s.start || 0).toFixed(1)}->${(Number(s.start || 0) + Number(s.dur || 0)).toFixed(1)}s, spd ${Number(s.speed || 1).toFixed(1)}x${s.asmrOn ? ', ASMR' : ''}]: ${s.subTitle || s.caption || s.note || ''}`).join(' | ');
     }
-    return { dish, idea, script4: s4Txt, planText: pTxt };
+    return { dish, idea, script4: s6.text || '', planText: pTxt };
   }
 
   function getDesiredDur() {
-    const dInp = document.getElementById('kadDurInp');
-    const custom = dInp ? parseFloat(dInp.value) : NaN;
+    const dInp = document.getElementById('kadDurInp'), custom = dInp ? parseFloat(dInp.value) : NaN;
     if (isFinite(custom) && custom >= 6) return Math.min(90, custom);
     const p = getPlan();
     if (p && p.length) {
@@ -405,10 +432,7 @@
     const m = all.filter(t => t.role !== 'sfx');
     return m.length ? m : all;
   }
-
-  function findTrack(pool, id) {
-    return pool.find(t => t.id === id) || pool[0];
-  }
+  function findTrack(pool, id) { return pool.find(t => t.id === id) || pool[0]; }
 
   function normalizeSegs(rawSegs, musicPool, totalDur) {
     const out = [], p = getPlan();
@@ -417,9 +441,7 @@
       const rs = rawSegs[i]; if (!rs) continue;
       const tr = findTrack(musicPool, rs.trackId);
       let wantEnd = Number(rs.endSec);
-      if (!isFinite(wantEnd) || wantEnd <= curT + 1.6) {
-        wantEnd = curT + (i === 0 ? 2.8 : Math.max(3.5, (totalDur - curT) / Math.max(1, rawSegs.length - i)));
-      }
+      if (!isFinite(wantEnd) || wantEnd <= curT + 1.6) wantEnd = curT + (i === 0 ? 2.8 : Math.max(3.5, (totalDur - curT) / Math.max(1, rawSegs.length - i)));
       if (i === 0 && p && p[0] && Number(p[0].dur) >= 1.6) wantEnd = Math.min(5.5, Number(p[0].dur));
       if (p && p.length > 1 && i > 0 && i < rawSegs.length - 1) {
         let bestCut = wantEnd, bestD = 1.2;
@@ -430,13 +452,7 @@
         wantEnd = bestCut;
       }
       if (totalDur - wantEnd < 2.2) wantEnd = totalDur;
-      out.push({
-        track: tr,
-        startSec: Number(curT.toFixed(2)),
-        endSec: Number(Math.min(totalDur, wantEnd).toFixed(2)),
-        bridgeAfter: rs.bridgeAfter || 'whoosh',
-        note: rs.note || tr.title
-      });
+      out.push({ track: tr, startSec: Number(curT.toFixed(2)), endSec: Number(Math.min(totalDur, wantEnd).toFixed(2)), bridgeAfter: rs.bridgeAfter || 'whoosh', note: rs.note || tr.title });
       curT = out[out.length - 1].endSec;
       if (curT >= totalDur - 0.1) break;
     }
@@ -447,48 +463,37 @@
   }
 
   function offlinePick(musicPool, ctxInfo, totalDur) {
-    let hooks = musicPool.filter(t => t.role === 'hook');
-    let bgms = musicPool.filter(t => t.role !== 'hook');
+    let hooks = musicPool.filter(t => t.role === 'hook'), bgms = musicPool.filter(t => t.role !== 'hook');
     if (!hooks.length) hooks = musicPool;
     if (!bgms.length) bgms = musicPool;
-    const txt = (ctxInfo.dish + ' ' + ctxInfo.idea + ' ' + ctxInfo.script4).toLowerCase();
-    const segs = [], hDur = 2.8;
-    let h0 = hooks[0];
-    if (txt.includes('trailer') || txt.includes('hoành tráng') || txt.includes('rạp')) h0 = hooks[2] || hooks[0];
-    else if (txt.includes('lật kèo')) h0 = hooks[1] || hooks[0];
+    const segs = [], hDur = 2.8, h0 = hooks[Math.floor(Math.random() * hooks.length)];
     segs.push({ trackId: h0.id, startSec: 0, endSec: hDur, bridgeAfter: 'boom', note: 'Mở đầu Hook' });
     const cnt = totalDur >= 22 ? 3 : (totalDur >= 14 ? 2 : 1), rem = totalDur - hDur, step = rem / cnt;
     for (let j = 0; j < cnt; j++) {
-      const pk = bgms[(j + 2) % bgms.length] || bgms[0];
-      segs.push({
-        trackId: pk.id,
-        startSec: hDur + j * step,
-        endSec: j === cnt - 1 ? totalDur : (hDur + (j + 1) * step),
-        bridgeAfter: j === cnt - 1 ? 'none' : (j % 2 === 0 ? 'riser' : 'sparkle'),
-        note: 'Chặng ' + (j + 1)
-      });
+      const pk = bgms[Math.floor(Math.random() * bgms.length)];
+      segs.push({ trackId: pk.id, startSec: hDur + j * step, endSec: j === cnt - 1 ? totalDur : (hDur + (j + 1) * step), bridgeAfter: j === cnt - 1 ? 'none' : (j % 2 === 0 ? 'riser' : 'sparkle'), note: 'Chặng ' + (j + 1) });
     }
-    return { summary: `Phối tự động ${segs.length} bài liền mạch (không khoảng lặng).`, segments: segs };
+    return { summary: `Phối tự động ${segs.length} bài từ Kho tổng hợp.`, segments: segs };
   }
 
   async function aiPickFromVault(musicPool, totalDur) {
     const a = getApi(), keys = a?.getGeminiKeys ? a.getGeminiKeys() : [], ctxInfo = readStep4Script();
     if (!keys.length) return offlinePick(musicPool, ctxInfo, totalDur);
-    const menu = musicPool.map(t => ({ id: t.id, role: t.role, title: t.title, mood: t.mood, notes: t.notes }));
+    // Đưa đủ 9 bài ./audio/ + bài máy + Kho Nhạc Tủ (tối đa 55 bài gọn nhẹ vào prompt)
+    const menu = musicPool.slice(0, 58).map(t => ({ id: t.id, role: t.role, src: t.source, title: t.title.slice(0, 34), notes: String(t.notes || '').slice(0, 45) }));
     const sfxAvail = BUILTIN_SFX.filter(s => !hiddenIds.includes(s.id)).map(s => s.builtin);
-    const prompt = `Bạn là Đạo Diễn Âm Thanh phim ngắn. Hãy tự do chọn các bài nhạc trong KHO NHẠC để bù hợp lý vào từng cảnh theo kịch bản (TUYỆT ĐỐI liền mạch không có khoảng lặng)!
-Tổng thời lượng: ${totalDur.toFixed(1)}s. Sản phẩm: "${ctxInfo.dish}". Ý tưởng: "${ctxInfo.idea}". Kịch bản: "${ctxInfo.script4}". ${ctxInfo.planText ? 'Chi tiết cảnh: ' + ctxInfo.planText + '. ' : ''}
-Kho bài nhạc (chỉ chọn trackId từ danh sách này): ${JSON.stringify(menu)}.
-SFX cầu nối được phép đặt giữa các đoạn: ${sfxAvail.join('|')}|none.
+    const prompt = `Bạn là Đạo Diễn Âm Thanh phim ngắn. Hãy KẾT HỢP LINH HOẠT cả nhạc ./audio/, nhạc máy và Kho Nhạc Tủ (src="khotu") để bù hợp lý vào từng cảnh theo kịch bản (TUYỆT ĐỐI liền mạch không có khoảng lặng)!
+Thời lượng: ${totalDur.toFixed(1)}s. Sản phẩm: "${ctxInfo.dish}". Ý tưởng: "${ctxInfo.idea}". Kịch bản: "${ctxInfo.script4}". ${ctxInfo.planText ? 'Chi tiết cảnh: ' + ctxInfo.planText + '. ' : ''}
+Kho nhạc hiện có (${menu.length} bài): ${JSON.stringify(menu)}.
+SFX cầu nối chuyển cảnh: ${sfxAvail.join('|')}|none.
 Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"trackId":"...","startSec":0,"endSec":2.8,"bridgeAfter":"boom","note":"..."}]}`;
     const models = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
     for (const model of models) {
       for (const k of keys) {
         try {
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(k)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, responseMimeType: 'application/json' } })
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.78, responseMimeType: 'application/json' } })
           });
           if (!r.ok) continue;
           const jd = await r.json(), raw = String(jd?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
@@ -501,36 +506,22 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
     return offlinePick(musicPool, ctxInfo, totalDur);
   }
 
-  // MIX LIỀN MẠCH KHÔNG KHOẢNG LẶNG (Sửa lỗi NaN + cắt khoảng lặng từng nguồn + chồng crossfade)
   function scheduleSegContinuous(off, buf, tStart, tEnd, isFirst, isLast, totalDur) {
     const rng = getActiveRange(buf);
-    const xfIn = isFirst ? 0.04 : 0.42;
-    const xfOut = isLast ? 0.35 : 0.42;
-    const wStart = isFirst ? 0 : Math.max(0, tStart - 0.21);
-    const wEnd = isLast ? totalDur : Math.min(totalDur, tEnd + 0.21);
-    const segDur = Math.max(0.6, rng.dur);
-    const lxf = Math.min(0.32, segDur * 0.28);
+    const xfIn = isFirst ? 0.04 : 0.42, xfOut = isLast ? 0.35 : 0.42;
+    const wStart = isFirst ? 0 : Math.max(0, tStart - 0.21), wEnd = isLast ? totalDur : Math.min(totalDur, tEnd + 0.21);
+    const segDur = Math.max(0.6, rng.dur), lxf = Math.min(0.32, segDur * 0.28);
     let pos = wStart;
-
     while (pos < wEnd - 0.02) {
-      const isHead = pos === wStart;
-      const rem = wEnd - pos;
-      const playLen = Math.min(segDur, rem + (rem > segDur ? lxf : 0));
-      const endAt = Math.min(wEnd, pos + playLen);
+      const isHead = pos === wStart, rem = wEnd - pos;
+      const playLen = Math.min(segDur, rem + (rem > segDur ? lxf : 0)), endAt = Math.min(wEnd, pos + playLen);
       const isTail = endAt >= wEnd - 0.02;
       const fi = isHead ? Math.min(xfIn, playLen * 0.4) : Math.min(lxf, playLen * 0.4);
       const fo = isTail ? Math.min(xfOut, playLen * 0.4) : Math.min(lxf, playLen * 0.4);
-
       const g = off.createGain();
-      g.gain.setValueAtTime(0.001, pos);
-      g.gain.linearRampToValueAtTime(0.95, pos + fi);
-      g.gain.setValueAtTime(0.95, Math.max(pos + fi, endAt - fo));
-      g.gain.linearRampToValueAtTime(0.001, endAt);
-
-      const s = off.createBufferSource();
-      s.buffer = buf;
-      s.connect(g);
-      g.connect(off.destination);
+      g.gain.setValueAtTime(0.001, pos); g.gain.linearRampToValueAtTime(0.95, pos + fi);
+      g.gain.setValueAtTime(0.95, Math.max(pos + fi, endAt - fo)); g.gain.linearRampToValueAtTime(0.001, endAt);
+      const s = off.createBufferSource(); s.buffer = buf; s.connect(g); g.connect(off.destination);
       s.start(pos, rng.offset, Math.min(segDur, endAt - pos + 0.02));
       if (isTail) break;
       pos += Math.max(0.25, segDur - lxf);
@@ -555,9 +546,8 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
 
   async function composeAndLoadIntoStep3(existingSegs) {
     await loadAllVault();
-    const all = getCombinedTracks(false);
-    const musicPool = getMusicOnlyTracks(all);
-    if (!musicPool.length) throw new Error('Kho đang không còn bài nhạc nào (hãy bấm Khôi phục hoặc thêm bài mới)!');
+    const all = getCombinedTracks(false), musicPool = getMusicOnlyTracks(all);
+    if (!musicPool.length) throw new Error('Kho đang không còn bài nhạc nào!');
     const totalDur = getDesiredDur();
     let segs = existingSegs, summary = '';
     if (!segs) {
@@ -570,11 +560,19 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
     }
 
     const sr = 44100, tmpAc = ensurePlayAc(), bufs = [];
-    for (const sg of segs) bufs.push(await loadTrackBuf(sg.track, tmpAc));
+    for (const sg of segs) {
+      setSt(`⏳ Đang tải & cắt khoảng lặng: ${sg.track.title}...`);
+      try { bufs.push(await loadTrackBuf(sg.track, tmpAc)); }
+      catch {
+        // Fallback nếu link TikTok trong Kho Tủ hết hạn -> bốc bài dự phòng trong ./audio/
+        const fb = musicPool.find(x => x.source === 'github') || musicPool[0];
+        sg.track = fb;
+        bufs.push(await loadTrackBuf(fb, tmpAc));
+      }
+    }
 
     const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const off = new OAC(2, Math.ceil(totalDur * sr), sr);
-
     for (let j = 0; j < segs.length; j++) {
       const sg = segs[j];
       scheduleSegContinuous(off, bufs[j], sg.startSec, sg.endSec, j === 0, j === segs.length - 1, totalDur);
@@ -582,15 +580,12 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
         addCinemaSfx(off, sg.bridgeAfter, Math.max(0.1, sg.endSec - 0.28), 0.52);
       }
     }
-
     const p = getPlan();
     if (p && p.length > 1) {
       for (let k = 1; k < p.length; k++) {
         const stT = Number(p[k].start || 0);
         const near = segs.some((x, idx) => idx < segs.length - 1 && Math.abs(x.endSec - stT) < 0.5);
-        if (!near && stT > 0.8 && stT < totalDur - 0.5) {
-          addCinemaSfx(off, k % 2 === 0 ? 'sparkle' : 'whoosh', stT - 0.08, 0.22);
-        }
+        if (!near && stT > 0.8 && stT < totalDur - 0.5) addCinemaSfx(off, k % 2 === 0 ? 'sparkle' : 'whoosh', stT - 0.08, 0.22);
       }
     }
 
@@ -605,14 +600,14 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
     inp.dispatchEvent(new Event('change', { bubbles: true }));
 
     curMix = { segments: segs, totalDur, hookDur: segs[0].endSec, summary };
-    setSt(`⏳ Đang tự Chốt Đoạn Nhạc (${totalDur.toFixed(1)}s) để mở khóa Bước 6...`);
+    setSt(`⏳ Đang tự Chốt Đoạn Nhạc (${totalDur.toFixed(1)}s)...`);
     const chotOk = await clickChotNhacBtn();
     const infoEl = document.getElementById('kadMixSummary');
     if (infoEl) {
       infoEl.style.display = 'block';
-      infoEl.textContent = `🎬 Đã bù liền mạch ${segs.length} bài (${totalDur.toFixed(1)}s, sạch khoảng lặng): ${summary}`;
+      infoEl.textContent = `🎬 Đã phối ${segs.length} bài (${segs.map(s => s.track.title).join(' ➔ ')}) • ${totalDur.toFixed(1)}s: ${summary}`;
     }
-    setSt(chotOk ? '✅ Đã phối liền mạch & Chốt nhạc xong — Bước 6 đã sẵn sàng bấm!' : '✅ Đã nạp nhạc — bấm Chốt Đoạn Nhạc nếu Bước 6 chưa mở.');
+    setSt(chotOk ? '✅ Đã phối & Chốt nhạc xong — Bước 6 đã sẵn sàng!' : '✅ Đã nạp nhạc — bấm Chốt Đoạn Nhạc nếu Bước 6 chưa mở.');
     return curMix;
   }
 
@@ -622,58 +617,42 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
     if (!s6.approved || !s6.text || s6.text === lastScriptSig) return;
     lastScriptSig = s6.text;
     busy = true;
-    setSt('🤖 Bước 4 vừa ra kịch bản — đang tự phối Kho (cắt sạch khoảng lặng) & chốt nhạc...');
+    setSt('🤖 Bước 4 vừa xong kịch bản — đang tự phối từ Kho (gồm cả Kho Nhạc Tủ)...');
     composeAndLoadIntoStep3(null).then((m) => {
       busy = false;
-      window.KEO_ASSISTANT?.notify?.('🎵 Đã tự phối & Chốt nhạc Bước 3!', `${m.segments.length} bài liền mạch (${m.totalDur.toFixed(1)}s) — Bước 6 đã mở khóa!`, { durationMs: 4200 });
-    }).catch((e) => {
-      busy = false;
-      setSt('❌ Tự phối nhạc lỗi: ' + e.message);
-    });
+      window.KEO_ASSISTANT?.notify?.('🎵 Đã tự phối & Chốt nhạc Bước 3!', `${m.segments.length} bài liền mạch (${m.totalDur.toFixed(1)}s)`, { durationMs: 3800 });
+    }).catch((e) => { busy = false; setSt('❌ Tự phối nhạc lỗi: ' + e.message); });
   }
 
   async function addFromTiktok() {
     const inp = document.getElementById('kadTkInp'), nm = document.getElementById('kadNameInp'), rl = document.getElementById('kadRoleSel'), nt = document.getElementById('kadNoteInp');
     const u = inp ? inp.value.trim() : '';
     if (!u) { setSt('⚠️ Hãy dán link TikTok!'); return; }
-    ensurePlayAc();
-    setSt('⏳ Đang tải & cắt sạch khoảng lặng nhạc TikTok...');
+    ensurePlayAc(); setSt('⏳ Đang tải & cắt khoảng lặng TikTok...');
     try {
-      const r = await fetch('https://www.tikwm.com/api/?url=' + encodeURIComponent(u) + '&hd=1');
-      const j = await r.json();
+      const r = await fetch('https://www.tikwm.com/api/?url=' + encodeURIComponent(u) + '&hd=1'), j = await r.json();
       const mu = j?.data?.music || j?.data?.play || '';
       if (!mu) throw new Error('Không bóc được link TikTok này.');
-      const mr = await fetch(mu);
-      if (!mr.ok) throw new Error('Lỗi tải HTTP ' + mr.status);
-      const buf = await decodeSafe(ensurePlayAc(), await mr.arrayBuffer());
-      const wv = abToCleanWavBytes(buf, 40);
+      const mr = await fetch(mu); if (!mr.ok) throw new Error('Lỗi tải HTTP ' + mr.status);
+      const buf = await decodeSafe(ensurePlayAc(), await mr.arrayBuffer()), wv = abToCleanWavBytes(buf, 40);
       const title = (nm && nm.value.trim()) || (j.data.music_info && j.data.music_info.title) || (j.data.title || 'Nhạc TikTok').slice(0, 36);
       await dbPut({ id: 'tk_' + Date.now().toString(36), title, role: rl ? rl.value : 'bgm', notes: nt ? nt.value.trim() : 'Nhạc TikTok thêm tay', source: 'tiktok', durationSec: wv.durationSec, wavBuffer: wv.bytes.buffer, createdAt: Date.now() });
       if (inp) inp.value = ''; if (nm) nm.value = ''; if (nt) nt.value = '';
-      await loadAllVault();
-      setSt(`✅ Đã cắt sạch khoảng lặng & lưu "${title}" (${wv.durationSec}s) vào Kho!`);
+      await loadAllVault(); setSt(`✅ Đã lưu "${title}" (${wv.durationSec}s) vào Kho!`);
     } catch (e) { setSt('❌ ' + e.message); }
   }
 
-  function stripExt(n) {
-    const pts = String(n || 'Nhạc iPhone').split('.');
-    if (pts.length > 1) pts.pop();
-    return pts.join('.').slice(0, 36) || 'Nhạc iPhone';
-  }
-
+  function stripExt(n) { const pts = String(n || 'Nhạc iPhone').split('.'); if (pts.length > 1) pts.pop(); return pts.join('.').slice(0, 36) || 'Nhạc iPhone'; }
   async function addFromIphone(file) {
     if (!file) return;
     const nm = document.getElementById('kadNameInp'), rl = document.getElementById('kadRoleSel'), nt = document.getElementById('kadNoteInp');
-    ensurePlayAc();
-    setSt('⏳ Đang giải mã & cắt sạch khoảng lặng file iPhone...');
+    ensurePlayAc(); setSt('⏳ Đang giải mã & cắt khoảng lặng file iPhone...');
     try {
-      const buf = await decodeSafe(ensurePlayAc(), await file.arrayBuffer());
-      const wv = abToCleanWavBytes(buf, 40);
+      const buf = await decodeSafe(ensurePlayAc(), await file.arrayBuffer()), wv = abToCleanWavBytes(buf, 40);
       const title = (nm && nm.value.trim()) || stripExt(file.name);
       await dbPut({ id: 'ip_' + Date.now().toString(36), title, role: rl ? rl.value : 'bgm', notes: nt ? nt.value.trim() : 'Nhạc iPhone thêm tay', source: 'iphone', durationSec: wv.durationSec, wavBuffer: wv.bytes.buffer, createdAt: Date.now() });
       if (nm) nm.value = ''; if (nt) nt.value = '';
-      await loadAllVault();
-      setSt(`✅ Đã cắt sạch khoảng lặng & lưu "${title}" (${wv.durationSec}s) vào Kho!`);
+      await loadAllVault(); setSt(`✅ Đã lưu "${title}" (${wv.durationSec}s) vào Kho!`);
     } catch (e) { setSt('❌ ' + e.message); }
   }
 
@@ -685,7 +664,7 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
     box.style.cssText = 'margin:10px 0;padding:10px 12px;border-radius:14px;background:linear-gradient(135deg,#160d1e,#0b1120);border:2px solid #38bdf8;color:#fffdf7;font-size:12px;';
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-        <b style="color:#7dd3fc;">🎵 Kho Âm Thanh Đa Nguồn <span id="kadCount" style="color:#f5ee9e;font-size:11px;"></span></b>
+        <b style="color:#7dd3fc;">🎵 Kho Âm Thanh Hợp Nhất <span id="kadCount" style="color:#f5ee9e;font-size:10.5px;"></span></b>
         <div style="display:flex;gap:5px;align-items:center;">
           <span style="font-size:12px;">⏱️</span>
           <input id="kadDurInp" type="number" min="6" max="90" placeholder="Giây (vd 20)" style="width:82px;margin:0;padding:4px 6px;border-radius:99px;background:#070b14;color:#f5ee9e;border:1px solid #475569;font-size:11px;font-weight:800;text-align:center;" />
@@ -695,9 +674,9 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
       </div>
       <label style="display:flex;align-items:flex-start;gap:6px;margin:0 0 8px;padding:6px 8px;border-radius:9px;background:#0b1120;border:1px solid #0284c7;font-size:11px;color:#e2e8f0;cursor:pointer;">
         <input type="checkbox" id="kadAutoChk" ${autoVaultOn ? 'checked' : ''} style="width:15px;height:15px;margin:1px 0 0;accent-color:#10b981;flex-shrink:0;" />
-        <span>Khi Bước 4 ra kịch bản xong: tự phối liền mạch (không khoảng lặng) từ Kho &amp; tự Chốt Đoạn Nhạc để mở khóa Bước 6!</span>
+        <span>Khi Bước 4 ra kịch bản: tự phối cả Kho Nhạc Tủ (48+ bài) + ./audio/ + TikTok/iPhone &amp; tự Chốt Đoạn Nhạc!</span>
       </label>
-      <div style="background:#070b14;border:1px dashed #475569;border-radius:10px;padding:7px;margin-bottom:8px;">
+      <div style="background:#070b14;border:1px dashed #475569;border-radius:10px;padding:7px;margin-bottom:6px;">
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px;">
           <input id="kadNameInp" placeholder="Tên bài (bỏ trống tự lấy)..." style="flex:1;min-width:120px;margin:0;padding:6px 8px;border-radius:8px;background:#11192b;color:#fff;border:1px solid #334155;font-size:12px;" />
           <select id="kadRoleSel" style="width:auto;margin:0;padding:6px 7px;border-radius:8px;background:#11192b;color:#f5ee9e;border:1px solid #334155;font-size:11.5px;">
@@ -713,9 +692,15 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
           <label style="margin:0;padding:6px 10px;border-radius:8px;background:#0284c7;color:#fff;font-size:11px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;">📁 Thêm iPhone<input type="file" id="kadIpInp" accept="audio/*,video/*" style="display:none;" /></label>
         </div>
       </div>
-      <div id="kadVaultList" style="max-height:185px;overflow-y:auto;padding-right:2px;margin-bottom:6px;"></div>
+      <div id="kadFilterRow" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;">
+        <button type="button" class="kad-flt" data-f="all" style="width:auto;margin:0;padding:3px 9px;border-radius:99px;background:#0284c7;color:#fff;border:0;font-size:10.5px;font-weight:800;cursor:pointer;">Tất cả</button>
+        <button type="button" class="kad-flt" data-f="hook" style="width:auto;margin:0;padding:3px 9px;border-radius:99px;background:#1e293b;color:#fde047;border:0;font-size:10.5px;font-weight:800;cursor:pointer;">🔥 Hook</button>
+        <button type="button" class="kad-flt" data-f="bgm" style="width:auto;margin:0;padding:3px 9px;border-radius:99px;background:#1e293b;color:#7dd3fc;border:0;font-size:10.5px;font-weight:800;cursor:pointer;">🎵 Nền</button>
+        <button type="button" class="kad-flt" data-f="khotu" style="width:auto;margin:0;padding:3px 9px;border-radius:99px;background:#1e293b;color:#f9a8d4;border:0;font-size:10.5px;font-weight:800;cursor:pointer;">📦 Kho Tủ</button>
+      </div>
+      <div id="kadVaultList" style="max-height:190px;overflow-y:auto;padding-right:2px;margin-bottom:6px;"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-        <div id="kadStatus" style="font-size:11px;color:#7dd3fc;flex:1;">Bấm ✕ để bỏ bài không thích — tự động cắt sạch khoảng lặng mọi bài!</div>
+        <div id="kadStatus" style="font-size:11px;color:#7dd3fc;flex:1;">Bấm ✕ bỏ bài không thích — tự cắt khoảng lặng mọi bài!</div>
         <button type="button" id="kadRestoreHiddenBtn" style="display:none;width:auto;margin:0;padding:3px 8px;border-radius:99px;background:#1e293b;color:#f5ee9e;border:1px solid #475569;font-size:10px;font-weight:800;cursor:pointer;"></button>
       </div>
       <div id="kadMixSummary" style="display:none;margin-top:6px;padding:6px 8px;border-radius:8px;background:#064e3b;color:#a7f3d0;font-size:11px;"></div>`;
@@ -734,26 +719,33 @@ Trả JSON thuần: {"summary":"tóm tắt cách bù nhạc","segments":[{"track
     document.getElementById('kadMixNowBtn').onclick = () => {
       if (busy) return;
       ensurePlayAc(); busy = true;
-      setSt('🤖 Đang phối liền mạch từ Kho & Chốt nhạc...');
+      setSt('🤖 Đang phối từ Kho tổng hợp & Chốt nhạc...');
       composeAndLoadIntoStep3(null).then(() => { busy = false; }).catch(e => { busy = false; setSt('❌ ' + e.message); });
     };
     document.getElementById('kadRestoreHiddenBtn').onclick = () => {
       hiddenIds = []; saveHiddenIds(); loadAllVault();
-      setSt('✅ Đã khôi phục lại toàn bộ bài gốc & SFX!');
+      setSt('✅ Đã khôi phục lại toàn bộ bài đã ẩn!');
     };
+    box.querySelectorAll('.kad-flt').forEach(btn => {
+      btn.onclick = () => {
+        filterRole = btn.dataset.f;
+        box.querySelectorAll('.kad-flt').forEach(b => { b.style.background = b === btn ? '#0284c7' : '#1e293b'; });
+        renderVaultList();
+      };
+    });
     loadAllVault();
   }
 
   function boot() {
     ensureUi();
     setInterval(() => {
-      ensureUi();
+      if (!document.getElementById('keoAudioDirBox')) ensureUi();
       checkAutoTriggerAfterStep4();
-    }, 900);
+    }, 2200);
 
     if (window.KEO_ASSISTANT?.registerTool) {
       window.KEO_ASSISTANT.registerTool(
-        { name: 'ai_compose_from_audio_vault', description: 'Đọc kịch bản hiện có và tự chọn nhạc từ Kho Âm Thanh Đa Nguồn (./audio/ + TikTok + iPhone + SFX) phối liền mạch không khoảng lặng rồi Chốt Đoạn Nhạc.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'ai_compose_from_audio_vault', description: 'Đọc kịch bản và tự chọn nhạc từ Kho tổng hợp (9 bài ./audio/ + 48 bài Kho Nhạc Tủ + TikTok + iPhone + SFX) phối liền mạch rồi Chốt Đoạn Nhạc.', parameters: { type: 'OBJECT', properties: {} } },
         async () => { const m = await composeAndLoadIntoStep3(null); return { ok: !!m, summary: m.summary, tracksCount: m.segments.length }; }
       );
     }
