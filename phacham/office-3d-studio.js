@@ -1,67 +1,33 @@
-/* office-3d-studio.js — Tòa Nhà Cắt Lát 3D Isometric Kiểu SOZO + Màu Pastel/Neon • Zoom In Từng Phòng • Popup Thu Nhỏ • Kẹo QC • 1-Chạm B4->B7 */
+/* office-3d-studio.js V2 — True Three.js 3D Isometric Cutaway Office (Giống 100% SOZO Platform: Tòa Nhà Rộng • Kính Trong Suốt • Người 3D Đủ Tay Chân Bước Đi & Ngồi Ghế • Hologram Server • Zoom Từng Phòng) */
 (function () {
   'use strict';
 
   const THEME_KEY = 'catamthanh_o3d_theme';
   const SND_KEY = 'catamthanh_o3d_snd';
   const AUTO1_KEY = 'catamthanh_o3d_auto1';
-  const S3_PICKED = 'catamthanh_keo_vault_user_picked';
-
-  const THEMES = {
-    pastel: {
-      name: '🌸 Hồng Pastel',
-      bg: '#FCE7F3', grid: 'rgba(219,39,119,0.08)',
-      baseTop: '#F9D5E5', baseL: '#F4A7BB', baseR: '#E28AA3',
-      wallTop: '#FFFDF7', wallL: '#F3E8FF', wallR: '#E9D5FF',
-      glass: 'rgba(255,255,255,0.45)', glassEdge: '#FF5CA8',
-      corr: '#FFF5F8', deskTop: '#F5EE9E', deskFront: '#D97706',
-      text: '#160D1E', subText: '#6B21A8', ledBg: '#160D1E', ledText: '#F5EE9E'
-    },
-    neon: {
-      name: '🌃 Đêm Neon SOZO',
-      bg: '#070B14', grid: 'rgba(56,189,248,0.08)',
-      baseTop: '#11192B', baseL: '#0B1120', baseR: '#070B14',
-      wallTop: '#334155', wallL: '#1E293B', wallR: '#0F172A',
-      glass: 'rgba(56,189,248,0.18)', glassEdge: '#38BDF8',
-      corr: '#162036', deskTop: '#7C4A2D', deskFront: '#4A2C1B',
-      text: '#FFFDF7', subText: '#7DD3FC', ledBg: '#070B14', ledText: '#38BDF8'
-    }
-  };
 
   const ROOMS = [
-    { key: 'boss', tab: 'settings', label: '👑 SẾP & KẸO', x1: 0.5, y1: 0.5, x2: 8.5, y2: 5.0, door: [4.5, 5.0], spot: [4.5, 2.7], col: '#FF5CA8', floorTint: 'rgba(255,92,168,0.16)' },
-    { key: 'qc', tab: 'review', label: '🛡️ KẸO QC DUYỆT', x1: 9.5, y1: 0.5, x2: 17.5, y2: 5.0, door: [13.5, 5.0], spot: [13.5, 2.7], col: '#F59E0B', floorTint: 'rgba(245,158,11,0.15)' },
-    { key: 'idea', tab: 'step2', label: '💡 B2: Ý TƯỞNG', x1: 0.5, y1: 6.5, x2: 5.6, y2: 11.2, door: [3.0, 6.5], spot: [3.0, 9.0], col: '#EC4899', floorTint: 'rgba(244,167,187,0.22)' },
-    { key: 'video', tab: 'step1', label: '🎬 B1: VIDEO THÔ', x1: 6.4, y1: 6.5, x2: 11.6, y2: 11.2, door: [9.0, 6.5], spot: [9.0, 9.0], col: '#0EA5E9', floorTint: 'rgba(56,189,248,0.18)' },
-    { key: 'audio', tab: 'step3', label: '🎵 B3: ÂM THANH', x1: 12.4, y1: 6.5, x2: 17.5, y2: 11.2, door: [15.0, 6.5], spot: [15.0, 9.0], col: '#10B981', floorTint: 'rgba(52,211,153,0.18)' },
-    { key: 'editor', tab: 'step4', label: '🤖 B4-6: AI EDITOR', x1: 0.5, y1: 12.8, x2: 6.0, y2: 17.5, door: [3.2, 12.8], spot: [3.2, 15.2], col: '#8B5CF6', floorTint: 'rgba(168,85,247,0.20)' },
-    { key: 'preview', tab: 'review', label: '🎨 B7: PREVIEW', x1: 6.6, y1: 12.8, x2: 11.8, y2: 17.5, door: [9.2, 12.8], spot: [9.2, 15.2], col: '#F43F5E', floorTint: 'rgba(255,92,168,0.18)' },
-    { key: 'export', tab: 'export', label: '💾 B8: XUẤT MP4', x1: 12.4, y1: 12.8, x2: 17.5, y2: 17.5, door: [15.0, 12.8], spot: [15.0, 15.2], col: '#06B6D4', floorTint: 'rgba(6,182,212,0.22)' }
+    { key: 'boss',    tab: 'settings', label: '👑 Phòng Sếp & Kẹo',       x: -10, z: -8.5, w: 11, d: 8,  col: 0x38bdf8, hex: '#38BDF8', door: [-10, -3.5], seat: [-10, -9.2] },
+    { key: 'qc',      tab: 'review',   label: '🛡️ Trạm Kẹo Kiểm Duyệt',  x: 10,  z: -8.5, w: 11, d: 8,  col: 0xf59e0b, hex: '#F59E0B', door: [10, -3.5],  seat: [10, -9.2] },
+    { key: 'idea',    tab: 'step2',    label: '💡 B2: Phòng Ý Tưởng',     x: -12, z: 2.0,  w: 8,  d: 7,  col: 0xf472b6, hex: '#F472B6', door: [-8.5, 2.0], seat: [-12.5, 2.0] },
+    { key: 'video',   tab: 'step1',    label: '🎬 B1: Phòng Video Thô',   x: 0,   z: 2.0,  w: 8.5,d: 7,  col: 0x0ea5e9, hex: '#0EA5E9', door: [0, -2.0],   seat: [0, 2.5] },
+    { key: 'audio',   tab: 'step3',    label: '🎵 B3: Phòng Âm Thanh',    x: 12,  z: 2.0,  w: 8,  d: 7,  col: 0x10b981, hex: '#10B981', door: [8.5, 2.0],  seat: [12.5, 2.0] },
+    { key: 'editor',  tab: 'step4',    label: '🤖 B4-6: AI Siêu Editor',  x: -10, z: 10.5, w: 11, d: 7,  col: 0xa855f7, hex: '#A855F7', door: [-10, 6.2],  seat: [-10, 10.8] },
+    { key: 'preview', tab: 'review',   label: '🎨 B7: Studio Preview',    x: 0,   z: 10.5, w: 7,  d: 7,  col: 0xff5ca8, hex: '#FF5CA8', door: [0, 6.2],    seat: [0, 10.8] },
+    { key: 'export',  tab: 'export',   label: '💾 B8: Bục Xuất AI',       x: 10,  z: 10.5, w: 11, d: 7,  col: 0x22d3ee, hex: '#22D3EE', door: [10, 6.2],   seat: [10, 11.2] }
   ];
 
-  const AGENTS = {
-    boss:   { name: 'Ông Chủ', gx: 3.6, gy: 2.3, wp: [], col: '#38BDF8', hat: '#1E293B', msg: 'Điều hành', doc: false, state: 'sit', room: 'boss' },
-    keo:    { name: 'Kẹo QC',  gx: 13.5, gy: 2.8, wp: [], col: '#FF5CA8', hat: '#160D1E', msg: 'Kiểm duyệt', doc: false, state: 'idle', room: 'qc' },
-    idea:   { name: 'Ý Tưởng', gx: 3.0, gy: 8.8, wp: [], col: '#F472B6', hat: '#BE185D', msg: 'Chờ SP', doc: false, state: 'work', room: 'idea' },
-    video:  { name: 'Quay Clip', gx: 9.0, gy: 8.8, wp: [], col: '#38BDF8', hat: '#0369A1', msg: 'Chờ video', doc: false, state: 'work', room: 'video' },
-    audio:  { name: 'DJ Nhạc', gx: 15.0, gy: 8.8, wp: [], col: '#34D399', hat: '#047857', msg: 'Chờ nhạc', doc: false, state: 'work', room: 'audio' },
-    editor: { name: 'AI Editor', gx: 3.2, gy: 15.0, wp: [], col: '#A855F7', hat: '#581C87', msg: 'Chờ lệnh', doc: false, state: 'idle', room: 'editor' },
-    prev:   { name: 'Canva 2', gx: 9.2, gy: 15.0, wp: [], col: '#FB7185', hat: '#9F1239', msg: 'DNA V2', doc: false, state: 'idle', room: 'preview' },
-    exp:    { name: 'Xuất MP4', gx: 15.0, gy: 15.4, wp: [], col: '#22D3EE', hat: '#0E7490', msg: 'Sẵn sàng', doc: false, state: 'idle', room: 'export' }
-  };
-
-  let themeMode = 'pastel', sndOn = true, auto1On = true;
-  try { themeMode = localStorage.getItem(THEME_KEY) || 'pastel'; } catch {}
+  let themeMode = 'neon', sndOn = true, auto1On = true;
+  try { themeMode = localStorage.getItem(THEME_KEY) || 'neon'; } catch {}
   try { sndOn = localStorage.getItem(SND_KEY) !== '0'; } catch {}
   try { auto1On = localStorage.getItem(AUTO1_KEY) !== '0'; } catch {}
 
-  let openPopupTab = null; // null = full 3D view; 'step1'..'export' = zoomed into room + popup open
-  let qcAlertData = null;
-  let cam = { zoom: 1, tx: 0, ty: 0, tZoom: 1, tTx: 0, tTy: 0 };
-  let activeRoomKey = null;
+  let THREE = null, scene, camera, renderer, controls, raycaster;
+  let openPopupTab = null, qcAlertData = null, activeRoomKey = null;
   let pipeState = 'idle', pipeStartedAt = 0, pipeLogs = [], exportRunning = false, lastSnap = {}, lastChoreoKey = '', lastB4ClickAt = 0;
-  let rafId = null, lastRafT = 0, ac = null, demoStep = 0;
-  let pointerState = null;
+  let camTargetPos = null, camTargetLook = null, demoStep = 0, ac = null;
+  let holoRings = [], serverLeds = [], ledTexture = null, ledCtx = null, roomLightEditor = null;
+  const agents = {}, clickTargets = [];
 
   function getApi() { return window.STUDIO_API || null; }
   function findRoom(k) { return ROOMS.find(r => r.key === k || r.tab === k); }
@@ -72,15 +38,13 @@
     const f = document.getElementById('o3dFeed');
     if (f) f.innerHTML = pipeLogs.map(l => `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.replace(/</g, '&lt;')}</div>`).join('');
   }
-
   function playChime(ok) {
     if (!sndOn) return;
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      if (!ac) ac = new AC();
-      if (ac.state === 'suspended') ac.resume().catch(() => {});
-      const n = ac.currentTime, fs = ok ? [987.7, 1318.5] : [783.9, 987.7];
-      fs.forEach((f, i) => {
+      if (!ac) ac = new AC(); if (ac.state === 'suspended') ac.resume().catch(() => {});
+      const n = ac.currentTime;
+      (ok ? [987.7, 1318.5] : [783.9, 987.7]).forEach((f, i) => {
         const o = ac.createOscillator(), g = ac.createGain();
         o.type = 'sine'; o.frequency.setValueAtTime(f, n + i * 0.08);
         g.gain.setValueAtTime(0.001, n + i * 0.08); g.gain.linearRampToValueAtTime(0.07, n + i * 0.08 + 0.01); g.gain.exponentialRampToValueAtTime(0.001, n + i * 0.08 + 0.2);
@@ -89,210 +53,467 @@
     } catch {}
   }
 
-  // ===== TOÁN HỌC ISOMETRIC & CAMERA ZOOM =====
-  const CW = 420, CH = 365, OX = 210, OY = 76, TW = 11.2, TH = 6.8;
-  function iso(gx, gy, gz = 0) {
-    return { x: OX + (gx - gy) * TW, y: OY + (gx + gy) * TH - gz };
-  }
-  function screenToIsoFloor(sx, sy) {
-    const wx = (sx - CW / 2 - cam.tx) / cam.zoom + CW / 2;
-    const wy = (sy - CH / 2 - cam.ty) / cam.zoom + CH / 2;
-    const dx = (wx - OX) / TW, dy = (wy - OY) / TH;
-    return { gx: (dx + dy) / 2, gy: (dy - dx) / 2 };
-  }
-  function zoomToRoom(roomKey) {
-    const rm = findRoom(roomKey);
-    if (!rm) { cam.tZoom = 1; cam.tTx = 0; cam.tTy = 0; activeRoomKey = null; return; }
-    activeRoomKey = rm.key;
-    const ctr = iso((rm.x1 + rm.x2) / 2, (rm.y1 + rm.y2) / 2, 10);
-    cam.tZoom = 2.05;
-    cam.tTx = (CW / 2 - ctr.x) * cam.tZoom;
-    cam.tTy = (CH / 2 - ctr.y) * cam.tZoom;
-  }
-  function zoomOutAll() {
-    activeRoomKey = null;
-    cam.tZoom = 1; cam.tTx = 0; cam.tTy = 0;
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = res; s.onerror = () => rej(new Error('Load fail ' + src));
+      document.head.appendChild(s);
+    });
   }
 
-  // ===== ĐƯỜNG ĐI HÀNH LANG & HOẠT CẢNH NHÂN VIÊN =====
-  function corridorPath(fromRoomKey, toRoomKey, endSpot) {
-    const r1 = findRoom(fromRoomKey), r2 = findRoom(toRoomKey);
+  // ===== TẠO NHÂN VẬT 3D CÓ ĐẦY ĐỦ CHÂN, TAY, THÂN, ĐẦU, TÓC, TÀI LIỆU =====
+  function createHumanAgent(cfg) {
+    const g = new THREE.Group();
+    const hipY = 0.72;
+
+    // Bóng tròn dưới chân
+    const sh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.42, 18),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32 })
+    );
+    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02;
+    g.add(sh);
+
+    const bodyRoot = new THREE.Group();
+    bodyRoot.position.y = hipY;
+    g.add(bodyRoot);
+
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: cfg.col, roughness: 0.45 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.55 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hair, roughness: 0.6 });
+
+    function makeLeg(side) {
+      const legPivot = new THREE.Group();
+      legPivot.position.set(side * 0.14, 0, 0);
+      const legMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.08, 0.64, 10), pantsMat);
+      legMesh.position.y = -0.32; legMesh.castShadow = true;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.26), shoeMat);
+      shoe.position.set(0, -0.66, 0.04); shoe.castShadow = true;
+      legPivot.add(legMesh, shoe);
+      return legPivot;
+    }
+    const leftLeg = makeLeg(-1), rightLeg = makeLeg(1);
+    bodyRoot.add(leftLeg, rightLeg);
+
+    // Thân áo
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.68, 12), shirtMat);
+    torso.position.y = 0.34; torso.castShadow = true;
+    bodyRoot.add(torso);
+
+    // 2 Tay thật có khớp vai
+    function makeArm(side) {
+      const armPivot = new THREE.Group();
+      armPivot.position.set(side * 0.30, 0.62, 0);
+      const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.52, 8), shirtMat);
+      armMesh.position.y = -0.24; armMesh.castShadow = true;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), skinMat);
+      hand.position.y = -0.52;
+      armPivot.add(armMesh, hand);
+      return armPivot;
+    }
+    const leftArm = makeArm(-1), rightArm = makeArm(1);
+    bodyRoot.add(leftArm, rightArm);
+
+    // Tài liệu cầm tay
+    const docMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.04, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0xf5ee9e, emissive: 0xf59e0b, emissiveIntensity: 0.25 })
+    );
+    docMesh.position.set(0, 0.38, 0.38);
+    docMesh.visible = false;
+    bodyRoot.add(docMesh);
+
+    // Đầu & Tóc
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 14), skinMat);
+    head.position.y = 0.90; head.castShadow = true;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.255, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+    hair.position.y = 0.92;
+    bodyRoot.add(head, hair);
+
+    // Biển tên nổi phía trên đầu (Sprite)
+    const spCv = document.createElement('canvas'); spCv.width = 256; spCv.height = 72;
+    const spTex = new THREE.CanvasTexture(spCv);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: spTex, transparent: true }));
+    sp.position.y = 2.05; sp.scale.set(2.4, 0.68, 1);
+    g.add(sp);
+
+    const agentObj = {
+      name: cfg.name, room: cfg.room, group: g, bodyRoot, leftLeg, rightLeg, leftArm, rightArm, docMesh,
+      spCv, spCtx: spCv.getContext('2d'), spTex,
+      wp: [], state: cfg.initState || 'sit', endState: cfg.initState || 'sit', msg: cfg.msg || '', doc: false,
+      x: cfg.x, z: cfg.z, rotY: 0, phase: Math.random() * 6
+    };
+    g.position.set(cfg.x, 0, cfg.z);
+    updateAgentLabel(agentObj, cfg.msg || cfg.name, cfg.hex);
+    scene.add(g);
+    return agentObj;
+  }
+
+  function updateAgentLabel(a, msg, hexCol) {
+    a.msg = msg;
+    const c = a.spCtx;
+    c.clearRect(0, 0, 256, 72);
+    c.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    c.beginPath(); c.roundRect(14, 12, 228, 48, 22); c.fill();
+    c.strokeStyle = hexCol || '#38BDF8'; c.lineWidth = 4; c.stroke();
+    c.fillStyle = '#FFFDF7'; c.font = 'bold 21px -apple-system,sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(`${a.name}${msg ? ': ' + msg : ''}`.slice(0, 22), 128, 36);
+    a.spTex.needsUpdate = true;
+  }
+
+  // ===== TẠO BÀN GHẾ, VÁCH KÍNH, CÂY XANH, BẢNG LED, BỤC HOLOGRAM & SERVER SOZO =====
+  function makeSpriteLabel(text, hexCol) {
+    const cv = document.createElement('canvas'); cv.width = 320; cv.height = 68;
+    const c = cv.getContext('2d');
+    c.fillStyle = 'rgba(15,23,42,0.9)';
+    c.beginPath(); c.roundRect(8, 8, 304, 52, 24); c.fill();
+    c.strokeStyle = hexCol; c.lineWidth = 4; c.stroke();
+    c.fillStyle = '#FFFDF7'; c.font = 'bold 23px -apple-system,sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, 160, 34);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true }));
+    sp.scale.set(4.2, 0.9, 1);
+    return sp;
+  }
+
+  function addDeskAndChair(x, z, rotY, accentCol, monitorsCount = 1) {
+    const grp = new THREE.Group();
+    grp.position.set(x, 0, z); grp.rotation.y = rotY;
+    const wood = new THREE.MeshStandardMaterial({ color: 0xe2c799, roughness: 0.6 });
+    const legM = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.4, roughness: 0.5 });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 1.2), wood);
+    top.position.y = 0.85; top.castShadow = true; top.receiveShadow = true;
+    grp.add(top);
+    [[-1.1, -0.45], [1.1, -0.45], [-1.1, 0.45], [1.1, 0.45]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 6), legM);
+      leg.position.set(lx, 0.425, lz); grp.add(leg);
+    });
+    // Màn hình phát sáng
+    const scrMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: accentCol, emissiveIntensity: 0.55 });
+    for (let i = 0; i < monitorsCount; i++) {
+      const mx = monitorsCount === 1 ? 0 : (i - (monitorsCount - 1) / 2) * 0.95;
+      const mon = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.06), scrMat);
+      mon.position.set(mx, 1.25, -0.35);
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.25, 0.1), legM);
+      stand.position.set(mx, 0.98, -0.35);
+      grp.add(mon, stand);
+    }
+    // Ghế xoay văn phòng
+    const chairM = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 12), chairM);
+    seat.position.set(0, 0.48, 0.68);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.62, 0.08), chairM);
+    back.position.set(0, 0.82, 0.96);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 0.45, 8), legM);
+    pole.position.set(0, 0.24, 0.68);
+    grp.add(seat, back, pole);
+    scene.add(grp);
+  }
+
+  function addPlant(x, z) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.45, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 }));
+    pot.position.set(x, 0.225, z); pot.castShadow = true;
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: themeMode === 'pastel' ? 0xf9a8d4 : 0x10b981, roughness: 0.7 }));
+    crown.position.set(x, 0.78, z); crown.castShadow = true;
+    scene.add(pot, crown);
+  }
+
+  function addGlassWall(x1, z1, x2, z2, h = 2.6) {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const ang = Math.atan2(x2 - x1, z2 - z1);
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, h, len),
+      new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.22, roughness: 0.1, metalness: 0.2 })
+    );
+    glass.position.set((x1 + x2) / 2, h / 2, (z1 + z2) / 2);
+    glass.rotation.y = ang;
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, len), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5 }));
+    frameTop.position.set((x1 + x2) / 2, h, (z1 + z2) / 2); frameTop.rotation.y = ang;
+    scene.add(glass, frameTop);
+  }
+
+  function build3DWorld() {
+    while (scene.children.length) scene.remove(scene.children[0]);
+    clickTargets.length = 0; holoRings = []; serverLeds = [];
+
+    const isPastel = themeMode === 'pastel';
+    scene.background = new THREE.Color(isPastel ? 0xfce7f3 : 0x0b1120);
+
+    // Ánh sáng 3D chuyên nghiệp (sáng rõ, đổ bóng mềm)
+    scene.add(new THREE.HemisphereLight(0xffffff, isPastel ? 0xf4a7bb : 0x1e293b, 0.95));
+    const dir = new THREE.DirectionalLight(0xfffdf7, 0.95);
+    dir.position.set(16, 28, 18); dir.castShadow = true;
+    dir.shadow.mapSize.set(1024, 1024);
+    dir.shadow.camera.left = -22; dir.shadow.camera.right = 22;
+    dir.shadow.camera.top = 20; dir.shadow.camera.bottom = -20;
+    scene.add(dir);
+
+    // Sàn tòa nhà rộng lớn (36 x 28m)
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(36, 0.6, 28),
+      new THREE.MeshStandardMaterial({ color: isPastel ? 0xfdf2f8 : 0x111827, roughness: 0.85 })
+    );
+    floor.position.set(0, -0.3, 1); floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(34, 34, isPastel ? 0xf9a8d4 : 0x1e293b, isPastel ? 0xfce7f3 : 0x0f172a);
+    grid.position.set(0, 0.01, 1);
+    scene.add(grid);
+
+    // Tường hậu cắt lát 3D phía Bắc (z = -12.8) & phía Tây (x = -17.5)
+    const wallM = new THREE.MeshStandardMaterial({ color: isPastel ? 0xf5f3ff : 0x1e293b, roughness: 0.7 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(36, 3.6, 0.4), wallM);
+    backWall.position.set(0, 1.8, -12.8); backWall.receiveShadow = true;
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.6, 28), wallM);
+    leftWall.position.set(-17.8, 1.8, 1); leftWall.receiveShadow = true;
+    scene.add(backWall, leftWall);
+
+    // Bảng LED treo tường Cực Đại tại Phòng Sếp
+    ledTexture = new THREE.CanvasTexture((() => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 192;
+      ledCtx = c.getContext('2d'); return c;
+    })());
+    const ledBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(8.5, 2.5, 0.2),
+      new THREE.MeshStandardMaterial({ map: ledTexture, emissive: 0x111827 })
+    );
+    ledBoard.position.set(-10, 2.2, -12.5);
+    scene.add(ledBoard);
+
+    // Các phòng ban + Sàn màu + Vách kính + Biển tên clickable
+    ROOMS.forEach(r => {
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(r.w, 0.06, r.d),
+        new THREE.MeshStandardMaterial({ color: isPastel ? 0xffffff : 0x162036, roughness: 0.6 })
+      );
+      pad.position.set(r.x, 0.03, r.z); pad.receiveShadow = true;
+      pad.userData = { roomKey: r.key };
+      scene.add(pad);
+      clickTargets.push(pad);
+
+      // Viền phát sáng sàn mỗi phòng
+      const border = new THREE.LineLoop(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(r.w, 0.07, r.d)),
+        new THREE.LineBasicMaterial({ color: r.col })
+      );
+      border.position.set(r.x, 0.035, r.z);
+      scene.add(border);
+
+      // Biển tên nổi
+      const lbl = makeSpriteLabel(r.label, r.hex);
+      lbl.position.set(r.x, 3.3, r.z - r.d / 2 + 0.4);
+      lbl.userData = { roomKey: r.key };
+      scene.add(lbl);
+      clickTargets.push(lbl);
+    });
+
+    // Vách kính cắt lát ngăn các phòng (chừa cửa đi rộng!)
+    addGlassWall(-4.2, -12.5, -4.2, -4.5); // giữa Sếp và Sảnh trên
+    addGlassWall(4.2, -12.5, 4.2, -4.5);   // giữa QC và Sảnh trên
+    addGlassWall(-15.5, -4.5, -11.5, -4.5); addGlassWall(-8.5, -4.5, -4.5, -4.5);
+    addGlassWall(4.5, -4.5, 8.5, -4.5); addGlassWall(11.5, -4.5, 15.5, -4.5);
+    addGlassWall(-5.8, -1.5, -5.8, 5.5); addGlassWall(5.8, -1.5, 5.8, 5.5);
+    addGlassWall(-4.2, 7.0, -4.2, 14.0); addGlassWall(4.2, 7.0, 4.2, 14.0);
+
+    // Bàn họp tròn + Biểu đồ cột 3D ở hành lang trung tâm (giống 00:15 của SOZO!)
+    const confTbl = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.12, 20), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    confTbl.position.set(0, 0.85, -8.2);
+    const confLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.5, 0.85, 12), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    confLeg.position.set(0, 0.42, -8.2);
+    scene.add(confTbl, confLeg);
+    [0x38bdf8, 0xf97316, 0xff5ca8, 0x10b981].forEach((bc, idx) => {
+      const h = 0.35 + idx * 0.22;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.25, h, 0.25), new THREE.MeshStandardMaterial({ color: bc, emissive: bc, emissiveIntensity: 0.35 }));
+      bar.position.set(-0.45 + idx * 0.3, 0.91 + h / 2, -8.2);
+      scene.add(bar);
+    });
+
+    // Nội thất từng phòng
+    addDeskAndChair(-10, -10.0, 0, 0x38bdf8, 2); // Sếp
+    addDeskAndChair(10, -10.0, 0, 0xf59e0b, 1);  // Kẹo QC
+    addDeskAndChair(-12.5, 1.2, 0, 0xf472b6, 1); // Ý tưởng
+    addDeskAndChair(0, 1.8, 0, 0x0ea5e9, 2);     // Video thô
+    addDeskAndChair(12.5, 1.2, 0, 0x10b981, 2);  // Âm thanh
+    addDeskAndChair(-10, 11.4, Math.PI, 0xa855f7, 3); // AI Editor (3 màn hình!)
+    addDeskAndChair(0, 11.4, Math.PI, 0xff5ca8, 1);   // Studio Preview
+
+    // Đèn phòng AI Editor (sáng rực khi chạy)
+    roomLightEditor = new THREE.PointLight(0xff5ca8, 0.2, 12);
+    roomLightEditor.position.set(-10, 4.2, 10.5);
+    scene.add(roomLightEditor);
+
+    // BỤC HOLOGRAM & 4 TỦ SERVER SOZO Ở PHÒNG XUẤT (B8)
+    const podBase = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, 0.3, 24), new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0ea5e9, emissiveIntensity: 0.35 }));
+    podBase.position.set(10, 0.18, 10.8);
+    scene.add(podBase);
+    [1.9, 1.35].forEach((rad, i) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(rad, 0.06, 8, 32),
+        new THREE.MeshBasicMaterial({ color: i === 0 ? 0x22d3ee : 0xff5ca8 })
+      );
+      ring.rotation.x = Math.PI / 2; ring.position.set(10, 0.4 + i * 0.25, 10.8);
+      scene.add(ring); holoRings.push(ring);
+    });
+    // 4 Tủ Server đen cao đứng quanh bục
+    const srvM = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
+    [[6.8, 9.0], [6.8, 12.2], [13.2, 9.0], [13.2, 12.2]].forEach(([sx, sz], si) => {
+      const srv = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.6, 1.1), srvM);
+      srv.position.set(sx, 1.3, sz); srv.castShadow = true;
+      scene.add(srv);
+      for (let l = 0; l < 4; l++) {
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.07, 0.08), new THREE.MeshBasicMaterial({ color: (si + l) % 2 === 0 ? 0x22d3ee : 0xff5ca8 }));
+        led.position.set(sx, 0.6 + l * 0.45, sz + 0.56);
+        scene.add(led); serverLeds.push(led);
+      }
+    });
+
+    // Cây trang trí thoáng đẹp
+    [[-15.2, -11.5], [15.2, -11.5], [-15.2, 4.5], [15.2, 4.5], [-15.2, 13.5], [5.0, 13.5]].forEach(([px, pz]) => addPlant(px, pz));
+
+    // Tạo 8 Nhân vật 3D thật sự (đủ thân, tay, chân!)
+    const agDefs = {
+      boss:   { name: 'Ông Chủ',   room: 'boss',    x: -10,  z: -9.2, col: 0x38bdf8, hair: 0x1e293b, hex: '#38BDF8', initState: 'sit',  msg: 'Điều hành' },
+      keo:    { name: 'Kẹo QC',    room: 'qc',      x: 10,   z: -9.2, col: 0xff5ca8, hair: 0x160d1e, hex: '#FF5CA8', initState: 'sit',  msg: 'Kiểm duyệt' },
+      idea:   { name: 'Ý Tưởng',   room: 'idea',    x: -12.5,z: 2.0,  col: 0xf472b6, hair: 0x4a2c1d, hex: '#F472B6', initState: 'sit',  msg: 'Chờ SP' },
+      video:  { name: 'Video Thô', room: 'video',   x: 0,    z: 2.6,  col: 0x0ea5e9, hair: 0x0f172a, hex: '#0EA5E9', initState: 'sit',  msg: 'Chờ clip' },
+      audio:  { name: 'DJ Nhạc',   room: 'audio',   x: 12.5, z: 2.0,  col: 0x10b981, hair: 0x1e293b, hex: '#10B981', initState: 'sit',  msg: 'Chờ nhạc' },
+      editor: { name: 'AI Editor', room: 'editor',  x: -10,  z: 10.6, col: 0xa855f7, hair: 0x312e81, hex: '#A855F7', initState: 'sit',  msg: 'Chờ lệnh' },
+      prev:   { name: 'Canva 2',   room: 'preview', x: 0,    z: 10.6, col: 0xfb7185, hair: 0x7c2d12, hex: '#FB7185', initState: 'sit',  msg: 'DNA V2' },
+      exp:    { name: 'Xuất MP4',  room: 'export',  x: 10,   z: 8.2,  col: 0x22d3ee, hair: 0x0f172a, hex: '#22D3EE', initState: 'idle', msg: 'Đợi xuất' }
+    };
+    for (const k in agDefs) agents[k] = createHumanAgent(agDefs[k]);
+  }
+
+  // ===== ĐƯỜNG ĐI HÀNH LANG & HOẠT CẢNH CHÂN THẬT =====
+  function corridorPath(fromKey, toKey, endSpot) {
+    const r1 = findRoom(fromKey), r2 = findRoom(toKey);
     if (!r1 || !r2) return [endSpot];
     const pts = [r1.door];
-    const yCorr1 = r1.y1 < 5 ? 5.8 : (r1.y1 < 12 ? (r2.y1 < 6 ? 5.8 : 12.0) : 12.0);
-    const yCorr2 = r2.y1 < 5 ? 5.8 : (r2.y1 < 12 ? (r1.y1 < 6 ? 5.8 : 12.0) : 12.0);
-    pts.push([r1.door[0], yCorr1]);
-    if (Math.abs(yCorr1 - yCorr2) > 0.5) {
-      pts.push([9.0, yCorr1]);
-      pts.push([9.0, yCorr2]);
-    }
-    pts.push([r2.door[0], yCorr2]);
+    const corrZ1 = r1.z < -4 ? -3.2 : (r1.z < 5 ? -3.2 : 6.2);
+    const corrZ2 = r2.z < -4 ? -3.2 : (r2.z < 5 ? -3.2 : 6.2);
+    pts.push([r1.door[0], corrZ1]);
+    if (Math.abs(corrZ1 - corrZ2) > 1) { pts.push([5.0, corrZ1]); pts.push([5.0, corrZ2]); }
+    pts.push([r2.door[0], corrZ2]);
     pts.push(r2.door);
-    pts.push(endSpot || r2.spot);
+    pts.push(endSpot || r2.seat);
     return pts;
   }
 
-  function sendAgent(id, roomKey, spot, msg, hasDoc, endState = 'work') {
-    const a = AGENTS[id]; if (!a) return;
+  function sendAgent(id, roomKey, spot, msg, hasDoc, endState = 'sit') {
+    const a = agents[id]; if (!a) return;
     a.wp = corridorPath(a.room, roomKey, spot);
-    a.room = roomKey;
-    a.msg = msg || '';
-    a.doc = !!hasDoc;
-    a.endState = endState;
+    a.room = roomKey; a.doc = !!hasDoc; a.endState = endState;
+    updateAgentLabel(a, msg, findRoom(roomKey)?.hex || '#38BDF8');
   }
 
   function runChoreography(phase) {
-    if (phase === lastChoreoKey) return;
+    if (phase === lastChoreoKey || !agents.idea) return;
     lastChoreoKey = phase;
     if (phase === 'idea') {
-      sendAgent('idea', 'video', [8.0, 9.2], 'Kêu Video Thô!', true, 'think');
-      pushLog('Ý Tưởng', '💡 NV Ý Tưởng chạy sang phòng Video Thô gọi nhận việc!');
+      sendAgent('idea', 'video', [-1.2, 2.2], 'Kêu Video Thô!', true, 'think');
+      pushLog('Ý Tưởng', '💡 NV Ý Tưởng đi bộ sang phòng Video Thô gọi nhận việc!');
     } else if (phase === 'audio_work') {
-      sendAgent('audio', 'boss', [5.2, 3.2], 'Nhận việc Sếp!', true, 'idle');
-      sendAgent('idea', 'idea', [3.0, 8.8], 'Đang viết ý', false, 'work');
-      sendAgent('video', 'video', [9.0, 8.8], 'Đang lọc clip', false, 'work');
-      setTimeout(() => { if (pipeState === 'idle') sendAgent('audio', 'audio', [15.0, 8.8], 'Làm nhạc', false, 'work'); }, 2200);
+      sendAgent('audio', 'boss', [-8.5, -7.8], 'Nhận việc Sếp!', true, 'idle');
+      sendAgent('idea', 'idea', [-12.5, 2.0], 'Làm ý tưởng', false, 'sit');
+      sendAgent('video', 'video', [0, 2.6], 'Lọc clip thô', false, 'sit');
+      setTimeout(() => { if (pipeState === 'idle') sendAgent('audio', 'audio', [12.5, 2.0], 'Làm nhạc', false, 'sit'); }, 2600);
       pushLog('Đội Ngũ', '🎵 NV Âm Thanh lên phòng Sếp nhận việc rồi 3 bạn về phòng làm!');
     } else if (phase === 'one_touch') {
-      sendAgent('idea', 'editor', [2.2, 14.5], 'Giao ý tưởng!', true, 'idle');
-      sendAgent('video', 'editor', [4.2, 14.5], 'Giao video!', true, 'idle');
-      sendAgent('audio', 'editor', [3.2, 16.0], 'Giao nhạc!', true, 'idle');
-      AGENTS.editor.msg = '⚡ Đang dựng!'; AGENTS.editor.state = 'work';
-      pushLog('AI Editor', '💡 Đèn phòng AI Editor sáng rực — 3 NV mang tài liệu sang!');
+      sendAgent('idea', 'editor', [-11.5, 10.2], 'Giao ý tưởng!', true, 'idle');
+      sendAgent('video', 'editor', [-8.5, 10.2], 'Giao video!', true, 'idle');
+      sendAgent('audio', 'editor', [-10.0, 9.0], 'Giao nhạc!', true, 'idle');
+      updateAgentLabel(agents.editor, '⚡ Đang dựng!', '#A855F7');
+      pushLog('AI Editor', '💡 Đèn phòng AI Editor bật sáng — 3 NV mang tài liệu sang!');
     } else if (phase === 'qc_review') {
-      sendAgent('idea', 'idea', [3.0, 8.8], '✅ Xong!', false, 'work');
-      sendAgent('video', 'video', [9.0, 8.8], '✅ Xong!', false, 'work');
-      sendAgent('audio', 'audio', [15.0, 8.8], '✅ Xong!', false, 'work');
-      sendAgent('editor', 'qc', [12.5, 3.2], 'Trình duyệt!', true, 'idle');
-      AGENTS.keo.msg = '🛡️ Đang chấm...';
+      sendAgent('idea', 'idea', [-12.5, 2.0], '✅ Xong!', false, 'sit');
+      sendAgent('video', 'video', [0, 2.6], '✅ Xong!', false, 'sit');
+      sendAgent('audio', 'audio', [12.5, 2.0], '✅ Xong!', false, 'sit');
+      sendAgent('editor', 'qc', [8.8, -8.5], 'Trình Kẹo QC!', true, 'idle');
+      updateAgentLabel(agents.keo, '🛡️ Đang chấm...', '#F59E0B');
       pushLog('Kẹo QC', '🛡️ AI Editor mang bản dựng sang Trạm Kẹo Kiểm Duyệt!');
     } else if (phase === 'preview') {
-      sendAgent('editor', 'boss', [5.4, 3.2], '📱 Xem Preview!', true, 'idle');
-      sendAgent('prev', 'preview', [9.2, 15.0], 'Canva DNA2', false, 'work');
-      sendAgent('exp', 'export', [14.2, 13.6], '⏳ Đợi Sếp xuất', false, 'think');
-      pushLog('Phòng Sếp', '🎬 Trình Preview lên Ông Chủ — NV Xuất đang đợi lệnh!');
+      sendAgent('editor', 'boss', [-8.4, -7.8], '📱 Xem Preview!', true, 'idle');
+      sendAgent('prev', 'preview', [0, 10.8], 'Canva DNA2', false, 'sit');
+      sendAgent('exp', 'export', [10, 8.2], '⏳ Đợi Sếp xuất', false, 'think');
+      pushLog('Phòng Sếp', '🎬 Trình Preview lên Ông Chủ — NV Xuất đang đợi bấm xuất!');
     } else if (phase === 'exporting') {
-      sendAgent('editor', 'editor', [3.2, 15.0], '✅ Đã giao', false, 'idle');
-      sendAgent('exp', 'export', [15.0, 15.4], '💾 Đang xuất MP4!', true, 'work');
-      pushLog('Xuất MP4', '💾 NV Xuất chạy về bục server bấm render MP4!');
+      sendAgent('editor', 'editor', [-10, 10.6], '✅ Đã giao', false, 'sit');
+      sendAgent('exp', 'export', [10, 10.8], '💾 Đang xuất MP4!', true, 'work');
+      pushLog('Xuất MP4', '💾 NV Xuất chạy về bục Hologram bấm render MP4!');
     } else if (phase === 'exported') {
-      sendAgent('exp', 'boss', [5.2, 3.2], '✅ Xuất xong!', true, 'idle');
+      sendAgent('exp', 'boss', [-8.4, -7.8], '✅ Xuất xong!', true, 'idle');
       pushLog('Xuất MP4', '🎉 Đã xuất xong MP4 — báo cáo Ông Chủ!');
     }
   }
 
-  function stepAgents(dt, ts) {
-    const spd = 4.2; // grid units / sec
-    for (const k in AGENTS) {
-      const a = AGENTS[k];
+  function updateAgents3D(dt, ts) {
+    const walkSpd = 5.4;
+    for (const k in agents) {
+      const a = agents[k];
+      a.docMesh.visible = !!a.doc;
       if (a.wp.length) {
-        const tg = a.wp[0], dx = tg[0] - a.gx, dy = tg[1] - a.gy, d = Math.hypot(dx, dy);
-        if (d < 0.14) {
-          a.gx = tg[0]; a.gy = tg[1]; a.wp.shift();
-          a.state = a.wp.length ? 'walk' : (a.endState || 'work');
+        const tg = a.wp[0], dx = tg[0] - a.x, dz = tg[1] - a.z, d = Math.hypot(dx, dz);
+        if (d < 0.16) {
+          a.x = tg[0]; a.z = tg[1]; a.wp.shift();
+          a.state = a.wp.length ? 'walk' : (a.endState || 'sit');
         } else {
-          a.gx += (dx / d) * spd * dt; a.gy += (dy / d) * spd * dt;
+          a.x += (dx / d) * walkSpd * dt; a.z += (dz / d) * walkSpd * dt;
           a.state = 'walk';
+          a.rotY = Math.atan2(dx, dz);
         }
+        // Dáng đi bộ chuẩn: sải chân luân phiên + vung tay đối xứng (KHÔNG nhảy tưng tưng!)
+        a.phase += dt * 9.5;
+        a.bodyRoot.position.y = 0.72 + Math.abs(Math.cos(a.phase)) * 0.03;
+        a.leftLeg.rotation.x = Math.sin(a.phase) * 0.65;
+        a.rightLeg.rotation.x = -Math.sin(a.phase) * 0.65;
+        a.leftArm.rotation.x = -Math.sin(a.phase) * 0.55;
+        a.rightArm.rotation.x = a.doc ? -0.9 : Math.sin(a.phase) * 0.55;
+      } else if (a.state === 'sit') {
+        // Ngồi lên ghế bấm máy tính!
+        a.rotY = a.room === 'editor' || a.room === 'preview' ? 0 : Math.PI;
+        a.bodyRoot.position.y = 0.48;
+        a.leftLeg.rotation.x = -Math.PI * 0.45;
+        a.rightLeg.rotation.x = -Math.PI * 0.45;
+        a.leftArm.rotation.x = -1.05 + Math.sin(ts * 0.015 + a.phase) * 0.12;
+        a.rightArm.rotation.x = -1.05 + Math.cos(ts * 0.015 + a.phase) * 0.12;
       } else if (a.state === 'think') {
-        // Đi tới đi lui nhẹ suy nghĩ
-        a.gx += Math.sin(ts * 0.0022) * 0.006;
+        // Đứng gật gù suy nghĩ, 1 tay chống cằm
+        a.bodyRoot.position.y = 0.72;
+        a.leftLeg.rotation.x = 0; a.rightLeg.rotation.x = 0;
+        a.leftArm.rotation.x = 0; a.rightArm.rotation.x = -1.75 + Math.sin(ts * 0.005) * 0.1;
+      } else {
+        a.bodyRoot.position.y = 0.72;
+        a.leftLeg.rotation.x = 0; a.rightLeg.rotation.x = 0;
+        a.leftArm.rotation.x = 0; a.rightArm.rotation.x = a.doc ? -0.95 : 0;
       }
+      a.group.position.set(a.x, 0, a.z);
+      a.group.rotation.y = a.rotY;
     }
   }
 
-  // ===== VẼ KHỐI 3D ISOMETRIC (TƯỜNG CẮT LÁT, VÁCH KÍNH, TỦ SERVER, HOLOGRAM, AGENT) =====
-  function fillPoly(c, pts, col, strokeCol, lw = 1) {
-    c.beginPath();
-    c.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
-    c.closePath();
-    c.fillStyle = col; c.fill();
-    if (strokeCol) { c.strokeStyle = strokeCol; c.lineWidth = lw; c.stroke(); }
-  }
-
-  function drawIsoBox(c, gx, gy, gz, sx, sy, sz, cTop, cLeft, cRight, strokeCol) {
-    const p001 = iso(gx, gy, gz + sz), p101 = iso(gx + sx, gy, gz + sz), p111 = iso(gx + sx, gy + sy, gz + sz), p011 = iso(gx, gy + sy, gz + sz);
-    const p100 = iso(gx + sx, gy, gz), p110 = iso(gx + sx, gy + sy, gz), p010 = iso(gx, gy + sy, gz);
-    fillPoly(c, [p011, p111, p110, p010], cLeft, strokeCol, 0.7);
-    fillPoly(c, [p101, p111, p110, p100], cRight, strokeCol, 0.7);
-    fillPoly(c, [p001, p101, p111, p011], cTop, strokeCol, 0.7);
-  }
-
-  function drawIsoWall(c, x1, y1, x2, y2, h, thk, pal, isGlass = false) {
-    if (isGlass) {
-      const a = iso(x1, y1, 0), b = iso(x2, y2, 0), b2 = iso(x2, y2, h), a2 = iso(x1, y1, h);
-      fillPoly(c, [a, b, b2, a2], pal.glass, pal.glassEdge, 1.1);
-      return;
-    }
-    const dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
-    drawIsoBox(c, Math.min(x1, x2), Math.min(y1, y2), 0, Math.max(thk, dx), Math.max(thk, dy), h, pal.wallTop, pal.wallL, pal.wallR, 'rgba(0,0,0,0.12)');
-  }
-
-  function drawAgentIso(c, a, ts) {
-    const p = iso(a.gx, a.gy, 0);
-    const walkBob = a.state === 'walk' ? Math.abs(Math.sin(ts * 0.015)) * 4.5 : (a.state === 'work' ? Math.sin(ts * 0.018) * 1.2 : Math.sin(ts * 0.004) * 0.8);
-    const legSwing = a.state === 'walk' ? Math.sin(ts * 0.02) * 3 : 0;
-    const ax = p.x, ay = p.y - walkBob;
-
-    c.save();
-    c.fillStyle = 'rgba(0,0,0,0.32)';
-    c.beginPath(); c.ellipse(p.x, p.y + 2, 7.5, 3.8, 0, 0, Math.PI * 2); c.fill();
-
-    // Chân cử động
-    c.fillStyle = '#1E293B';
-    c.beginPath(); c.arc(ax - 3, ay + 1 + legSwing * 0.5, 2.2, 0, Math.PI * 2); c.arc(ax + 3, ay + 1 - legSwing * 0.5, 2.2, 0, Math.PI * 2); c.fill();
-
-    // Thân 3D capsule
-    const bg = c.createLinearGradient(ax - 7, ay - 12, ax + 7, ay);
-    bg.addColorStop(0, '#FFFFFF'); bg.addColorStop(0.3, a.col); bg.addColorStop(1, '#0F172A');
-    c.fillStyle = bg;
-    c.beginPath();
-    if (c.roundRect) c.roundRect(ax - 6.5, ay - 11, 13, 11, 5);
-    else c.rect(ax - 6.5, ay - 11, 13, 11);
-    c.fill();
-
-    // Đầu cầu 3D
-    const hg = c.createRadialGradient(ax - 2, ay - 19, 1.5, ax, ay - 17, 7);
-    hg.addColorStop(0, '#FFF5EB'); hg.addColorStop(1, '#DFAA82');
-    c.fillStyle = hg;
-    c.beginPath(); c.arc(ax, ay - 17, 6.2, 0, Math.PI * 2); c.fill();
-
-    // Mũ / Tóc phân biệt vai trò
-    c.fillStyle = a.hat;
-    c.beginPath(); c.arc(ax, ay - 19.5, 6.2, Math.PI, 0); c.fill();
-
-    // Tài liệu cầm tay hoặc suy nghĩ 💭 / gõ phím ⌨️
-    if (a.doc) {
-      c.fillStyle = '#F5EE9E'; c.fillRect(ax + 6, ay - 12, 6, 7.5);
-      c.strokeStyle = '#160D1E'; c.lineWidth = 0.8; c.strokeRect(ax + 6, ay - 12, 6, 7.5);
-    }
-
-    // Bảng tên & trạng thái nhỏ nổi trên đầu
-    const txt = a.state === 'think' ? '💭 ' + a.msg : (a.state === 'work' ? '⌨️ ' + a.msg : a.msg);
-    if (txt) {
-      c.font = 'bold 7.5px -apple-system,sans-serif';
-      const tw = c.measureText(txt).width + 10;
-      c.fillStyle = 'rgba(15,23,42,0.88)';
-      c.beginPath();
-      if (c.roundRect) c.roundRect(ax - tw / 2, ay - 35, tw, 12, 6);
-      else c.rect(ax - tw / 2, ay - 35, tw, 12);
-      c.fill();
-      c.strokeStyle = a.col; c.lineWidth = 1; c.stroke();
-      c.fillStyle = '#FFFDF7'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(txt, ax, ay - 29);
-    }
-    c.restore();
+  let lastLedDraw = 0;
+  function updateLedBoard(s, ts) {
+    if (!ledCtx || ts - lastLedDraw < 800) return;
+    lastLedDraw = ts;
+    ledCtx.fillStyle = '#070b14'; ledCtx.fillRect(0, 0, 512, 192);
+    ledCtx.strokeStyle = '#ff5ca8'; ledCtx.lineWidth = 6; ledCtx.strokeRect(4, 4, 504, 184);
+    ledCtx.fillStyle = '#38bdf8'; ledCtx.font = 'bold 28px sans-serif'; ledCtx.fillText('AI STUDIO 3D • 24/7', 24, 44);
+    ledCtx.fillStyle = '#f5ee9e'; ledCtx.font = 'bold 30px sans-serif';
+    ledCtx.fillText(s.dish ? s.dish.slice(0, 22) : 'Đang chờ tên món...', 24, 96);
+    ledCtx.fillStyle = '#a7f3d0'; ledCtx.font = 'bold 24px sans-serif';
+    ledCtx.fillText(`🎬 ${s.vCnt} Video  •  🎵 ${s.hasAud ? 'Nhạc OK' : 'Chưa chốt'}  •  🎞️ ${s.scCnt} Cảnh`, 24, 150);
+    ledTexture.needsUpdate = true;
   }
 
   function readLiveState() {
-    let st = null;
-    try { st = getApi()?.getStateSummary?.(); } catch {}
+    let st = null; try { st = getApi()?.getStateSummary?.(); } catch {}
     const dish = (document.getElementById('dishGroundTruthInput')?.value || '').trim() || (st?.dishTruth || '');
     const vCnt = st?.videoCount || 0, hasAud = !!(st?.hasAudio), scCnt = st?.scenes?.length || 0, totDur = st?.totalDur || 0;
     let approved = false;
-    const ds = document.querySelectorAll('div,section');
-    for (const el of ds) {
+    for (const el of document.querySelectorAll('div,section')) {
       const t = el.textContent || '';
       if (t.indexOf('BƯỚC 6') >= 0 && t.indexOf('4. Kịch bản:') >= 0 && t.length < 4000) { approved = t.indexOf('Đã duyệt') >= 0; break; }
     }
@@ -301,155 +522,63 @@
     return { dish, vCnt, hasAud, approved, scCnt, totDur, b6Ready, exDis };
   }
 
-  function drawBuildingFrame(ts) {
-    const cv = document.getElementById('o3dCanvas');
-    if (!cv || openPopupTab === 'hidden' || document.visibilityState !== 'visible') { rafId = null; return; }
-    const dt = lastRafT ? Math.min(0.05, (ts - lastRafT) / 1000) : 0.016;
-    lastRafT = ts;
-    stepAgents(dt, ts);
-
-    // Smooth camera lerp
-    cam.zoom += (cam.tZoom - cam.zoom) * 0.14;
-    cam.tx += (cam.tTx - cam.tx) * 0.14;
-    cam.ty += (cam.tTy - cam.ty) * 0.14;
-
-    const pal = THEMES[themeMode] || THEMES.pastel;
-    const s = readLiveState();
-    const c = cv.getContext('2d');
-    c.clearRect(0, 0, CW, CH);
-    c.fillStyle = pal.bg; c.fillRect(0, 0, CW, CH);
-
-    c.save();
-    c.translate(CW / 2 + cam.tx, CH / 2 + cam.ty);
-    c.scale(cam.zoom, cam.zoom);
-    c.translate(-CW / 2, -CH / 2);
-
-    // 1. Nền khối 3D của cả Tòa Nhà Cắt Lát
-    drawIsoBox(c, 0, 0, -6, 18, 18, 6, pal.baseTop, pal.baseL, pal.baseR, 'rgba(0,0,0,0.12)');
-
-    // 2. Đường gạch hành lang & sàn màu từng phòng
-    for (const r of ROOMS) {
-      const p1 = iso(r.x1, r.y1, 0), p2 = iso(r.x2, r.y1, 0), p3 = iso(r.x2, r.y2, 0), p4 = iso(r.x1, r.y2, 0);
-      const isLit = (r.key === 'editor' && (pipeState !== 'idle' && pipeState !== 'done')) || (r.key === activeRoomKey);
-      fillPoly(c, [p1, p2, p3, p4], isLit ? 'rgba(255,92,168,0.28)' : r.floorTint, r.col, isLit ? 2.0 : 0.9);
+  let prevAnimT = 0;
+  function animate3D(ts) {
+    if (!renderer || openPopupTab === 'review' || openPopupTab === 'export' || document.visibilityState !== 'visible') {
+      rafId = null; return;
     }
+    const dt = prevAnimT ? Math.min(0.05, (ts - prevAnimT) / 1000) : 0.016;
+    prevAnimT = ts;
 
-    // 3. Tường hậu cắt lát 3D cao (gy = 0 & gx = 0) + Bảng LED khổng lồ trên tường Phòng Sếp
-    drawIsoWall(c, 0, 0, 18, 0, 26, 0.35, pal, false);
-    drawIsoWall(c, 0, 0, 0, 18, 26, 0.35, pal, false);
+    updateAgents3D(dt, ts);
+    holoRings.forEach((r, i) => { r.rotation.z += dt * (i === 0 ? 1.2 : -1.8); });
+    serverLeds.forEach((l, i) => { l.visible = Math.sin(ts * 0.008 + i * 1.1) > -0.2; });
+    if (roomLightEditor) roomLightEditor.intensity = (pipeState !== 'idle' && pipeState !== 'done') ? 2.4 : 0.25;
 
-    // Bảng LED trên tường Phòng Sếp
-    const l1 = iso(1.5, 0.45, 22), l2 = iso(7.5, 0.45, 22), l3 = iso(7.5, 0.45, 7), l4 = iso(1.5, 0.45, 7);
-    fillPoly(c, [l1, l2, l3, l4], pal.ledBg, '#FF5CA8', 1.5);
-    const lCtr = iso(4.5, 0.45, 16);
-    c.save(); c.fillStyle = pal.ledText; c.font = 'bold 7px sans-serif'; c.textAlign = 'center';
-    c.fillText(s.dish ? s.dish.slice(0, 14) : 'STUDIO 24/7', lCtr.x, lCtr.y);
-    c.fillStyle = '#FF9EC7'; c.font = 'bold 6px sans-serif';
-    c.fillText(`${s.vCnt}V • ${s.hasAud ? 'NhạcOK' : 'Chờ'} • ${s.scCnt}C`, lCtr.x, lCtr.y + 8);
-    c.restore();
-
-    // 4. Sắp xếp Z-Order nội thất + vách kính + nhân vật theo (gx + gy)
-    const drawables = [];
-
-    // Bàn làm việc & cây xanh từng phòng
-    ROOMS.forEach(r => {
-      if (r.key === 'export') {
-        // Bục tròn Hologram AI & 2 tủ server nhấp nháy kiểu SOZO!
-        drawables.push({
-          z: 15.2 + 15.2,
-          fn: () => {
-            const hp = iso(15.0, 15.2, 1);
-            const pulse = 0.65 + 0.35 * Math.sin(ts * 0.006);
-            c.save();
-            c.strokeStyle = `rgba(34,211,238,${pulse.toFixed(2)})`; c.lineWidth = 2;
-            c.beginPath(); c.ellipse(hp.x, hp.y, 18, 10, 0, 0, Math.PI * 2); c.stroke();
-            c.strokeStyle = `rgba(255,92,168,${(pulse * 0.8).toFixed(2)})`; c.lineWidth = 1.4;
-            c.beginPath(); c.ellipse(hp.x, hp.y - 4, 12, 6.5, 0, 0, Math.PI * 2); c.stroke();
-            // 2 tủ Server đen đèn nhấp nháy
-            drawIsoBox(c, 13.0, 13.4, 0, 1.0, 1.0, 18, '#334155', '#1E293B', '#0F172A', '#38BDF8');
-            drawIsoBox(c, 16.0, 13.4, 0, 1.0, 1.0, 18, '#334155', '#1E293B', '#0F172A', '#FF5CA8');
-            c.restore();
-          }
-        });
-      } else {
-        const cx = (r.x1 + r.x2) / 2, cy = (r.y1 + r.y2) / 2;
-        drawables.push({
-          z: cx + cy - 0.8,
-          fn: () => {
-            drawIsoBox(c, cx - 1.1, cy - 1.1, 0, 2.2, 1.0, 6.5, pal.deskTop, pal.deskFront, pal.deskFront, 'rgba(0,0,0,0.2)');
-            // Màn hình máy tính phát sáng
-            drawIsoBox(c, cx - 0.5, cy - 1.0, 6.5, 1.0, 0.25, 6.5, '#0F172A', r.col, r.col, '#FFFDF7');
-            // Cây hoa anh đào nhỏ góc phòng
-            const tp = iso(r.x1 + 0.7, r.y1 + 0.7, 0);
-            c.fillStyle = '#92400E'; c.fillRect(tp.x - 1.5, tp.y - 8, 3, 8);
-            c.fillStyle = themeMode === 'pastel' ? '#FF9EC7' : '#10B981';
-            c.beginPath(); c.arc(tp.x, tp.y - 11, 5.5, 0, Math.PI * 2); c.fill();
-          }
-        });
-      }
-    });
-
-    // Vách kính cắt lát trong suốt ngăn các phòng (hở cửa ở giữa)
-    const glassSegs = [
-      [8.9, 0.5, 8.9, 4.8], [0.5, 5.1, 3.6, 5.1], [5.4, 5.1, 8.5, 5.1], [9.5, 5.1, 12.6, 5.1], [14.4, 5.1, 17.5, 5.1],
-      [6.0, 6.5, 6.0, 11.2], [12.0, 6.5, 12.0, 11.2],
-      [6.3, 12.8, 6.3, 17.5], [12.1, 12.8, 12.1, 17.5]
-    ];
-    glassSegs.forEach(g => {
-      drawables.push({ z: (g[0] + g[2]) / 2 + (g[1] + g[3]) / 2, fn: () => drawIsoWall(c, g[0], g[1], g[2], g[3], 14, 0.12, pal, true) });
-    });
-
-    // Nhân vật 3D
-    for (const k in AGENTS) {
-      const a = AGENTS[k];
-      drawables.push({ z: a.gx + a.gy + 0.2, fn: () => drawAgentIso(c, a, ts) });
+    if (camTargetPos && camTargetLook && controls) {
+      camera.position.lerp(camTargetPos, 0.09);
+      controls.target.lerp(camTargetLook, 0.09);
+      if (camera.position.distanceTo(camTargetPos) < 0.25) { camTargetPos = null; camTargetLook = null; }
     }
+    if (controls) controls.update();
 
-    drawables.sort((a, b) => a.z - b.z);
-    for (const d of drawables) d.fn();
-
-    // 5. Biển tên từng phòng nổi nét trên mái cắt
-    ROOMS.forEach(r => {
-      const p = iso((r.x1 + r.x2) / 2, r.y1 + 0.3, 19);
-      c.save();
-      c.font = 'bold 7.2px -apple-system,sans-serif';
-      const tw = c.measureText(r.label).width + 10;
-      c.fillStyle = activeRoomKey === r.key ? r.col : 'rgba(15,23,42,0.85)';
-      c.beginPath();
-      if (c.roundRect) c.roundRect(p.x - tw / 2, p.y - 6, tw, 12, 6);
-      else c.rect(p.x - tw / 2, p.y - 6, tw, 12);
-      c.fill();
-      c.strokeStyle = r.col; c.lineWidth = 1; c.stroke();
-      c.fillStyle = '#FFFDF7'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(r.label, p.x, p.y);
-      c.restore();
-    });
-
-    c.restore();
-    rafId = requestAnimationFrame(drawBuildingFrame);
+    updateLedBoard(readLiveState(), ts);
+    renderer.render(scene, camera);
+    rafId = requestAnimationFrame(animate3D);
   }
 
-  function startCanvasLoop() {
-    if (!rafId && document.visibilityState === 'visible') {
-      lastRafT = 0;
-      rafId = requestAnimationFrame(drawBuildingFrame);
+  function ensureAnimLoop() {
+    if (!rafId && renderer && openPopupTab !== 'review' && openPopupTab !== 'export' && document.visibilityState === 'visible') {
+      prevAnimT = 0; rafId = requestAnimationFrame(animate3D);
     }
   }
 
-  // ===== MỞ POPUP PHÒNG & THU NHỎ XEM HOẠT ĐỘNG =====
+  function zoomToRoom3D(room) {
+    if (!room || !camera) return;
+    activeRoomKey = room.key;
+    camTargetLook = new THREE.Vector3(room.x, 0.8, room.z);
+    camTargetPos = new THREE.Vector3(room.x + 6.5, 8.2, room.z + 8.5);
+  }
+  function zoomOutAll3D() {
+    if (!camera) return;
+    activeRoomKey = null;
+    camTargetLook = new THREE.Vector3(0, 0, 1.5);
+    camTargetPos = new THREE.Vector3(20, 22, 23);
+  }
+
+  // ===== TƯƠNG TÁC POPUP & PIPELINE =====
   function findBtnByText(sub) {
     for (const b of document.querySelectorAll('button')) {
-      if (b.closest && b.closest('#keoPopupOverlay,#o3dRoot,#o3dQcModal')) continue;
+      if (b.closest?.('#keoPopupOverlay,#o3dRoot,#o3dQcModal')) continue;
       if ((b.textContent || '').indexOf(sub) >= 0) return b;
     }
     return null;
   }
 
   function hideOldTabsAndOffices() {
-    const hideIds = ['ktabNavBar', 'koffRoot'];
-    hideIds.forEach(id => { const el = document.getElementById(id); if (el) el.style.setProperty('display', 'none', 'important'); });
+    ['ktabNavBar', 'koffRoot'].forEach(id => { const el = document.getElementById(id); if (el) el.style.setProperty('display', 'none', 'important'); });
     for (const el of document.querySelectorAll('div,section,button')) {
-      if (el.closest && el.closest('#keoPopupOverlay,#o3dRoot,#o3dQcModal')) continue;
+      if (el.closest?.('#keoPopupOverlay,#o3dRoot,#o3dQcModal')) continue;
       const tx = el.textContent || '';
       if (el.tagName === 'BUTTON' && tx.indexOf('Về VP •') >= 0 && tx.length < 50) el.style.setProperty('display', 'none', 'important');
       if (el.tagName !== 'BUTTON' && tx.indexOf('Chế độ hiển thị:') >= 0 && tx.indexOf('Văn Phòng 2.5D') >= 0 && tx.length < 260) el.style.setProperty('display', 'none', 'important');
@@ -461,46 +590,43 @@
     openPopupTab = tabKey;
     const tb = tabKey ? document.querySelector(`#ktabNavBar [data-ktab="${tabKey}"]`) : null;
     if (tb) tb.click();
-
     if (!document.getElementById('o3dHideCss')) {
       const st = document.createElement('style'); st.id = 'o3dHideCss';
       st.textContent = 'body.o3d-zoom-overview .koff-step-card, body.o3d-zoom-overview #step1Card, body.o3d-zoom-overview #reviewCard, body.o3d-zoom-overview #exportCard, body.o3d-zoom-overview #settingsCard{display:none !important;}';
       document.head.appendChild(st);
     }
-    if (!tabKey) {
-      document.body.classList.add('o3d-zoom-overview');
-    } else {
+    if (!tabKey) { document.body.classList.add('o3d-zoom-overview'); ensureAnimLoop(); }
+    else {
       document.body.classList.remove('o3d-zoom-overview');
       if (tabKey === 'review') setTimeout(reorderStep7Center, 120);
+      if (tabKey !== 'review' && tabKey !== 'export') ensureAnimLoop();
     }
-    updatePopupHeaderBar();
+    const bar = document.getElementById('o3dPopupBar');
+    if (bar) {
+      bar.style.display = tabKey ? 'flex' : 'none';
+      const rm = findRoom(tabKey);
+      document.getElementById('o3dPopupTitle').textContent = rm ? `🔍 Đang ở ${rm.label}` : '🔍 Đang mở phòng';
+    }
   }
 
   function openRoomPopup(room) {
     if (!room) return;
-    zoomToRoom(room.key);
+    zoomToRoom3D(room);
     if (room.key === 'qc') {
-      showQcPopup('🛡️ Trạm Kẹo Kiểm Duyệt', 'Kẹo đang theo dõi toàn bộ dự án. Bấm 🚀 1 Chạm hoặc mở Tab 7 Preview để duyệt kết quả!', 'review');
+      showQcPopup('🛡️ Trạm Kẹo Kiểm Duyệt', 'Kẹo đang giám sát dự án. Bấm "Duyệt & Mở Phòng" để vào thẳng Preview Bước 7 hoặc thu nhỏ để ngắm các Agent 3D di chuyển!', 'review');
       return;
     }
     showOnlyTabContent(room.tab);
-    const cv = document.getElementById('o3dCanvas');
-    if (cv) cv.style.maxHeight = '210px';
+    const wrap = document.getElementById('o3dCanvasWrap');
+    if (wrap) wrap.style.height = (room.tab === 'review' || room.tab === 'export') ? '150px' : '220px';
+    if (renderer && wrap) renderer.setSize(wrap.clientWidth, wrap.clientHeight);
   }
 
   function minimizeRoomPopup() {
     showOnlyTabContent(null);
-    const cv = document.getElementById('o3dCanvas');
-    if (cv) cv.style.maxHeight = '380px';
-  }
-
-  function updatePopupHeaderBar() {
-    const bar = document.getElementById('o3dPopupBar');
-    if (!bar) return;
-    if (!openPopupTab) { bar.style.display = 'none'; return; }
-    bar.style.display = 'flex';
-    const rm = findRoom(openPopupTab);
-    document.getElementById('o3dPopupTitle').textContent = rm ? `🔍 Đang ở ${rm.label}` : '🔍 Đang mở phòng';
+    const wrap = document.getElementById('o3dCanvasWrap');
+    if (wrap) wrap.style.height = '340px';
+    if (renderer && wrap) renderer.setSize(wrap.clientWidth, wrap.clientHeight);
   }
 
   function showQcPopup(title, detail, nextTab) {
@@ -524,16 +650,13 @@
       document.body.appendChild(modal);
       document.getElementById('o3dQcCloseBtn').onclick = () => { modal.style.display = 'none'; };
       document.getElementById('o3dQcMinBtn').onclick = () => {
-        modal.style.display = 'none';
-        minimizeRoomPopup();
-        const mini = document.getElementById('o3dQcMiniPill');
-        if (mini) mini.style.display = 'inline-flex';
+        modal.style.display = 'none'; minimizeRoomPopup();
+        const mini = document.getElementById('o3dQcMiniPill'); if (mini) mini.style.display = 'inline-flex';
       };
       document.getElementById('o3dQcOkBtn').onclick = () => {
         modal.style.display = 'none';
         const mini = document.getElementById('o3dQcMiniPill'); if (mini) mini.style.display = 'none';
-        const rm = findRoom(qcAlertData?.nextTab || 'review');
-        if (rm) openRoomPopup(rm);
+        const rm = findRoom(qcAlertData?.nextTab || 'review'); if (rm) openRoomPopup(rm);
       };
     }
     document.getElementById('o3dQcTtl').textContent = title;
@@ -541,7 +664,6 @@
     modal.style.display = 'flex';
   }
 
-  // ===== PIPELINE 1 CHẠM B4 -> B5 -> B6 -> PREVIEW B7 =====
   function findAndClickOkDraftBtn() {
     for (const b of document.querySelectorAll('button')) {
       if (b.disabled || b.closest?.('#keoPopupOverlay,#o3dRoot,#o3dQcModal')) continue;
@@ -560,29 +682,17 @@
     if (c && !c.checked) { c.checked = true; c.dispatchEvent(new Event('change')); }
   }
 
-  function enforceStep3UncheckedDefault() {
-    const chk = document.getElementById('kadAutoChk');
-    if (!chk || chk.dataset.o3dDef === '1') return;
-    chk.dataset.o3dDef = '1';
-    chk.addEventListener('change', (ev) => {
-      if (ev.isTrusted) try { localStorage.setItem(S3_PICKED, chk.checked ? '1' : '0'); } catch {}
-    });
-    if (localStorage.getItem(S3_PICKED) !== '1' && chk.checked) {
-      chk.checked = false; chk.dispatchEvent(new Event('change'));
-    }
-  }
-
   function startOneTouchPipeline(skipClickB4 = false) {
     const s = readLiveState();
     if (!s.vCnt) { openRoomPopup(findRoom('video')); return; }
     ensureStep5AiEnabled();
     pipeStartedAt = Date.now(); pipeLogs = [];
-    minimizeRoomPopup(); zoomOutAll();
+    minimizeRoomPopup(); zoomOutAll3D();
     runChoreography('one_touch');
 
     if (!skipClickB4 && !s.approved) {
       const b4 = findBtnByText('AI Quét Sâu Video') || findBtnByText('Lên 1 Kịch Bản Duy Nhất');
-      if (!b4) { pushLog('Lỗi', 'Không tìm thấy nút Bước 4!'); return; }
+      if (!b4) { pushLog('Lỗi', 'Không thấy nút Bước 4!'); return; }
       pipeState = 'wait_b4_ok'; lastB4ClickAt = Date.now(); b4.click();
     } else if (s.approved && (!s.hasAud || !s.b6Ready)) {
       pipeState = 'wait_audio';
@@ -592,52 +702,37 @@
     } else {
       pipeState = 'wait_b4_ok';
     }
-    updateMainButtons();
+    updateHeaderButtons();
   }
 
   function tickPipeline(s) {
     if (pipeState === 'idle') return;
-    if (Date.now() - pipeStartedAt > 240000) { pipeState = 'idle'; pushLog('Hệ thống', '⏱️ Hết giờ chờ (4 phút).'); updateMainButtons(); return; }
+    if (Date.now() - pipeStartedAt > 240000) { pipeState = 'idle'; pushLog('Hệ thống', '⏱️ Hết giờ chờ.'); updateHeaderButtons(); return; }
     if (pipeState === 'wait_b4_ok') {
-      const ok = findAndClickOkDraftBtn();
-      if (ok) pushLog('Biên Kịch', `✅ Tự bấm "${ok}"!`);
+      const ok = findAndClickOkDraftBtn(); if (ok) pushLog('Biên Kịch', `✅ Tự bấm "${ok}"!`);
       if (s.approved) {
         pushLog('Biên Kịch', '✅ Đã duyệt kịch bản!');
         if (s.hasAud && s.b6Ready) pipeState = 'click_step6';
-        else {
-          pipeState = 'wait_audio';
-          pushLog('DJ Nhạc', '🎵 Tự phối & Chốt nhạc Bước 3...');
-          window.AUDIO_VAULT_DIRECTOR?.composeNow?.().catch(() => {});
-        }
+        else { pipeState = 'wait_audio'; pushLog('DJ Nhạc', '🎵 Tự phối Kho Tủ & Chốt nhạc Bước 3...'); window.AUDIO_VAULT_DIRECTOR?.composeNow?.().catch(() => {}); }
       }
       return;
     }
-    if (pipeState === 'wait_audio') {
-      if (s.hasAud && s.b6Ready) { pushLog('DJ Nhạc', '✅ Đã chốt nhạc — mở Bước 6!'); pipeState = 'click_step6'; }
-      return;
-    }
+    if (pipeState === 'wait_audio') { if (s.hasAud && s.b6Ready) { pushLog('DJ Nhạc', '✅ Đã chốt nhạc — mở Bước 6!'); pipeState = 'click_step6'; } return; }
     if (pipeState === 'click_step6') {
       ensureStep5AiEnabled();
       const b6 = findBtnByText('AI Siêu Editor');
-      if (b6 && !b6.disabled) {
-        pushLog('Bước 5', '🎨 Khóa mặc định AI Hook DNA 2 + AI Tiêu đề!');
-        pushLog('AI Editor', '🚀 Bấm Bước 6 Bắt Đầu Dựng...');
-        pipeState = 'wait_preview'; b6.click();
-      }
+      if (b6 && !b6.disabled) { pushLog('AI Editor', '🚀 Bấm Bước 6 Bắt Đầu Dựng...'); pipeState = 'wait_preview'; b6.click(); }
       return;
     }
     if (pipeState === 'wait_preview') {
       const rv = document.getElementById('reviewCard');
       if (s.scCnt > 0 && rv) {
         pipeState = 'done';
-        runChoreography('qc_review');
-        playChime(true);
+        runChoreography('qc_review'); playChime(true);
         setTimeout(() => {
-          pipeState = 'idle';
-          runChoreography('preview');
-          updateMainButtons();
+          pipeState = 'idle'; runChoreography('preview'); updateHeaderButtons();
           openRoomPopup(findRoom('preview'));
-          showQcPopup('🛡️ Kẹo QC Trình Duyệt Bản Dựng!', `Đã dựng xong ${s.scCnt} cảnh (${Number(s.totDur || 0).toFixed(1)}s) + Hook DNA V2! Bấm "Duyệt & Mở Phòng" để chỉnh sửa ở Bước 7 hoặc thu nhỏ để ngắm team 3D!`, 'review');
+          showQcPopup('🛡️ Kẹo QC Trình Duyệt!', `Đã dựng xong ${s.scCnt} cảnh (${Number(s.totDur || 0).toFixed(1)}s) + Hook DNA V2! Bấm "Duyệt & Mở Phòng" để chỉnh tại Tab 7 Preview hoặc thu nhỏ ngắm 3D!`, 'review');
         }, 1600);
       }
     }
@@ -651,82 +746,84 @@
       dv.style.cssText = 'margin:14px 0 6px;padding-top:8px;border-top:1px dashed #334155;font-size:10.5px;color:#94a3b8;font-weight:800;text-align:center;';
       rc.appendChild(dv);
     }
-    ['o3dHook1Div', 'kprevBarA', 'kprevBarB', 'titlesHashtagsBox', 'ktabBeatsBtn', 'beatsContainer'].forEach(id => {
+   ['o3dHook1Div', 'kprevBarA', 'kprevBarB', 'titlesHashtagsBox', 'ktabBeatsBtn', 'beatsContainer'].forEach(id => {
       const el = document.getElementById(id); if (el && el.parentNode === rc) rc.appendChild(el);
     });
     rc.querySelectorAll('[data-kprev-disp]').forEach(el => { if (el.parentNode === rc) rc.appendChild(el); });
   }
 
-  function updateMainButtons() {
+  function updateHeaderButtons() {
     const b1 = document.getElementById('o3dOneTouchBtn');
     if (b1) {
       const working = pipeState !== 'idle' && pipeState !== 'done';
       b1.disabled = working;
-      b1.textContent = working ? '⏳ Tòa nhà đang chạy quy trình tự động...' : '🚀 1 CHẠM LÀM HẾT (B4 → B5 → B6 → PREVIEW B7)';
+      b1.textContent = working ? '⏳ Tòa nhà đang chạy quy trình...' : '🚀 1 CHẠM LÀM HẾT (B4 → B5 → B6 → PREVIEW B7)';
     }
-    const thB = document.getElementById('o3dThemeBtn');
-    if (thB) thB.textContent = (THEMES[themeMode] || THEMES.pastel).name;
-    const snB = document.getElementById('o3dSndBtn');
-    if (snB) snB.textContent = sndOn ? '🔊' : '🔇';
+    const thB = document.getElementById('o3dThemeBtn'); if (thB) thB.textContent = themeMode === 'pastel' ? '🌸 Pastel' : '🌃 SOZO Đêm';
+    const snB = document.getElementById('o3dSndBtn'); if (snB) snB.textContent = sndOn ? '🔊' : '🔇';
   }
 
-  function bindCanvasInteractions(cv) {
-    cv.addEventListener('touchstart', (e) => {
-      if (e.touches.length >= 2) {
-        const d = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
-        pointerState = { mode: 'pinch', dist: Math.max(10, d), origZ: cam.tZoom };
-        e.preventDefault();
-      } else if (e.touches.length === 1) {
-        const t = e.touches[0];
-        pointerState = { mode: 'tap', sx: t.clientX, sy: t.clientY, origTx: cam.tTx, origTy: cam.tTy, moved: false };
-      }
-    }, { passive: false });
+  async function initThreeEngine() {
+    const wrap = document.getElementById('o3dCanvasWrap');
+    if (!wrap || renderer) return;
+    try {
+      if (!window.THREE) await loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js');
+      THREE = window.THREE;
+      if (!THREE.OrbitControls) await loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js');
+    } catch (e) {
+      wrap.innerHTML = `<div style="padding:20px;text-align:center;color:#fca5a5;">⚠️ Chưa tải được Three.js 3D: ${e.message}</div>`;
+      return;
+    }
 
-    cv.addEventListener('touchmove', (e) => {
-      if (!pointerState) return;
-      if (pointerState.mode === 'pinch' && e.touches.length >= 2) {
-        const d = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
-        cam.tZoom = Math.max(0.85, Math.min(2.7, pointerState.origZ * (d / pointerState.dist)));
-        e.preventDefault();
-      } else if (e.touches.length === 1) {
-        const t = e.touches[0], dx = t.clientX - pointerState.sx, dy = t.clientY - pointerState.sy;
-        if (Math.hypot(dx, dy) > 8) {
-          pointerState.moved = true;
-          cam.tTx = Math.max(-280, Math.min(280, pointerState.origTx + dx * 1.4));
-          cam.tTy = Math.max(-240, Math.min(240, pointerState.origTy + dy * 1.4));
-          e.preventDefault();
-        }
-      }
-    }, { passive: false });
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(40, wrap.clientWidth / Math.max(1, wrap.clientHeight), 0.5, 160);
+    camera.position.set(20, 22, 23);
 
-    const handleTap = (clientX, clientY) => {
-      const r = cv.getBoundingClientRect();
-      const sx = (clientX - r.left) * (CW / Math.max(1, r.width));
-      const sy = (clientY - r.top) * (CH / Math.max(1, r.height));
-      const g = screenToIsoFloor(sx, sy);
-      let hit = null;
-      for (const rm of ROOMS) {
-        if (g.gx >= rm.x1 && g.gx <= rm.x2 && g.gy >= rm.y1 && g.gy <= rm.y2) { hit = rm; break; }
-      }
-      if (hit) openRoomPopup(hit);
-      else { zoomOutAll(); minimizeRoomPopup(); }
-    };
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrap.innerHTML = '';
+    wrap.appendChild(renderer.domElement);
 
-    cv.addEventListener('touchend', (e) => {
-      if (pointerState && !pointerState.moved && pointerState.mode === 'tap' && e.changedTouches[0]) {
-        handleTap(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI / 2.25; controls.minDistance = 8; controls.maxDistance = 42;
+    controls.target.set(0, 0, 1.5);
+
+    raycaster = new THREE.Raycaster();
+    build3DWorld();
+
+    // Tap vào phòng để Zoom In + mở Popup
+    let pDown = null;
+    renderer.domElement.addEventListener('pointerdown', (e) => { pDown = { x: e.clientX, y: e.clientY }; });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!pDown) return;
+      const dist = Math.hypot(e.clientX - pDown.x, e.clientY - pDown.y);
+      pDown = null;
+      if (dist > 10) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const mouse = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(clickTargets, false);
+      if (hits.length && hits[0].object?.userData?.roomKey) {
+        openRoomPopup(findRoom(hits[0].object.userData.roomKey));
       }
-      pointerState = null;
     });
-    cv.addEventListener('click', (e) => {
-      if (e.pointerType === 'touch') return;
-      handleTap(e.clientX, e.clientY);
+
+    window.addEventListener('resize', () => {
+      if (!renderer || !wrap) return;
+      camera.aspect = wrap.clientWidth / Math.max(1, wrap.clientHeight);
+      camera.updateProjectionMatrix();
+      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
     });
+
+    ensureAnimLoop();
   }
 
   function ensureRootUi() {
     hideOldTabsAndOffices();
-    enforceStep3UncheckedDefault();
     if (document.getElementById('o3dRoot')) return;
 
     const root = document.createElement('div');
@@ -734,16 +831,16 @@
     root.style.cssText = 'max-width:760px;margin:6px auto 8px;padding:9px;border-radius:16px;background:linear-gradient(135deg,#160d1e,#0f172a);border:2px solid #ff64a8;color:#fffdf7;';
     root.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:7px;flex-wrap:wrap;">
-        <b style="color:#f5ee9e;font-size:12.5px;">🏢 Tòa Nhà Agent 3D (Chạm Phòng Để Zoom)</b>
+        <b style="color:#f5ee9e;font-size:12.5px;">🏢 Tòa Nhà Agent 3D (Xoay 360° • Chạm Phòng Để Zoom)</b>
         <div style="display:flex;gap:4px;flex-wrap:wrap;">
           <button type="button" id="o3dQcMiniPill" style="display:none;width:auto;margin:0;padding:4px 9px;border-radius:99px;background:#f59e0b;color:#160d1e;border:0;font-size:10.5px;font-weight:900;cursor:pointer;">🛡️ Mở QC</button>
           <button type="button" id="o3dZoomOutBtn" style="width:auto;margin:0;padding:4px 9px;border-radius:99px;background:#0284c7;color:#fff;border:0;font-size:10.5px;font-weight:800;cursor:pointer;">🔍 Toàn cảnh</button>
           <button type="button" id="o3dThemeBtn" style="width:auto;margin:0;padding:4px 9px;border-radius:99px;background:#334155;color:#f5ee9e;border:1px solid #f4a7bb;font-size:10.5px;font-weight:800;cursor:pointer;"></button>
-          <button type="button" id="o3dDemoBtn" style="width:auto;margin:0;padding:4px 8px;border-radius:99px;background:#334155;color:#7dd3fc;border:0;font-size:10.5px;font-weight:800;cursor:pointer;">🎬</button>
+          <button type="button" id="o3dDemoBtn" style="width:auto;margin:0;padding:4px 8px;border-radius:99px;background:#334155;color:#7dd3fc;border:0;font-size:10.5px;font-weight:800;cursor:pointer;">🎬 Diễn hoạt</button>
           <button type="button" id="o3dSndBtn" style="width:auto;margin:0;padding:4px 8px;border-radius:99px;background:#059669;color:#fff;border:0;font-size:10.5px;font-weight:800;cursor:pointer;"></button>
         </div>
       </div>
-      <canvas id="o3dCanvas" width="${CW}" height="${CH}" style="width:100%;max-height:380px;object-fit:contain;display:block;border-radius:12px;margin-bottom:7px;cursor:pointer;touch-action:pan-y;"></canvas>
+      <div id="o3dCanvasWrap" style="width:100%;height:340px;border-radius:12px;overflow:hidden;background:#070b14;margin-bottom:7px;display:flex;align-items:center;justify-content:center;color:#7dd3fc;font-size:12px;">⏳ Đang khởi tạo Tòa Nhà 3D...</div>
       <div id="o3dFeed" style="padding:5px 8px;border-radius:9px;background:#070b14;border:1px solid #334155;color:#a7f3d0;font-family:monospace;font-size:10px;line-height:1.35;margin-bottom:7px;max-height:56px;overflow-y:auto;"></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <button type="button" id="o3dOneTouchBtn" style="flex:1;min-width:200px;margin:0;padding:9px 12px;border-radius:11px;background:linear-gradient(135deg,#db2777,#7c3aed);color:#fffdf7;border:1.5px solid #f5ee9e;font-size:12.5px;font-weight:900;cursor:pointer;">🚀 1 CHẠM LÀM HẾT (B4 → B5 → B6 → PREVIEW B7)</button>
@@ -758,21 +855,23 @@
     if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(root, anchor.nextSibling);
     else document.body.insertBefore(root, document.body.firstChild);
 
-    bindCanvasInteractions(document.getElementById('o3dCanvas'));
-    document.getElementById('o3dZoomOutBtn').onclick = () => { zoomOutAll(); minimizeRoomPopup(); };
-    document.getElementById('o3dMinPopBtn').onclick = () => { zoomOutAll(); minimizeRoomPopup(); };
+    document.getElementById('o3dZoomOutBtn').onclick = () => { zoomOutAll3D(); minimizeRoomPopup(); };
+    document.getElementById('o3dMinPopBtn').onclick = () => { zoomOutAll3D(); minimizeRoomPopup(); };
     document.getElementById('o3dOneTouchBtn').onclick = () => startOneTouchPipeline(false);
-    document.getElementById('o3dThemeBtn').onclick = () => { themeMode = themeMode === 'pastel' ? 'neon' : 'pastel'; try { localStorage.setItem(THEME_KEY, themeMode); } catch {} updateMainButtons(); };
-    document.getElementById('o3dSndBtn').onclick = () => { sndOn = !sndOn; try { localStorage.setItem(SND_KEY, sndOn ? '1' : '0'); } catch {} updateMainButtons(); };
+    document.getElementById('o3dThemeBtn').onclick = () => {
+      themeMode = themeMode === 'pastel' ? 'neon' : 'pastel';
+      try { localStorage.setItem(THEME_KEY, themeMode); } catch {}
+      updateHeaderButtons();
+      if (scene) build3DWorld();
+    };
+    document.getElementById('o3dSndBtn').onclick = () => { sndOn = !sndOn; try { localStorage.setItem(SND_KEY, sndOn ? '1' : '0'); } catch {} updateHeaderButtons(); };
     document.getElementById('o3dAuto1Chk').onchange = (e) => { auto1On = e.target.checked; try { localStorage.setItem(AUTO1_KEY, auto1On ? '1' : '0'); } catch {} };
     document.getElementById('o3dDemoBtn').onclick = () => {
       const phs = ['idea', 'audio_work', 'one_touch', 'qc_review', 'preview', 'exporting', 'exported'];
       demoStep = (demoStep + 1) % phs.length;
       runChoreography(phs[demoStep]);
     };
-    document.getElementById('o3dQcMiniPill').onclick = () => {
-      if (qcAlertData) showQcPopup(qcAlertData.title, qcAlertData.detail, qcAlertData.nextTab);
-    };
+    document.getElementById('o3dQcMiniPill').onclick = () => { if (qcAlertData) showQcPopup(qcAlertData.title, qcAlertData.detail, qcAlertData.nextTab); };
 
     const b4 = findBtnByText('AI Quét Sâu Video') || findBtnByText('Lên 1 Kịch Bản Duy Nhất');
     if (b4 && b4.dataset.o3dB4 !== '1') {
@@ -784,21 +883,19 @@
     }
 
     showOnlyTabContent(null);
-    updateMainButtons();
-    startCanvasLoop();
+    updateHeaderButtons();
+    initThreeEngine();
   }
 
   function tick() {
     ensureRootUi();
-    startCanvasLoop();
+    ensureAnimLoop();
     const s = readLiveState();
     tickPipeline(s);
     if (s.exDis && !exportRunning) { exportRunning = true; runChoreography('exporting'); }
     if (!s.exDis && exportRunning) {
-      exportRunning = false;
-      runChoreography('exported');
-      playChime(true);
-      showQcPopup('🎉 Đã Xuất Xong Video MP4!', 'Phòng Xuất đã hoàn tất render và báo cáo lên Ông Chủ!', 'export');
+      exportRunning = false; runChoreography('exported'); playChime(true);
+      showQcPopup('🎉 Đã Xuất Xong MP4!', 'NV Xuất đã render xong và báo cáo lên Ông Chủ!', 'export');
     }
     if (pipeState === 'idle') {
       if (s.dish && !lastSnap.dish) runChoreography('idea');
@@ -811,14 +908,14 @@
   window.OFFICE_3D_STUDIO = {
     openRoom: (k) => openRoomPopup(findRoom(k)),
     minimize: minimizeRoomPopup,
-    zoomOut: zoomOutAll,
+    zoomOut: zoomOutAll3D,
     run1Touch: () => startOneTouchPipeline(false)
   };
 
   function boot() {
     ensureRootUi();
     setInterval(tick, 900);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') startCanvasLoop(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ensureAnimLoop(); });
   }
 
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
