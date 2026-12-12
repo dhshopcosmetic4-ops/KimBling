@@ -1,4 +1,4 @@
-/* office-3d-studio.js V2 — True Three.js 3D Isometric Cutaway Office (Giống 100% SOZO Platform: Tòa Nhà Rộng • Kính Trong Suốt • Người 3D Đủ Tay Chân Bước Đi & Ngồi Ghế • Hologram Server • Zoom Từng Phòng) */
+/* office-3d-studio.js V2.1 — Fix rafId • True Three.js 3D Cutaway Office (Giống 100% SOZO: Tòa Nhà Rộng • Kính Trong Suốt • Người 3D Đủ Tay Chân • Hologram Server • Zoom Từng Phòng) */
 (function () {
   'use strict';
 
@@ -22,11 +22,13 @@
   try { sndOn = localStorage.getItem(SND_KEY) !== '0'; } catch {}
   try { auto1On = localStorage.getItem(AUTO1_KEY) !== '0'; } catch {}
 
-  let THREE = null, scene, camera, renderer, controls, raycaster;
+  let THREE = null, scene = null, camera = null, renderer = null, controls = null, raycaster = null;
+  let rafId = null;
   let openPopupTab = null, qcAlertData = null, activeRoomKey = null;
   let pipeState = 'idle', pipeStartedAt = 0, pipeLogs = [], exportRunning = false, lastSnap = {}, lastChoreoKey = '', lastB4ClickAt = 0;
   let camTargetPos = null, camTargetLook = null, demoStep = 0, ac = null;
   let holoRings = [], serverLeds = [], ledTexture = null, ledCtx = null, roomLightEditor = null;
+  let lastLedDraw = 0, prevAnimT = 0;
   const agents = {}, clickTargets = [];
 
   function getApi() { return window.STUDIO_API || null; }
@@ -61,12 +63,17 @@
     });
   }
 
+  function drawRoundedBoxPath(c, x, y, w, h, r) {
+    c.beginPath();
+    if (typeof c.roundRect === 'function') c.roundRect(x, y, w, h, r);
+    else c.rect(x, y, w, h);
+  }
+
   // ===== TẠO NHÂN VẬT 3D CÓ ĐẦY ĐỦ CHÂN, TAY, THÂN, ĐẦU, TÓC, TÀI LIỆU =====
   function createHumanAgent(cfg) {
     const g = new THREE.Group();
     const hipY = 0.72;
 
-    // Bóng tròn dưới chân
     const sh = new THREE.Mesh(
       new THREE.CircleGeometry(0.42, 18),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32 })
@@ -97,12 +104,10 @@
     const leftLeg = makeLeg(-1), rightLeg = makeLeg(1);
     bodyRoot.add(leftLeg, rightLeg);
 
-    // Thân áo
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.68, 12), shirtMat);
     torso.position.y = 0.34; torso.castShadow = true;
     bodyRoot.add(torso);
 
-    // 2 Tay thật có khớp vai
     function makeArm(side) {
       const armPivot = new THREE.Group();
       armPivot.position.set(side * 0.30, 0.62, 0);
@@ -116,7 +121,6 @@
     const leftArm = makeArm(-1), rightArm = makeArm(1);
     bodyRoot.add(leftArm, rightArm);
 
-    // Tài liệu cầm tay
     const docMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.32, 0.04, 0.42),
       new THREE.MeshStandardMaterial({ color: 0xf5ee9e, emissive: 0xf59e0b, emissiveIntensity: 0.25 })
@@ -125,14 +129,12 @@
     docMesh.visible = false;
     bodyRoot.add(docMesh);
 
-    // Đầu & Tóc
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 14), skinMat);
     head.position.y = 0.90; head.castShadow = true;
     const hair = new THREE.Mesh(new THREE.SphereGeometry(0.255, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
     hair.position.y = 0.92;
     bodyRoot.add(head, hair);
 
-    // Biển tên nổi phía trên đầu (Sprite)
     const spCv = document.createElement('canvas'); spCv.width = 256; spCv.height = 72;
     const spTex = new THREE.CanvasTexture(spCv);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: spTex, transparent: true }));
@@ -156,7 +158,7 @@
     const c = a.spCtx;
     c.clearRect(0, 0, 256, 72);
     c.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    c.beginPath(); c.roundRect(14, 12, 228, 48, 22); c.fill();
+    drawRoundedBoxPath(c, 14, 12, 228, 48, 22); c.fill();
     c.strokeStyle = hexCol || '#38BDF8'; c.lineWidth = 4; c.stroke();
     c.fillStyle = '#FFFDF7'; c.font = 'bold 21px -apple-system,sans-serif';
     c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -164,12 +166,11 @@
     a.spTex.needsUpdate = true;
   }
 
-  // ===== TẠO BÀN GHẾ, VÁCH KÍNH, CÂY XANH, BẢNG LED, BỤC HOLOGRAM & SERVER SOZO =====
   function makeSpriteLabel(text, hexCol) {
     const cv = document.createElement('canvas'); cv.width = 320; cv.height = 68;
     const c = cv.getContext('2d');
     c.fillStyle = 'rgba(15,23,42,0.9)';
-    c.beginPath(); c.roundRect(8, 8, 304, 52, 24); c.fill();
+    drawRoundedBoxPath(c, 8, 8, 304, 52, 24); c.fill();
     c.strokeStyle = hexCol; c.lineWidth = 4; c.stroke();
     c.fillStyle = '#FFFDF7'; c.font = 'bold 23px -apple-system,sans-serif';
     c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -191,7 +192,6 @@
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 6), legM);
       leg.position.set(lx, 0.425, lz); grp.add(leg);
     });
-    // Màn hình phát sáng
     const scrMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: accentCol, emissiveIntensity: 0.55 });
     for (let i = 0; i < monitorsCount; i++) {
       const mx = monitorsCount === 1 ? 0 : (i - (monitorsCount - 1) / 2) * 0.95;
@@ -201,7 +201,6 @@
       stand.position.set(mx, 0.98, -0.35);
       grp.add(mon, stand);
     }
-    // Ghế xoay văn phòng
     const chairM = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
     const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 12), chairM);
     seat.position.set(0, 0.48, 0.68);
@@ -222,14 +221,12 @@
   }
 
   function addGlassWall(x1, z1, x2, z2, h = 2.6) {
-    const len = Math.hypot(x2 - x1, z2 - z1);
-    const ang = Math.atan2(x2 - x1, z2 - z1);
+    const len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(x2 - x1, z2 - z1);
     const glass = new THREE.Mesh(
       new THREE.BoxGeometry(0.08, h, len),
       new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.22, roughness: 0.1, metalness: 0.2 })
     );
-    glass.position.set((x1 + x2) / 2, h / 2, (z1 + z2) / 2);
-    glass.rotation.y = ang;
+    glass.position.set((x1 + x2) / 2, h / 2, (z1 + z2) / 2); glass.rotation.y = ang;
     const frameTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, len), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5 }));
     frameTop.position.set((x1 + x2) / 2, h, (z1 + z2) / 2); frameTop.rotation.y = ang;
     scene.add(glass, frameTop);
@@ -242,7 +239,6 @@
     const isPastel = themeMode === 'pastel';
     scene.background = new THREE.Color(isPastel ? 0xfce7f3 : 0x0b1120);
 
-    // Ánh sáng 3D chuyên nghiệp (sáng rõ, đổ bóng mềm)
     scene.add(new THREE.HemisphereLight(0xffffff, isPastel ? 0xf4a7bb : 0x1e293b, 0.95));
     const dir = new THREE.DirectionalLight(0xfffdf7, 0.95);
     dir.position.set(16, 28, 18); dir.castShadow = true;
@@ -251,7 +247,6 @@
     dir.shadow.camera.top = 20; dir.shadow.camera.bottom = -20;
     scene.add(dir);
 
-    // Sàn tòa nhà rộng lớn (36 x 28m)
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(36, 0.6, 28),
       new THREE.MeshStandardMaterial({ color: isPastel ? 0xfdf2f8 : 0x111827, roughness: 0.85 })
@@ -263,7 +258,6 @@
     grid.position.set(0, 0.01, 1);
     scene.add(grid);
 
-    // Tường hậu cắt lát 3D phía Bắc (z = -12.8) & phía Tây (x = -17.5)
     const wallM = new THREE.MeshStandardMaterial({ color: isPastel ? 0xf5f3ff : 0x1e293b, roughness: 0.7 });
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(36, 3.6, 0.4), wallM);
     backWall.position.set(0, 1.8, -12.8); backWall.receiveShadow = true;
@@ -271,11 +265,9 @@
     leftWall.position.set(-17.8, 1.8, 1); leftWall.receiveShadow = true;
     scene.add(backWall, leftWall);
 
-    // Bảng LED treo tường Cực Đại tại Phòng Sếp
-    ledTexture = new THREE.CanvasTexture((() => {
-      const c = document.createElement('canvas'); c.width = 512; c.height = 192;
-      ledCtx = c.getContext('2d'); return c;
-    })());
+    const ledCv = document.createElement('canvas'); ledCv.width = 512; ledCv.height = 192;
+    ledCtx = ledCv.getContext('2d');
+    ledTexture = new THREE.CanvasTexture(ledCv);
     const ledBoard = new THREE.Mesh(
       new THREE.BoxGeometry(8.5, 2.5, 0.2),
       new THREE.MeshStandardMaterial({ map: ledTexture, emissive: 0x111827 })
@@ -283,7 +275,6 @@
     ledBoard.position.set(-10, 2.2, -12.5);
     scene.add(ledBoard);
 
-    // Các phòng ban + Sàn màu + Vách kính + Biển tên clickable
     ROOMS.forEach(r => {
       const pad = new THREE.Mesh(
         new THREE.BoxGeometry(r.w, 0.06, r.d),
@@ -291,10 +282,8 @@
       );
       pad.position.set(r.x, 0.03, r.z); pad.receiveShadow = true;
       pad.userData = { roomKey: r.key };
-      scene.add(pad);
-      clickTargets.push(pad);
+      scene.add(pad); clickTargets.push(pad);
 
-      // Viền phát sáng sàn mỗi phòng
       const border = new THREE.LineLoop(
         new THREE.EdgesGeometry(new THREE.BoxGeometry(r.w, 0.07, r.d)),
         new THREE.LineBasicMaterial({ color: r.col })
@@ -302,23 +291,18 @@
       border.position.set(r.x, 0.035, r.z);
       scene.add(border);
 
-      // Biển tên nổi
       const lbl = makeSpriteLabel(r.label, r.hex);
       lbl.position.set(r.x, 3.3, r.z - r.d / 2 + 0.4);
       lbl.userData = { roomKey: r.key };
-      scene.add(lbl);
-      clickTargets.push(lbl);
+      scene.add(lbl); clickTargets.push(lbl);
     });
 
-    // Vách kính cắt lát ngăn các phòng (chừa cửa đi rộng!)
-    addGlassWall(-4.2, -12.5, -4.2, -4.5); // giữa Sếp và Sảnh trên
-    addGlassWall(4.2, -12.5, 4.2, -4.5);   // giữa QC và Sảnh trên
+    addGlassWall(-4.2, -12.5, -4.2, -4.5); addGlassWall(4.2, -12.5, 4.2, -4.5);
     addGlassWall(-15.5, -4.5, -11.5, -4.5); addGlassWall(-8.5, -4.5, -4.5, -4.5);
     addGlassWall(4.5, -4.5, 8.5, -4.5); addGlassWall(11.5, -4.5, 15.5, -4.5);
     addGlassWall(-5.8, -1.5, -5.8, 5.5); addGlassWall(5.8, -1.5, 5.8, 5.5);
     addGlassWall(-4.2, 7.0, -4.2, 14.0); addGlassWall(4.2, 7.0, 4.2, 14.0);
 
-    // Bàn họp tròn + Biểu đồ cột 3D ở hành lang trung tâm (giống 00:15 của SOZO!)
     const confTbl = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.12, 20), new THREE.MeshStandardMaterial({ color: 0x334155 }));
     confTbl.position.set(0, 0.85, -8.2);
     const confLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.5, 0.85, 12), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
@@ -331,21 +315,18 @@
       scene.add(bar);
     });
 
-    // Nội thất từng phòng
-    addDeskAndChair(-10, -10.0, 0, 0x38bdf8, 2); // Sếp
-    addDeskAndChair(10, -10.0, 0, 0xf59e0b, 1);  // Kẹo QC
-    addDeskAndChair(-12.5, 1.2, 0, 0xf472b6, 1); // Ý tưởng
-    addDeskAndChair(0, 1.8, 0, 0x0ea5e9, 2);     // Video thô
-    addDeskAndChair(12.5, 1.2, 0, 0x10b981, 2);  // Âm thanh
-    addDeskAndChair(-10, 11.4, Math.PI, 0xa855f7, 3); // AI Editor (3 màn hình!)
-    addDeskAndChair(0, 11.4, Math.PI, 0xff5ca8, 1);   // Studio Preview
+    addDeskAndChair(-10, -10.0, 0, 0x38bdf8, 2);
+    addDeskAndChair(10, -10.0, 0, 0xf59e0b, 1);
+    addDeskAndChair(-12.5, 1.2, 0, 0xf472b6, 1);
+    addDeskAndChair(0, 1.8, 0, 0x0ea5e9, 2);
+    addDeskAndChair(12.5, 1.2, 0, 0x10b981, 2);
+    addDeskAndChair(-10, 11.4, Math.PI, 0xa855f7, 3);
+    addDeskAndChair(0, 11.4, Math.PI, 0xff5ca8, 1);
 
-    // Đèn phòng AI Editor (sáng rực khi chạy)
     roomLightEditor = new THREE.PointLight(0xff5ca8, 0.2, 12);
     roomLightEditor.position.set(-10, 4.2, 10.5);
     scene.add(roomLightEditor);
 
-    // BỤC HOLOGRAM & 4 TỦ SERVER SOZO Ở PHÒNG XUẤT (B8)
     const podBase = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, 0.3, 24), new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0ea5e9, emissiveIntensity: 0.35 }));
     podBase.position.set(10, 0.18, 10.8);
     scene.add(podBase);
@@ -357,7 +338,7 @@
       ring.rotation.x = Math.PI / 2; ring.position.set(10, 0.4 + i * 0.25, 10.8);
       scene.add(ring); holoRings.push(ring);
     });
-    // 4 Tủ Server đen cao đứng quanh bục
+
     const srvM = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
     [[6.8, 9.0], [6.8, 12.2], [13.2, 9.0], [13.2, 12.2]].forEach(([sx, sz], si) => {
       const srv = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.6, 1.1), srvM);
@@ -370,10 +351,8 @@
       }
     });
 
-    // Cây trang trí thoáng đẹp
     [[-15.2, -11.5], [15.2, -11.5], [-15.2, 4.5], [15.2, 4.5], [-15.2, 13.5], [5.0, 13.5]].forEach(([px, pz]) => addPlant(px, pz));
 
-    // Tạo 8 Nhân vật 3D thật sự (đủ thân, tay, chân!)
     const agDefs = {
       boss:   { name: 'Ông Chủ',   room: 'boss',    x: -10,  z: -9.2, col: 0x38bdf8, hair: 0x1e293b, hex: '#38BDF8', initState: 'sit',  msg: 'Điều hành' },
       keo:    { name: 'Kẹo QC',    room: 'qc',      x: 10,   z: -9.2, col: 0xff5ca8, hair: 0x160d1e, hex: '#FF5CA8', initState: 'sit',  msg: 'Kiểm duyệt' },
@@ -387,7 +366,6 @@
     for (const k in agDefs) agents[k] = createHumanAgent(agDefs[k]);
   }
 
-  // ===== ĐƯỜNG ĐI HÀNH LANG & HOẠT CẢNH CHÂN THẬT =====
   function corridorPath(fromKey, toKey, endSpot) {
     const r1 = findRoom(fromKey), r2 = findRoom(toKey);
     if (!r1 || !r2) return [endSpot];
@@ -426,7 +404,7 @@
       sendAgent('video', 'editor', [-8.5, 10.2], 'Giao video!', true, 'idle');
       sendAgent('audio', 'editor', [-10.0, 9.0], 'Giao nhạc!', true, 'idle');
       updateAgentLabel(agents.editor, '⚡ Đang dựng!', '#A855F7');
-      pushLog('AI Editor', '💡 Đèn phòng AI Editor bật sáng — 3 NV mang tài liệu sang!');
+      pushLog('AI Editor', '💡 Đèn phòng AI Editor sáng rực — 3 NV mang tài liệu sang!');
     } else if (phase === 'qc_review') {
       sendAgent('idea', 'idea', [-12.5, 2.0], '✅ Xong!', false, 'sit');
       sendAgent('video', 'video', [0, 2.6], '✅ Xong!', false, 'sit');
@@ -464,7 +442,6 @@
           a.state = 'walk';
           a.rotY = Math.atan2(dx, dz);
         }
-        // Dáng đi bộ chuẩn: sải chân luân phiên + vung tay đối xứng (KHÔNG nhảy tưng tưng!)
         a.phase += dt * 9.5;
         a.bodyRoot.position.y = 0.72 + Math.abs(Math.cos(a.phase)) * 0.03;
         a.leftLeg.rotation.x = Math.sin(a.phase) * 0.65;
@@ -472,7 +449,6 @@
         a.leftArm.rotation.x = -Math.sin(a.phase) * 0.55;
         a.rightArm.rotation.x = a.doc ? -0.9 : Math.sin(a.phase) * 0.55;
       } else if (a.state === 'sit') {
-        // Ngồi lên ghế bấm máy tính!
         a.rotY = a.room === 'editor' || a.room === 'preview' ? 0 : Math.PI;
         a.bodyRoot.position.y = 0.48;
         a.leftLeg.rotation.x = -Math.PI * 0.45;
@@ -480,7 +456,6 @@
         a.leftArm.rotation.x = -1.05 + Math.sin(ts * 0.015 + a.phase) * 0.12;
         a.rightArm.rotation.x = -1.05 + Math.cos(ts * 0.015 + a.phase) * 0.12;
       } else if (a.state === 'think') {
-        // Đứng gật gù suy nghĩ, 1 tay chống cằm
         a.bodyRoot.position.y = 0.72;
         a.leftLeg.rotation.x = 0; a.rightLeg.rotation.x = 0;
         a.leftArm.rotation.x = 0; a.rightArm.rotation.x = -1.75 + Math.sin(ts * 0.005) * 0.1;
@@ -494,7 +469,6 @@
     }
   }
 
-  let lastLedDraw = 0;
   function updateLedBoard(s, ts) {
     if (!ledCtx || ts - lastLedDraw < 800) return;
     lastLedDraw = ts;
@@ -522,7 +496,6 @@
     return { dish, vCnt, hasAud, approved, scCnt, totDur, b6Ready, exDis };
   }
 
-  let prevAnimT = 0;
   function animate3D(ts) {
     if (!renderer || openPopupTab === 'review' || openPopupTab === 'export' || document.visibilityState !== 'visible') {
       rafId = null; return;
@@ -566,7 +539,6 @@
     camTargetPos = new THREE.Vector3(20, 22, 23);
   }
 
-  // ===== TƯƠNG TÁC POPUP & PIPELINE =====
   function findBtnByText(sub) {
     for (const b of document.querySelectorAll('button')) {
       if (b.closest?.('#keoPopupOverlay,#o3dRoot,#o3dQcModal')) continue;
@@ -619,14 +591,20 @@
     showOnlyTabContent(room.tab);
     const wrap = document.getElementById('o3dCanvasWrap');
     if (wrap) wrap.style.height = (room.tab === 'review' || room.tab === 'export') ? '150px' : '220px';
-    if (renderer && wrap) renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    if (renderer && wrap) {
+      const w = Math.max(300, wrap.clientWidth), h = Math.max(150, wrap.clientHeight);
+      camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+    }
   }
 
   function minimizeRoomPopup() {
     showOnlyTabContent(null);
     const wrap = document.getElementById('o3dCanvasWrap');
     if (wrap) wrap.style.height = '340px';
-    if (renderer && wrap) renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    if (renderer && wrap) {
+      const w = Math.max(300, wrap.clientWidth), h = Math.max(220, wrap.clientHeight);
+      camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+    }
   }
 
   function showQcPopup(title, detail, nextTab) {
@@ -696,7 +674,6 @@
       pipeState = 'wait_b4_ok'; lastB4ClickAt = Date.now(); b4.click();
     } else if (s.approved && (!s.hasAud || !s.b6Ready)) {
       pipeState = 'wait_audio';
-      window.AUDIO_VAULT_DIRECTOR?.composeNow?.().catch(() => {});
     } else if (s.approved && s.b6Ready) {
       pipeState = 'click_step6';
     } else {
@@ -712,8 +689,18 @@
       const ok = findAndClickOkDraftBtn(); if (ok) pushLog('Biên Kịch', `✅ Tự bấm "${ok}"!`);
       if (s.approved) {
         pushLog('Biên Kịch', '✅ Đã duyệt kịch bản!');
-        if (s.hasAud && s.b6Ready) pipeState = 'click_step6';
-        else { pipeState = 'wait_audio'; pushLog('DJ Nhạc', '🎵 Tự phối Kho Tủ & Chốt nhạc Bước 3...'); window.AUDIO_VAULT_DIRECTOR?.composeNow?.().catch(() => {}); }
+        if (s.hasAud && s.b6Ready) { pipeState = 'click_step6'; }
+        else {
+          // Thử bấm nút Chốt Đoạn Nhạc nếu Sếp đã nạp sẵn nhạc ở Bước 3
+          const sec = document.getElementById('musicMasterSection') || document.body;
+          const chotB = Array.from(sec.querySelectorAll('button')).find(b => (b.textContent || '').includes('Chốt Đoạn Nhạc') && !b.disabled);
+          if (chotB) { chotB.click(); pipeState = 'wait_audio'; pushLog('DJ Nhạc', '🎵 Tự bấm Chốt Đoạn Nhạc Bước 3!'); }
+          else {
+            pipeState = 'idle'; updateHeaderButtons();
+            pushLog('DJ Nhạc', '⚠️ Sếp chưa chọn 1 bài nhạc ở Bước 3!');
+            openRoomPopup(findRoom('audio'));
+          }
+        }
       }
       return;
     }
@@ -746,7 +733,7 @@
       dv.style.cssText = 'margin:14px 0 6px;padding-top:8px;border-top:1px dashed #334155;font-size:10.5px;color:#94a3b8;font-weight:800;text-align:center;';
       rc.appendChild(dv);
     }
-   ['o3dHook1Div', 'kprevBarA', 'kprevBarB', 'titlesHashtagsBox', 'ktabBeatsBtn', 'beatsContainer'].forEach(id => {
+    ['o3dHook1Div', 'kprevBarA', 'kprevBarB', 'titlesHashtagsBox', 'ktabBeatsBtn', 'beatsContainer'].forEach(id => {
       const el = document.getElementById(id); if (el && el.parentNode === rc) rc.appendChild(el);
     });
     rc.querySelectorAll('[data-kprev-disp]').forEach(el => { if (el.parentNode === rc) rc.appendChild(el); });
@@ -775,13 +762,14 @@
       return;
     }
 
+    const w0 = Math.max(300, wrap.clientWidth), h0 = Math.max(240, wrap.clientHeight);
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(40, wrap.clientWidth / Math.max(1, wrap.clientHeight), 0.5, 160);
+    camera = new THREE.PerspectiveCamera(40, w0 / h0, 0.5, 160);
     camera.position.set(20, 22, 23);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    renderer.setSize(w0, h0);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     wrap.innerHTML = '';
@@ -795,7 +783,6 @@
     raycaster = new THREE.Raycaster();
     build3DWorld();
 
-    // Tap vào phòng để Zoom In + mở Popup
     let pDown = null;
     renderer.domElement.addEventListener('pointerdown', (e) => { pDown = { x: e.clientX, y: e.clientY }; });
     renderer.domElement.addEventListener('pointerup', (e) => {
@@ -814,9 +801,10 @@
 
     window.addEventListener('resize', () => {
       if (!renderer || !wrap) return;
-      camera.aspect = wrap.clientWidth / Math.max(1, wrap.clientHeight);
+      const rw = Math.max(300, wrap.clientWidth), rh = Math.max(150, wrap.clientHeight);
+      camera.aspect = rw / rh;
       camera.updateProjectionMatrix();
-      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+      renderer.setSize(rw, rh);
     });
 
     ensureAnimLoop();
