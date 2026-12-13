@@ -1,14 +1,17 @@
-/* saly-academy-dna2.js V3 — Dùng Chung Hệ Phụ Đề Của Hook DNA 2 (Không Trùng 2 Phụ Đề • Chỉ Vẽ Chú Thích ■──┐ & Preset Saly) */
+/* saly-academy-dna2.js V3.1 — Nằm Chung Dropdown Hook DNA 2 • Không Tự Đè Mặc Định • Saly Subtitle 1.4x • Chú Thích ■──┐ */
 (function () {
   'use strict';
 
-  const KEY = 'catamthanh_saly_dna2_v2';
+  const KEY = 'catamthanh_saly_dna2_v3';
   let state = loadState();
   let inDraw = false, lastAutoSig = '';
 
   function loadState() {
-    try { const r = JSON.parse(localStorage.getItem(KEY) || 'null'); if (r && typeof r === 'object') return { active: true, callouts: {}, accentCol: '#F59E0B', ...r }; } catch {}
-    return { active: true, callouts: {}, accentCol: '#F59E0B' };
+    try {
+      const r = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (r && typeof r === 'object') return { active: false, callouts: {}, accentCol: '#F59E0B', ...r };
+    } catch {}
+    return { active: false, callouts: {}, accentCol: '#F59E0B' };
   }
   function saveState() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }
   function getApi() { return window.STUDIO_API || null; }
@@ -29,8 +32,11 @@
       ];
       cst.endTitle = 'CHÚC CẢ NHÀ *THÀNH CÔNG*';
       cst.endSub = 'Comment món bạn muốn làm tiếp theo nha';
-      cst.endFont = 'Montserrat'; cst.endSubFont = 'Dancing Script'; cst.cinemaRenderOn = true;
-      window.CINEMA_TEXT_STUDIO.setSubMode?.('saly-clean', 0.80, 0.82);
+      cst.endFont = 'Montserrat';
+      cst.endSubFont = 'Dancing Script';
+      cst.endSubScale = 1.40;
+      cst.cinemaRenderOn = true;
+      window.CINEMA_TEXT_STUDIO.setSubMode?.('saly-clean', 1.40, 0.82);
     }
 
     const fastCallouts = {};
@@ -39,7 +45,8 @@
       const ws = String(s.subTitle || s.caption || '').replace(/\*/g, '').trim().split(' ').filter(Boolean);
       if (ws.length >= 2) fastCallouts[s.idx || (i + 1)] = { top: ws.slice(0, 2).join(' ').toUpperCase(), sub: ws.slice(2, 5).join(' '), x: i % 2 === 0 ? 0.36 : 0.62, y: 0.54 };
     });
-    state.callouts = fastCallouts; saveState();
+    state.callouts = fastCallouts;
+    saveState();
     if (refresh) getApi()?.seekAndPreview?.(0.5);
 
     const keys = getApi()?.getGeminiKeys ? getApi().getGeminiKeys() : [];
@@ -138,8 +145,8 @@ Trả JSON thuần: {"accentCol":"#F59E0B","hookTop":"...","hookScript":"...","c
     if (!sel.querySelector('option[value="saly-academy"]')) {
       const opt = document.createElement('option');
       opt.value = 'saly-academy';
-      opt.textContent = '🌟 Kiểu Saly Academy (Mặc Định • ■──┐ + Phụ Đề Saly)';
-      if (sel.firstChild) sel.insertBefore(opt, sel.firstChild); else sel.appendChild(opt);
+      opt.textContent = '🌟 Kiểu Saly Academy (■──┐ + Phụ Đề 1.4x)';
+      sel.appendChild(opt);
     }
     if (sel.dataset.salyHooked !== '1') {
       sel.dataset.salyHooked = '1';
@@ -162,11 +169,17 @@ Trả JSON thuần: {"accentCol":"#F59E0B","hookTop":"...","hookScript":"...","c
   }
 
   function boot() {
-    installCalloutHook(); injectIntoCinemaPresetDropdown();
+    installCalloutHook();
+    injectIntoCinemaPresetDropdown();
     if (state.active) setTimeout(() => applySalyByTopic(false, false), 1000);
-    setInterval(() => { installCalloutHook(); injectIntoCinemaPresetDropdown(); checkNewPlanAutoSaly(); }, 1800);
+    setInterval(() => {
+      installCalloutHook();
+      injectIntoCinemaPresetDropdown();
+      checkNewPlanAutoSaly();
+    }, 1800);
   }
 
   window.SALY_DNA2 = { applyByTopic: () => applySalyByTopic(true, true), getState: () => state };
-  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot); else boot();
+  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();

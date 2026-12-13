@@ -1,8 +1,8 @@
-/* cinema-text-studio.js V4.2 — Canva Touch 60fps • Auto-Replace Panel Cũ • Phụ Đề Saly & Thanh Chỉnh Nhỏ Cỡ Phụ Đề Hiện Ngay Bên Ngoài */
+/* cinema-text-studio.js V4.3 — Mặc Định Phụ Đề DNA V2 Sạch • Saly 1.4x • Dòng Cuối Rạp Chiếu Phim 1.4x */
 (function () {
   'use strict';
 
-  const VERSION = '4.2';
+  const VERSION = '4.3';
   const STORAGE_KEY = 'catamthanh_cinema_text_v4';
   const RECENT_KEY = 'catamthanh_recent_cinema_combos_v4';
 
@@ -61,7 +61,7 @@
 
   const SUB_DNA_STYLES = {
     'dna-clean-outline': '✨ Phụ Đề DNA V2 Sạch Nét',
-    'saly-clean': '🌟 Phụ Đề Saly (Trắng Viền Đen Gọn)',
+    'saly-clean': '🌟 Phụ Đề Saly (Trắng Viền Đen 1.4x)',
     'dna-pastel-pill': '🎀 Phụ Đề Hộp Pastel 1 Màu',
     'dna-torn-washi': '📄 Phụ Đề Giấy Xé Washi',
     'app-default': '⚙️ Phụ Đề Gốc App'
@@ -108,13 +108,14 @@
     aiDesignOn: true,
     aiCopyOn: true,
     cinemaRenderOn: true,
-    subDnaMode: 'saly-clean',
-    subScale: 0.80,
-    subPosY: 0.82,
+    subDnaMode: 'dna-clean-outline', // Giữ mặc định Hook DNA 2 Sạch Nét!
+    subScale: 0.85,
+    subPosY: 0.80,
     presetKey: 'editorial-u50',
     endStyle: 'clean-cinema-float',
     endFont: 'Montserrat',
     endSubFont: 'Be Vietnam Pro',
+    endSubScale: 1.40, // Cỡ chữ dòng cuối Rạp chiếu phim mặc định 1.4!
     endTitle: 'Mấy bà chấm mấy điểm?',
     endSub: 'Ở đây có ai ghiền món này giống tui hông',
     layers: JSON.parse(JSON.stringify(PRESET_TEMPLATES['editorial-u50'].layers))
@@ -145,9 +146,10 @@
       if (r && typeof r === 'object' && Array.isArray(r.layers) && r.layers.length) {
         return {
           ...DEFAULT_STATE, ...r,
-          subDnaMode: SUB_DNA_STYLES[r.subDnaMode] ? r.subDnaMode : 'saly-clean',
-          subScale: isFinite(Number(r.subScale)) ? Number(r.subScale) : 0.80,
-          subPosY: isFinite(Number(r.subPosY)) ? Number(r.subPosY) : 0.82
+          subDnaMode: SUB_DNA_STYLES[r.subDnaMode] ? r.subDnaMode : 'dna-clean-outline',
+          subScale: isFinite(Number(r.subScale)) ? Number(r.subScale) : 0.85,
+          subPosY: isFinite(Number(r.subPosY)) ? Number(r.subPosY) : 0.80,
+          endSubScale: isFinite(Number(r.endSubScale)) ? Number(r.endSubScale) : 1.40
         };
       }
     } catch {}
@@ -390,12 +392,15 @@
     if (!state.cinemaRenderOn) return;
     ensureGoogleFonts();
     const inP = Math.min(1, Math.max(0, localT / 0.48)), endStyle = state.endStyle || 'clean-cinema-float';
-    drawSingleLayer(c, w, h, { text: state.endTitle || 'Mấy bà chấm mấy điểm?', x: 0.5, y: 0.41, scale: 1.08, font: state.endFont || 'Montserrat', color: '#FFFDF7', hiColor: '#F5EE9E', hiScale: 1.12, ombre: false, stroke: '#160D1E', strokeW: 7, bgStyle: 'none', surface: 'shining-sweep', underlineStyle: endStyle === 'pastel-underline-cta' ? 'glow-bar' : 'none', anim: 'word-pop', curved: 0, rotate: endStyle === 'soft-tilt-title' ? -2 : 0 }, localT, sceneDur, globalT, false);
+    // Dòng trên kết thúc (y = 0.37)
+    drawSingleLayer(c, w, h, { text: state.endTitle || 'Mấy bà chấm mấy điểm?', x: 0.5, y: 0.37, scale: 1.25, font: state.endFont || 'Montserrat', color: '#FFFDF7', hiColor: '#F5EE9E', hiScale: 1.12, ombre: false, stroke: '#160D1E', strokeW: 7, bgStyle: 'none', surface: 'shining-sweep', underlineStyle: endStyle === 'pastel-underline-cta' ? 'glow-bar' : 'none', anim: 'word-pop', curved: 0, rotate: endStyle === 'soft-tilt-title' ? -2 : 0 }, localT, sceneDur, globalT, false);
+    // Dòng cuối Rạp chiếu phim mặc định scale = 1.4! (y = 0.50)
     const eSub = cleanStr(state.endSub) || 'Comment bên dưới cho tui biết nha';
     const showLen = (endStyle === 'lyric-typewriter' || endStyle === 'clean-cinema-float') ? Math.max(1, Math.ceil(Math.min(1, localT / 0.78) * eSub.length)) : eSub.length;
     const subTxt = eSub.slice(0, showLen) + (localT < 0.82 && endStyle === 'lyric-typewriter' ? '|' : '');
+    const endSubSc = Number(state.endSubScale) || 1.40;
     c.save(); c.globalAlpha = easeOutCubic(inP);
-    drawSingleLayer(c, w, h, { text: subTxt, x: 0.5, y: 0.51, scale: 0.56, font: state.endSubFont || 'Be Vietnam Pro', color: '#F5EE9E', hiColor: '#FF9EC7', hiScale: 1.05, ombre: false, stroke: '#160D1E', strokeW: 5, bgStyle: 'none', surface: 'clean', underlineStyle: 'none', anim: 'none', curved: 0, rotate: 0 }, localT, sceneDur, globalT, true);
+    drawSingleLayer(c, w, h, { text: subTxt, x: 0.5, y: 0.50, scale: endSubSc, font: state.endSubFont || 'Be Vietnam Pro', color: '#F5EE9E', hiColor: '#FF9EC7', hiScale: 1.05, ombre: false, stroke: '#160D1E', strokeW: 6, bgStyle: 'none', surface: 'clean', underlineStyle: 'none', anim: 'none', curved: 0, rotate: 0 }, localT, sceneDur, globalT, true);
     c.restore();
   }
 
@@ -404,15 +409,16 @@
     const raw = String(seg.subTitle || seg.caption || '').trim(); if (!raw) return;
     const subSel = document.getElementById('subStyleSelect'); if (subSel && subSel.value === 'none') return;
     ensureGoogleFonts();
-    const S = w / 720, fontName = state.endSubFont || 'Be Vietnam Pro', subMode = state.subDnaMode || 'saly-clean';
+    const S = w / 720, fontName = state.endSubFont || 'Be Vietnam Pro', subMode = state.subDnaMode || 'dna-clean-outline';
     let activeText = raw;
     if (raw.replace(/\*/g, '').split(' ').filter(Boolean).length > 11 && sceneDur > 2.2) {
       const chunks = raw.split(/[,.;!?]+/).map(x => x.trim()).filter(Boolean);
       if (chunks.length >= 2) activeText = chunks[Math.min(chunks.length - 1, Math.max(0, Math.floor((localT / Math.max(0.5, sceneDur)) * chunks.length)))];
     }
     const tokens = parseInlineTokens(activeText); if (!tokens.length) return;
-    const subScale = Number(state.subScale) || 0.80, baseY = h * (Number(state.subPosY) || 0.82);
-    const sz = Math.max(12, Math.round(28 * S * subScale)), maxW = w * 0.84;
+    const subScale = Number(state.subScale) || (subMode === 'saly-clean' ? 1.40 : 0.85);
+    const baseY = h * (Number(state.subPosY) || 0.80);
+    const sz = Math.max(12, Math.round(28 * S * subScale)), maxW = w * 0.86;
 
     c.save(); c.shadowBlur = 0; c.shadowOffsetX = 0; c.shadowOffsetY = 0;
     c.font = `800 ${sz}px "${fontName}", -apple-system, sans-serif`;
@@ -423,7 +429,7 @@
       else { if (lines[lines.length - 1].length > 0) curW += spW; lines[lines.length - 1].push(tk); curW += tw; }
     }
     const lineWidths = lines.map(ln => ln.reduce((a, t, idx) => a + c.measureText(t.text).width + (idx > 0 ? spW : 0), 0));
-    const maxLineW = Math.max(...lineWidths, 40 * S), lineH = sz * 1.30, totalH = lines.length * lineH;
+    const maxLineW = Math.max(...lineWidths, 40 * S), lineH = sz * 1.28, totalH = lines.length * lineH;
     const startY = baseY - totalH / 2 + lineH / 2;
     c.globalAlpha = Math.min(1, Math.max(0, localT / 0.16));
 
@@ -438,7 +444,7 @@
         const wTok = c.measureText(tk.text).width;
         if (subMode === 'saly-clean' || subMode === 'dna-clean-outline') {
           c.fillStyle = 'rgba(17, 24, 39, 0.55)'; c.fillText(tk.text, x + 2 * S, y + 2.5 * S);
-          c.strokeStyle = '#111827'; c.lineWidth = Math.max(2.5, 5.5 * S * subScale); c.lineJoin = 'round';
+          c.strokeStyle = '#111827'; c.lineWidth = Math.max(2.5, 5.5 * S * Math.min(1.3, subScale)); c.lineJoin = 'round';
           c.strokeText(tk.text, x, y);
           c.fillStyle = (subMode === 'saly-clean' || !tk.hi) ? '#FFFFFF' : '#FF9EC7';
           c.fillText(tk.text, x, y);
@@ -824,7 +830,6 @@ CẤM từ sáo rỗng AI ("đỉnh nóc kịch trần","siêu phẩm","mê ch�
     const rc = document.getElementById('reviewCard'), cv = document.getElementById('previewCanvas');
     if (!rc || !cv) return;
     let panel = document.getElementById('cinPreviewPanel');
-    // Tự động thay thế panel cũ (nếu cache V4.0 chạy trước đó)
     if (panel && panel.dataset.cinVer !== VERSION) { panel.remove(); panel = null; }
     if (!panel) {
       panel = document.createElement('div'); panel.id = 'cinPreviewPanel'; panel.dataset.cinVer = VERSION;
@@ -849,8 +854,8 @@ CẤM từ sáo rỗng AI ("đỉnh nóc kịch trần","siêu phẩm","mê ch�
             <select id="cinPickSub" style="flex:1;margin:0;padding:4px 6px;font-size:11px;border-radius:7px;background:#1e112a;color:#a7f3d0;border:1px solid #ff5ca8;"></select>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:10.5px;color:#cbd5e1;">
-            <div>Cỡ phụ đề (<span id="cinSubScaleVal">0.80x</span>):<input type="range" id="cinSubScaleInp" min="0.45" max="1.45" step="0.05" style="width:100%;margin:2px 0;" /></div>
-            <div>Cao/Thấp (<span id="cinSubPosVal">82%</span>):<input type="range" id="cinSubPosYInp" min="0.48" max="0.90" step="0.02" style="width:100%;margin:2px 0;" /></div>
+            <div>Cỡ phụ đề (<span id="cinSubScaleVal">0.85x</span>):<input type="range" id="cinSubScaleInp" min="0.45" max="1.80" step="0.05" style="width:100%;margin:2px 0;" /></div>
+            <div>Cao/Thấp (<span id="cinSubPosVal">80%</span>):<input type="range" id="cinSubPosYInp" min="0.48" max="0.90" step="0.02" style="width:100%;margin:2px 0;" /></div>
           </div>
         </div>
         <div id="cinCanvaHint" style="display:none;padding:5px 8px;margin-bottom:6px;border-radius:8px;background:#064e3b;color:#a7f3d0;font-size:10.5px;font-weight:700;">✨ Chạm dòng để chọn • Kéo 1 ngón dời vị trí • Kéo góc ⤢ hoặc chụm 2 ngón phóng to/thu nhỏ • Xong bấm 🔒 Khóa Lại!</div>
@@ -884,9 +889,10 @@ CẤM từ sáo rỗng AI ("đỉnh nóc kịch trần","siêu phẩm","mê ch�
           </div>
           <div id="cinSwatches" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;"></div>
           <div style="border-top:1px dashed #334155;padding-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:5px;">
-            <select id="cinPickEnd" style="grid-column:1/-1;margin:0;padding:5px;font-size:10.5px;border-radius:7px;background:#11192b;color:#f5ee9e;border:1px solid #334155;"></select>
+            <select id="cinPickEnd" style="margin:0;padding:5px;font-size:10.5px;border-radius:7px;background:#11192b;color:#f5ee9e;border:1px solid #334155;"></select>
+            <div style="font-size:10.5px;">Cỡ dòng cuối (<span id="cinEndSubScaleVal">1.40x</span>):<input type="range" id="cinEndSubScaleInp" min="0.5" max="1.8" step="0.05" style="width:100%;margin:2px 0;" /></div>
             <input id="cinEndTitleInp" placeholder="Câu kết thúc..." style="margin:0;padding:5px;font-size:11px;border-radius:7px;background:#11192b;color:#fff;border:1px solid #334155;" />
-            <input id="cinEndSubInp" placeholder="Mời bình luận..." style="margin:0;padding:5px;font-size:11px;border-radius:7px;background:#11192b;color:#fff;border:1px solid #334155;" />
+            <input id="cinEndSubInp" placeholder="Dòng cuối..." style="margin:0;padding:5px;font-size:11px;border-radius:7px;background:#11192b;color:#fff;border:1px solid #334155;" />
           </div>
         </div>`;
       (cv.parentNode || rc).insertBefore(panel, cv);
@@ -954,15 +960,26 @@ CẤM từ sáo rỗng AI ("đỉnh nóc kịch trần","siêu phẩm","mê ch�
         selectedLayerIdx++; saveState(); syncToActiveHookDna(); syncInspectorInputs(); if (canvaEditing) requestOverlayPaint(); else refreshPreview();
       };
 
-      document.getElementById('cinPickSub').onchange = (e) => { state.subDnaMode = e.target.value; saveState(); refreshPreview(); };
+      document.getElementById('cinPickSub').onchange = (e) => {
+        state.subDnaMode = e.target.value;
+        // Chọn Saly tự chuyển cỡ mặc định sang 1.4x; chọn DNA V2 về 0.85x gọn đẹp
+        if (state.subDnaMode === 'saly-clean') state.subScale = 1.40;
+        else if (state.subDnaMode === 'dna-clean-outline' && state.subScale >= 1.35) state.subScale = 0.85;
+        saveState(); renderPreviewPanel(); refreshPreview();
+      };
       document.getElementById('cinSubScaleInp').oninput = (e) => {
-        state.subScale = parseFloat(e.target.value) || 0.80;
+        state.subScale = parseFloat(e.target.value) || 0.85;
         document.getElementById('cinSubScaleVal').textContent = state.subScale.toFixed(2) + 'x';
         saveState(); refreshPreview();
       };
       document.getElementById('cinSubPosYInp').oninput = (e) => {
-        state.subPosY = parseFloat(e.target.value) || 0.82;
+        state.subPosY = parseFloat(e.target.value) || 0.80;
         document.getElementById('cinSubPosVal').textContent = Math.round(state.subPosY * 100) + '%';
+        saveState(); refreshPreview();
+      };
+      document.getElementById('cinEndSubScaleInp').oninput = (e) => {
+        state.endSubScale = parseFloat(e.target.value) || 1.40;
+        document.getElementById('cinEndSubScaleVal').textContent = state.endSubScale.toFixed(2) + 'x';
         saveState(); refreshPreview();
       };
       document.getElementById('cinPickEnd').onchange = (e) => { state.endStyle = e.target.value; saveState(); refreshPreview(); };
@@ -979,11 +996,13 @@ CẤM từ sáo rỗng AI ("đỉnh nóc kịch trần","siêu phẩm","mê ch�
 
     const ps = document.getElementById('cinPresetSel'); if (ps && PRESET_TEMPLATES[state.presetKey]) ps.value = state.presetKey;
     const pe = document.getElementById('cinPickEnd'); if (pe) pe.value = state.endStyle || 'clean-cinema-float';
-    const psub = document.getElementById('cinPickSub'); if (psub) psub.value = state.subDnaMode || 'saly-clean';
-    const ssInp = document.getElementById('cinSubScaleInp'); if (ssInp) ssInp.value = state.subScale || 0.80;
-    const ssVal = document.getElementById('cinSubScaleVal'); if (ssVal) ssVal.textContent = Number(state.subScale || 0.80).toFixed(2) + 'x';
-    const syInp = document.getElementById('cinSubPosYInp'); if (syInp) syInp.value = state.subPosY || 0.82;
-    const syVal = document.getElementById('cinSubPosVal'); if (syVal) syVal.textContent = Math.round((state.subPosY || 0.82) * 100) + '%';
+    const psub = document.getElementById('cinPickSub'); if (psub) psub.value = state.subDnaMode || 'dna-clean-outline';
+    const ssInp = document.getElementById('cinSubScaleInp'); if (ssInp) ssInp.value = state.subScale || 0.85;
+    const ssVal = document.getElementById('cinSubScaleVal'); if (ssVal) ssVal.textContent = Number(state.subScale || 0.85).toFixed(2) + 'x';
+    const syInp = document.getElementById('cinSubPosYInp'); if (syInp) syInp.value = state.subPosY || 0.80;
+    const syVal = document.getElementById('cinSubPosVal'); if (syVal) syVal.textContent = Math.round((state.subPosY || 0.80) * 100) + '%';
+    const essInp = document.getElementById('cinEndSubScaleInp'); if (essInp) essInp.value = state.endSubScale || 1.40;
+    const essVal = document.getElementById('cinEndSubScaleVal'); if (essVal) essVal.textContent = Number(state.endSubScale || 1.40).toFixed(2) + 'x';
     const et = document.getElementById('cinEndTitleInp'); if (et) et.value = state.endTitle || '';
     const es = document.getElementById('cinEndSubInp'); if (es) es.value = state.endSub || '';
     syncInspectorInputs();
