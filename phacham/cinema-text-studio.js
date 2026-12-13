@@ -1,7 +1,8 @@
-/* cinema-text-studio.js V4.1 — Full Canva Touch Editor 60fps • Hook DNA V2 • Tích Hợp Phụ Đề Saly + Thanh Chỉnh Cỡ & Vị Trí Phụ Đề */
+/* cinema-text-studio.js V4.2 — Canva Touch 60fps • Auto-Replace Panel Cũ • Phụ Đề Saly & Thanh Chỉnh Nhỏ Cỡ Phụ Đề Hiện Ngay Bên Ngoài */
 (function () {
   'use strict';
 
+  const VERSION = '4.2';
   const STORAGE_KEY = 'catamthanh_cinema_text_v4';
   const RECENT_KEY = 'catamthanh_recent_cinema_combos_v4';
 
@@ -107,9 +108,9 @@
     aiDesignOn: true,
     aiCopyOn: true,
     cinemaRenderOn: true,
-    subDnaMode: 'dna-clean-outline',
-    subScale: 0.85,
-    subPosY: 0.80,
+    subDnaMode: 'saly-clean',
+    subScale: 0.80,
+    subPosY: 0.82,
     presetKey: 'editorial-u50',
     endStyle: 'clean-cinema-float',
     endFont: 'Montserrat',
@@ -143,31 +144,24 @@
       const r = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
       if (r && typeof r === 'object' && Array.isArray(r.layers) && r.layers.length) {
         return {
-          ...DEFAULT_STATE,
-          ...r,
-          subDnaMode: SUB_DNA_STYLES[r.subDnaMode] ? r.subDnaMode : 'dna-clean-outline',
-          subScale: isFinite(Number(r.subScale)) ? Number(r.subScale) : 0.85,
-          subPosY: isFinite(Number(r.subPosY)) ? Number(r.subPosY) : 0.80
+          ...DEFAULT_STATE, ...r,
+          subDnaMode: SUB_DNA_STYLES[r.subDnaMode] ? r.subDnaMode : 'saly-clean',
+          subScale: isFinite(Number(r.subScale)) ? Number(r.subScale) : 0.80,
+          subPosY: isFinite(Number(r.subPosY)) ? Number(r.subPosY) : 0.82
         };
       }
     } catch {}
     return JSON.parse(JSON.stringify(DEFAULT_STATE));
   }
   function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {} }
-  function loadRecent() {
-    try { const a = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(a) ? a.slice(-6) : []; } catch { return []; }
-  }
-  function pushRecent(str) {
-    recentCombos = [...recentCombos.filter(x => x !== str), str].slice(-5);
-    try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentCombos)); } catch {}
-  }
+  function loadRecent() { try { const a = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(a) ? a.slice(-6) : []; } catch { return []; } }
+  function pushRecent(str) { recentCombos = [...recentCombos.filter(x => x !== str), str].slice(-5); try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentCombos)); } catch {} }
   function cleanStr(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
 
   function ensureGoogleFonts() {
     if (fontsInjected) return;
     fontsInjected = true;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
+    const link = document.createElement('link'); link.rel = 'stylesheet';
     link.href = 'https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Be+Vietnam+Pro:wght@600;800;900&family=Dancing+Script:wght@700&family=Mali:wght@600;700&family=Montserrat:wght@700;900&family=Oswald:wght@700&family=Pacifico&family=Playfair+Display:wght@700;900&family=Space+Grotesk:wght@700&display=swap';
     document.head.appendChild(link);
     try {
@@ -183,9 +177,7 @@
 
   function syncToActiveHookDna() {
     try {
-      if (!window.ACTIVE_HOOK_DNA || !Array.isArray(window.ACTIVE_HOOK_DNA.layers)) {
-        window.ACTIVE_HOOK_DNA = { version: 2, layers: [] };
-      }
+      if (!window.ACTIVE_HOOK_DNA || !Array.isArray(window.ACTIVE_HOOK_DNA.layers)) window.ACTIVE_HOOK_DNA = { version: 2, layers: [] };
       window.ACTIVE_HOOK_DNA.layers = state.layers.map((l, idx) => ({
         id: l.id, role: l.role || 'headline', text: String(l.text || '').replace(/\*/g, ''),
         x: l.x, y: l.y, scale: l.scale, font: l.font, color: l.color,
@@ -202,10 +194,8 @@
 
   function refreshPreview() {
     try {
-      const api = getApi();
-      if (!api || typeof api.seekAndPreview !== 'function') return;
-      const vid = document.querySelector('video');
-      const st = api.getStateSummary ? api.getStateSummary() : null;
+      const api = getApi(); if (!api || typeof api.seekAndPreview !== 'function') return;
+      const vid = document.querySelector('video'), st = api.getStateSummary ? api.getStateSummary() : null;
       let t = 0.55;
       if (vid && isFinite(vid.currentTime) && vid.currentTime > 0) t = vid.currentTime;
       else if (st && typeof st.currentTime === 'number') t = st.currentTime;
@@ -218,15 +208,13 @@
   function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
 
   function parseInlineTokens(rawText) {
-    const clean = cleanStr(rawText);
-    if (!clean) return [];
+    const clean = cleanStr(rawText); if (!clean) return [];
     const tokens = [], segs = clean.split(/(\*[^*]+\*)/g);
     for (const seg of segs) {
       if (!seg) continue;
       const isHi = seg.length >= 2 && seg.startsWith('*') && seg.endsWith('*');
       const txt = isHi ? seg.slice(1, -1) : seg;
-      const words = txt.split(' ').filter(Boolean);
-      for (const w of words) tokens.push({ text: w, hi: isHi });
+      for (const w of txt.split(' ').filter(Boolean)) tokens.push({ text: w, hi: isHi });
     }
     return tokens;
   }
@@ -234,8 +222,7 @@
   function drawBgShape(c, x, y, w, h, bg, S, styleKind) {
     c.save(); c.fillStyle = bg;
     if (styleKind === 'torn-sticker') {
-      c.beginPath(); const teeth = 7;
-      c.moveTo(x, y); c.lineTo(x + w, y);
+      c.beginPath(); const teeth = 7; c.moveTo(x, y); c.lineTo(x + w, y);
       for (let i = 0; i <= teeth; i++) c.lineTo(x + w + (i % 2 === 0 ? 3.5 * S : -2 * S), y + (h * i) / teeth);
       c.lineTo(x, y + h);
       for (let i = teeth; i >= 0; i--) c.lineTo(x + (i % 2 === 0 ? -3.5 * S : 2 * S), y + (h * i) / teeth);
@@ -245,8 +232,7 @@
     } else if (styleKind === 'highlighter') {
       c.globalAlpha *= 0.85; c.fillRect(x, y + h * 0.12, w, h * 0.78);
     } else {
-      const r = Math.min(h / 2, 14 * S);
-      c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); c.fill();
+      const r = Math.min(h / 2, 14 * S); c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); c.fill();
     }
     c.restore();
   }
@@ -256,13 +242,10 @@
     const uw = width * easeOutCubic(inP); if (uw < 8 * S) return;
     c.save();
     if (styleKind === 'double-line') {
-      c.strokeStyle = layer.hiColor || '#F5EE9E'; c.lineWidth = 3 * S;
-      c.beginPath(); c.moveTo(cx - uw / 2, y); c.lineTo(cx + uw / 2, y); c.stroke();
-      c.strokeStyle = layer.color || '#FF5CA8'; c.lineWidth = 2.5 * S;
-      c.beginPath(); c.moveTo(cx - uw * 0.38, y + 7 * S); c.lineTo(cx + uw * 0.38, y + 7 * S); c.stroke();
+      c.strokeStyle = layer.hiColor || '#F5EE9E'; c.lineWidth = 3 * S; c.beginPath(); c.moveTo(cx - uw / 2, y); c.lineTo(cx + uw / 2, y); c.stroke();
+      c.strokeStyle = layer.color || '#FF5CA8'; c.lineWidth = 2.5 * S; c.beginPath(); c.moveTo(cx - uw * 0.38, y + 7 * S); c.lineTo(cx + uw * 0.38, y + 7 * S); c.stroke();
     } else if (styleKind === 'glow-bar') {
-      const g = c.createLinearGradient(cx - uw / 2, y, cx + uw / 2, y);
-      g.addColorStop(0, layer.color || '#FF5CA8'); g.addColorStop(1, layer.hiColor || '#F5EE9E');
+      const g = c.createLinearGradient(cx - uw / 2, y, cx + uw / 2, y); g.addColorStop(0, layer.color || '#FF5CA8'); g.addColorStop(1, layer.hiColor || '#F5EE9E');
       c.fillStyle = g; drawBgShape(c, cx - uw / 2, y - 2 * S, uw, 5 * S, g, S, 'pill');
     } else {
       c.strokeStyle = layer.hiColor || '#FF5CA8'; c.lineWidth = 4 * S; c.lineCap = 'round';
@@ -273,8 +256,7 @@
 
   function drawTokenStyled(c, txt, x, y, sz, fontName, layer, isHi, globalT, S, isStatic) {
     c.save();
-    const isItalicFont = fontName === 'Dancing Script' || fontName === 'Pacifico';
-    const weight = isItalicFont ? '700' : '900';
+    const isItalicFont = fontName === 'Dancing Script' || fontName === 'Pacifico', weight = isItalicFont ? '700' : '900';
     c.font = `${weight} ${sz}px "${fontName}", -apple-system, sans-serif`;
     c.textAlign = 'left'; c.textBaseline = 'middle';
     const tw = c.measureText(txt).width, surf = layer.surface || 'clean';
@@ -282,8 +264,7 @@
 
     if (surf === 'hollow-back') {
       c.save(); c.font = `${weight} ${Math.round(sz * 1.32)}px "${fontName}", sans-serif`;
-      c.strokeStyle = 'rgba(245, 238, 158, 0.32)'; c.lineWidth = 2.5 * S;
-      c.strokeText(txt, x - tw * 0.12, y - 6 * S); c.restore();
+      c.strokeStyle = 'rgba(245, 238, 158, 0.32)'; c.lineWidth = 2.5 * S; c.strokeText(txt, x - tw * 0.12, y - 6 * S); c.restore();
     }
     if (surf === 'neon-glow') {
       c.strokeStyle = 'rgba(255, 92, 168, 0.25)'; c.lineWidth = baseStrokeW + 11 * S; c.lineJoin = 'round'; c.strokeText(txt, x, y);
@@ -301,13 +282,10 @@
       c.strokeStyle = isHi ? (layer.hiColor || '#FF5CA8') : (layer.color || '#FF5CA8');
       c.lineWidth = baseStrokeW + 6 * S; c.lineJoin = 'round'; c.strokeText(txt, x, y);
     }
-    if (baseStrokeW > 0) {
-      c.strokeStyle = strokeCol; c.lineWidth = baseStrokeW; c.lineJoin = 'round'; c.strokeText(txt, x, y);
-    }
+    if (baseStrokeW > 0) { c.strokeStyle = strokeCol; c.lineWidth = baseStrokeW; c.lineJoin = 'round'; c.strokeText(txt, x, y); }
     if (layer.ombre && !isHi) {
       const grad = c.createLinearGradient(x, y - sz * 0.4, x + tw, y + sz * 0.4);
-      grad.addColorStop(0, layer.color || '#FF5CA8'); grad.addColorStop(1, layer.ombre2 || '#F5EE9E');
-      c.fillStyle = grad;
+      grad.addColorStop(0, layer.color || '#FF5CA8'); grad.addColorStop(1, layer.ombre2 || '#F5EE9E'); c.fillStyle = grad;
     } else {
       c.fillStyle = isHi ? (layer.hiColor || '#38F2E2') : (layer.color || '#FFFDF7');
     }
@@ -326,8 +304,7 @@
   }
 
   function drawSingleLayer(c, w, h, layer, localT, sceneDur, globalT, isStatic) {
-    const tokens = parseInlineTokens(layer.text);
-    if (!tokens.length) return null;
+    const tokens = parseInlineTokens(layer.text); if (!tokens.length) return null;
     const S = w / 720, basePx = 46 * S * (Number(layer.scale) || 1), fontName = layer.font || 'Montserrat';
     const isItalicFont = fontName === 'Dancing Script' || fontName === 'Pacifico', weight = isItalicFont ? '700' : '900';
     const hiScale = Number(layer.hiScale) || 1.18;
@@ -358,23 +335,17 @@
 
     c.save(); c.globalAlpha = alpha;
     c.translate(cx + dx, cy + dy); c.rotate(((Number(layer.rotate) || 0) * Math.PI) / 180); c.scale(sc, sc);
-
-    const padX = (layer.bgStyle && layer.bgStyle !== 'none') ? 18 * S : 8 * S;
-    const padY = (layer.bgStyle && layer.bgStyle !== 'none') ? 10 * S : 6 * S;
+    const padX = (layer.bgStyle && layer.bgStyle !== 'none') ? 18 * S : 8 * S, padY = (layer.bgStyle && layer.bgStyle !== 'none') ? 10 * S : 6 * S;
     const boxW = m.tot + padX * 2, boxH = maxFontSz * 1.18 + padY * 2;
 
-    if (layer.bgStyle && layer.bgStyle !== 'none') {
-      const revealW = anim === 'highlighter-reveal' ? boxW * easeOutCubic(inP) : boxW;
-      drawBgShape(c, -boxW / 2, -boxH / 2, revealW, boxH, layer.bg || '#160D1E', S, layer.bgStyle);
-    }
+    if (layer.bgStyle && layer.bgStyle !== 'none') drawBgShape(c, -boxW / 2, -boxH / 2, anim === 'highlighter-reveal' ? boxW * easeOutCubic(inP) : boxW, boxH, layer.bg || '#160D1E', S, layer.bgStyle);
 
     if (Math.abs(layer.curved || 0) >= 0.05) {
       const fullTxt = tokens.map(t => t.text).join(' '), chars = Array.from(fullTxt), sz = basePx * fitRatio;
       c.font = `${weight} ${sz}px "${fontName}", -apple-system, sans-serif`;
       const cws = chars.map(ch => c.measureText(ch).width), totC = cws.reduce((a, b) => a + b, 0);
       const rad = Math.max(250 * S, (totC * 1.15) / Math.max(0.25, Math.abs(layer.curved) * 1.4)), sign = layer.curved >= 0 ? 1 : -1, ctrY = sign * rad;
-      let ang = -((totC / rad) / 2) * sign;
-      c.textAlign = 'center'; c.textBaseline = 'middle';
+      let ang = -((totC / rad) / 2) * sign; c.textAlign = 'center'; c.textBaseline = 'middle';
       for (let i = 0; i < chars.length; i++) {
         const ha = ((cws[i] / 2) / rad) * sign; ang += ha;
         c.save(); c.translate(Math.sin(ang) * rad * sign, ctrY - Math.cos(ang) * rad * sign); c.rotate(ang);
@@ -385,13 +356,10 @@
       let curX = -m.tot / 2, passedChars = 0;
       const fullCharLen = tokens.reduce((a, t) => a + t.text.length + 1, 0);
       for (let i = 0; i < tokens.length; i++) {
-        const tk = tokens[i], info = m.ws[i];
-        let drawStr = tk.text;
+        const tk = tokens[i], info = m.ws[i]; let drawStr = tk.text;
         if (anim === 'typewriter') {
-          const allowC = Math.max(0, Math.ceil(inP * fullCharLen) - passedChars);
-          passedChars += tk.text.length + 1;
-          if (allowC <= 0) { curX += info.tw + info.sp; continue; }
-          drawStr = tk.text.slice(0, allowC);
+          const allowC = Math.max(0, Math.ceil(inP * fullCharLen) - passedChars); passedChars += tk.text.length + 1;
+          if (allowC <= 0) { curX += info.tw + info.sp; continue; } drawStr = tk.text.slice(0, allowC);
         }
         if (anim === 'word-pop') {
           const ws = (i / Math.max(1, tokens.length)) * 0.45, wp = Math.min(1, Math.max(0, (inP - ws) / 0.30));
@@ -401,21 +369,13 @@
             drawTokenStyled(c, drawStr, -info.tw / 2, 0, info.sz, fontName, layer, tk.hi, globalT, S, isStatic);
             c.restore();
           }
-        } else {
-          drawTokenStyled(c, drawStr, curX, 0, info.sz, fontName, layer, tk.hi, globalT, S, isStatic);
-        }
+        } else { drawTokenStyled(c, drawStr, curX, 0, info.sz, fontName, layer, tk.hi, globalT, S, isStatic); }
         curX += info.tw + info.sp;
       }
     }
-
     if (layer.underlineStyle && layer.underlineStyle !== 'none') drawUnderline(c, layer.underlineStyle, 0, maxFontSz * 0.62, m.tot * 0.92, layer, inP, S);
     c.restore();
-
-    return {
-      cx, cy, w: Math.max(60 * S, boxW), h: Math.max(36 * S, boxH),
-      left: cx - Math.max(60 * S, boxW) / 2, top: cy - Math.max(36 * S, boxH) / 2,
-      right: cx + Math.max(60 * S, boxW) / 2, bottom: cy + Math.max(36 * S, boxH) / 2
-    };
+    return { cx, cy, w: Math.max(60 * S, boxW), h: Math.max(36 * S, boxH), left: cx - Math.max(60 * S, boxW) / 2, top: cy - Math.max(36 * S, boxH) / 2, right: cx + Math.max(60 * S, boxW) / 2, bottom: cy + Math.max(36 * S, boxH) / 2 };
   }
 
   function renderCinemaHookFrame(c, w, h, localT, sceneDur, globalT, isStatic = false) {
@@ -430,51 +390,33 @@
     if (!state.cinemaRenderOn) return;
     ensureGoogleFonts();
     const inP = Math.min(1, Math.max(0, localT / 0.48)), endStyle = state.endStyle || 'clean-cinema-float';
-    const mainLay = {
-      text: state.endTitle || 'Mấy bà chấm mấy điểm?', x: 0.5, y: 0.41, scale: 1.08, font: state.endFont || 'Montserrat',
-      color: '#FFFDF7', hiColor: '#F5EE9E', hiScale: 1.12, ombre: false, stroke: '#160D1E', strokeW: 7, bgStyle: 'none',
-      surface: 'shining-sweep', underlineStyle: endStyle === 'pastel-underline-cta' ? 'glow-bar' : 'none',
-      anim: 'word-pop', curved: 0, rotate: endStyle === 'soft-tilt-title' ? -2 : 0
-    };
-    drawSingleLayer(c, w, h, mainLay, localT, sceneDur, globalT, false);
-
+    drawSingleLayer(c, w, h, { text: state.endTitle || 'Mấy bà chấm mấy điểm?', x: 0.5, y: 0.41, scale: 1.08, font: state.endFont || 'Montserrat', color: '#FFFDF7', hiColor: '#F5EE9E', hiScale: 1.12, ombre: false, stroke: '#160D1E', strokeW: 7, bgStyle: 'none', surface: 'shining-sweep', underlineStyle: endStyle === 'pastel-underline-cta' ? 'glow-bar' : 'none', anim: 'word-pop', curved: 0, rotate: endStyle === 'soft-tilt-title' ? -2 : 0 }, localT, sceneDur, globalT, false);
     const eSub = cleanStr(state.endSub) || 'Comment bên dưới cho tui biết nha';
     const showLen = (endStyle === 'lyric-typewriter' || endStyle === 'clean-cinema-float') ? Math.max(1, Math.ceil(Math.min(1, localT / 0.78) * eSub.length)) : eSub.length;
     const subTxt = eSub.slice(0, showLen) + (localT < 0.82 && endStyle === 'lyric-typewriter' ? '|' : '');
-    const subLay = {
-      text: subTxt, x: 0.5, y: 0.51, scale: 0.56, font: state.endSubFont || 'Be Vietnam Pro',
-      color: '#F5EE9E', hiColor: '#FF9EC7', hiScale: 1.05, ombre: false, stroke: '#160D1E', strokeW: 5, bgStyle: 'none',
-      surface: 'clean', underlineStyle: 'none', anim: 'none', curved: 0, rotate: 0
-    };
-    c.save(); c.globalAlpha = easeOutCubic(inP); drawSingleLayer(c, w, h, subLay, localT, sceneDur, globalT, true); c.restore();
+    c.save(); c.globalAlpha = easeOutCubic(inP);
+    drawSingleLayer(c, w, h, { text: subTxt, x: 0.5, y: 0.51, scale: 0.56, font: state.endSubFont || 'Be Vietnam Pro', color: '#F5EE9E', hiColor: '#FF9EC7', hiScale: 1.05, ombre: false, stroke: '#160D1E', strokeW: 5, bgStyle: 'none', surface: 'clean', underlineStyle: 'none', anim: 'none', curved: 0, rotate: 0 }, localT, sceneDur, globalT, true);
+    c.restore();
   }
 
-  // ===== PHỤ ĐỀ HOOK DNA V2 + SALY CLEAN (CHỈNH CỠ & VỊ TRÍ Y LINH HOẠT) =====
   function renderDnaV2SubtitleFrame(c, w, h, seg, localT, sceneDur) {
     if (window.__KEO_SUB_ON === false || !seg) return;
-    const raw = String(seg.subTitle || seg.caption || '').trim();
-    if (!raw) return;
-    const subSel = document.getElementById('subStyleSelect');
-    if (subSel && subSel.value === 'none') return;
+    const raw = String(seg.subTitle || seg.caption || '').trim(); if (!raw) return;
+    const subSel = document.getElementById('subStyleSelect'); if (subSel && subSel.value === 'none') return;
     ensureGoogleFonts();
-    const S = w / 720, fontName = state.endSubFont || 'Be Vietnam Pro', subMode = state.subDnaMode || 'dna-clean-outline';
+    const S = w / 720, fontName = state.endSubFont || 'Be Vietnam Pro', subMode = state.subDnaMode || 'saly-clean';
     let activeText = raw;
-    const allWords = raw.replace(/\*/g, '').split(' ').filter(Boolean);
-    if (allWords.length > 11 && sceneDur > 2.2) {
+    if (raw.replace(/\*/g, '').split(' ').filter(Boolean).length > 11 && sceneDur > 2.2) {
       const chunks = raw.split(/[,.;!?]+/).map(x => x.trim()).filter(Boolean);
       if (chunks.length >= 2) activeText = chunks[Math.min(chunks.length - 1, Math.max(0, Math.floor((localT / Math.max(0.5, sceneDur)) * chunks.length)))];
     }
-    const tokens = parseInlineTokens(activeText);
-    if (!tokens.length) return;
-    const subScale = Number(state.subScale) || 0.85;
-    const baseY = h * (Number(state.subPosY) || 0.80);
-    const sz = Math.max(13, Math.round(28 * S * subScale)), maxW = w * 0.84;
+    const tokens = parseInlineTokens(activeText); if (!tokens.length) return;
+    const subScale = Number(state.subScale) || 0.80, baseY = h * (Number(state.subPosY) || 0.82);
+    const sz = Math.max(12, Math.round(28 * S * subScale)), maxW = w * 0.84;
 
-    c.save();
-    c.shadowBlur = 0; c.shadowOffsetX = 0; c.shadowOffsetY = 0;
+    c.save(); c.shadowBlur = 0; c.shadowOffsetX = 0; c.shadowOffsetY = 0;
     c.font = `800 ${sz}px "${fontName}", -apple-system, sans-serif`;
-    const spW = c.measureText(' ').width, lines = [[]];
-    let curW = 0;
+    const spW = c.measureText(' ').width, lines = [[]]; let curW = 0;
     for (const tk of tokens) {
       const tw = c.measureText(tk.text).width;
       if (lines[lines.length - 1].length > 0 && curW + spW + tw > maxW && lines.length < 2) { lines.push([tk]); curW = tw; }
@@ -490,83 +432,56 @@
     }
     c.textAlign = 'left'; c.textBaseline = 'middle';
     for (let li = 0; li < lines.length; li++) {
-      const ln = lines[li], lw = lineWidths[li];
-      let x = w / 2 - lw / 2, y = startY + li * lineH;
+      const ln = lines[li], lw = lineWidths[li]; let x = w / 2 - lw / 2, y = startY + li * lineH;
       for (const tk of ln) {
         c.font = `${(tk.hi && subMode !== 'saly-clean') ? '900' : '800'} ${sz}px "${fontName}", -apple-system, sans-serif`;
         const wTok = c.measureText(tk.text).width;
         if (subMode === 'saly-clean' || subMode === 'dna-clean-outline') {
           c.fillStyle = 'rgba(17, 24, 39, 0.55)'; c.fillText(tk.text, x + 2 * S, y + 2.5 * S);
-          c.strokeStyle = '#111827'; c.lineWidth = Math.max(3, 5.5 * S * subScale); c.lineJoin = 'round';
+          c.strokeStyle = '#111827'; c.lineWidth = Math.max(2.5, 5.5 * S * subScale); c.lineJoin = 'round';
           c.strokeText(tk.text, x, y);
           c.fillStyle = (subMode === 'saly-clean' || !tk.hi) ? '#FFFFFF' : '#FF9EC7';
           c.fillText(tk.text, x, y);
-        } else {
-          c.fillStyle = tk.hi ? '#F5EE9E' : '#FFFDF7'; c.fillText(tk.text, x, y);
-        }
+        } else { c.fillStyle = tk.hi ? '#F5EE9E' : '#FFFDF7'; c.fillText(tk.text, x, y); }
         x += wTok + spW;
       }
     }
     c.restore();
   }
 
-  // ===== CANVA DIRECT OVERLAY =====
   function paintCanvaOverlay() {
     overlayRafPending = false;
-    const ov = document.getElementById('cinCanvaOverlay');
-    if (!ov || !canvaEditing) return;
+    const ov = document.getElementById('cinCanvaOverlay'); if (!ov || !canvaEditing) return;
     const c = ov.getContext('2d'), w = ov.width, h = ov.height, S = w / 720;
-    c.clearRect(0, 0, w, h);
-    renderCinemaHookFrame(c, w, h, 1, 3, 0.4, true);
-
-    const sel = state.layers[selectedLayerIdx], box = lastLayerBoxes[selectedLayerIdx];
-    if (!sel || !box) return;
+    c.clearRect(0, 0, w, h); renderCinemaHookFrame(c, w, h, 1, 3, 0.4, true);
+    const sel = state.layers[selectedLayerIdx], box = lastLayerBoxes[selectedLayerIdx]; if (!sel || !box) return;
     c.save();
     if (Math.abs(sel.x - 0.5) < 0.015) { c.strokeStyle = 'rgba(255, 92, 168, 0.85)'; c.lineWidth = 2 * S; c.setLineDash([6 * S, 6 * S]); c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); c.stroke(); }
     if (Math.abs(sel.y - 0.5) < 0.015) { c.strokeStyle = 'rgba(56, 189, 248, 0.85)'; c.lineWidth = 2 * S; c.setLineDash([6 * S, 6 * S]); c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke(); }
     c.restore();
-
-    c.save();
-    c.translate(box.cx, box.cy); c.rotate(((Number(sel.rotate) || 0) * Math.PI) / 180);
-    c.strokeStyle = '#F5EE9E'; c.lineWidth = 2.5 * S; c.setLineDash([7 * S, 5 * S]);
-    c.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h); c.setLineDash([]);
+    c.save(); c.translate(box.cx, box.cy); c.rotate(((Number(sel.rotate) || 0) * Math.PI) / 180);
+    c.strokeStyle = '#F5EE9E'; c.lineWidth = 2.5 * S; c.setLineDash([7 * S, 5 * S]); c.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h); c.setLineDash([]);
     c.fillStyle = '#FFFDF7'; c.strokeStyle = '#FF5CA8'; c.lineWidth = 2 * S;
-    [[-box.w / 2, -box.h / 2], [box.w / 2, -box.h / 2], [-box.w / 2, box.h / 2]].forEach(([gx, gy]) => {
-      c.beginPath(); c.arc(gx, gy, 6 * S, 0, Math.PI * 2); c.fill(); c.stroke();
-    });
-    c.fillStyle = '#FF5CA8'; c.strokeStyle = '#FFFDF7'; c.lineWidth = 2.5 * S;
-    c.beginPath(); c.arc(box.w / 2, box.h / 2, 13 * S, 0, Math.PI * 2); c.fill(); c.stroke();
-    c.fillStyle = '#FFFDF7'; c.font = `900 ${13 * S}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('⤢', box.w / 2, box.h / 2 + 1 * S);
+    [[-box.w / 2, -box.h / 2], [box.w / 2, -box.h / 2], [-box.w / 2, box.h / 2]].forEach(([gx, gy]) => { c.beginPath(); c.arc(gx, gy, 6 * S, 0, Math.PI * 2); c.fill(); c.stroke(); });
+    c.fillStyle = '#FF5CA8'; c.strokeStyle = '#FFFDF7'; c.lineWidth = 2.5 * S; c.beginPath(); c.arc(box.w / 2, box.h / 2, 13 * S, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#FFFDF7'; c.font = `900 ${13 * S}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⤢', box.w / 2, box.h / 2 + 1 * S);
     c.restore();
   }
 
-  function requestOverlayPaint() {
-    if (overlayRafPending) return;
-    overlayRafPending = true; requestAnimationFrame(paintCanvaOverlay);
-  }
-  function getCanvasCoords(ov, clientX, clientY) {
-    const r = ov.getBoundingClientRect();
-    return { px: (clientX - r.left) * (ov.width / Math.max(1, r.width)), py: (clientY - r.top) * (ov.height / Math.max(1, r.height)) };
-  }
+  function requestOverlayPaint() { if (!overlayRafPending) { overlayRafPending = true; requestAnimationFrame(paintCanvaOverlay); } }
+  function getCanvasCoords(ov, clientX, clientY) { const r = ov.getBoundingClientRect(); return { px: (clientX - r.left) * (ov.width / Math.max(1, r.width)), py: (clientY - r.top) * (ov.height / Math.max(1, r.height)) }; }
 
   function enterCanvaEditMode() {
     const cv = document.getElementById('previewCanvas'); if (!cv) return;
     try { document.querySelectorAll('video').forEach(v => { if (!v.paused) v.pause(); }); } catch {}
     canvaEditing = true; suppressHookForOverlay = true;
-    try {
-      const api = getApi(), p = getPlanRef();
-      const ht = p?.[0] ? (Number(p[0].start || 0) + Math.min(0.55, Number(p[0].dur || 2) * 0.4)) : 0.55;
-      api?.seekAndPreview?.(ht);
-    } catch {}
-    const parent = cv.parentNode;
-    if (parent && getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+    try { const api = getApi(), p = getPlanRef(); api?.seekAndPreview?.(p?.[0] ? (Number(p[0].start || 0) + Math.min(0.55, Number(p[0].dur || 2) * 0.4)) : 0.55); } catch {}
+    const parent = cv.parentNode; if (parent && getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
     let ov = document.getElementById('cinCanvaOverlay');
     if (!ov) { ov = document.createElement('canvas'); ov.id = 'cinCanvaOverlay'; parent.insertBefore(ov, cv.nextSibling); bindCanvaPointerEvents(ov); }
     ov.width = cv.width || 720; ov.height = cv.height || 1280;
     ov.style.cssText = `position:absolute;left:${cv.offsetLeft}px;top:${cv.offsetTop}px;width:${cv.clientWidth}px;height:${cv.clientHeight}px;z-index:50;touch-action:none;cursor:move;border-radius:10px;`;
-    ov.style.display = 'block'; inspectorCollapsed = false; renderPreviewPanel();
-    setTimeout(requestOverlayPaint, 80);
+    ov.style.display = 'block'; inspectorCollapsed = false; renderPreviewPanel(); setTimeout(requestOverlayPaint, 80);
   }
 
   function lockCanvaEditMode() {
@@ -581,8 +496,7 @@
       if (!canvaEditing) return;
       if (pts.length >= 2) {
         const p1 = getCanvasCoords(ov, pts[0].clientX, pts[0].clientY), p2 = getCanvasCoords(ov, pts[1].clientX, pts[1].clientY);
-        dragMode = 'pinch'; dragStart = { dist: Math.max(10, Math.hypot(p2.px - p1.px, p2.py - p1.py)), origScale: Number(state.layers[selectedLayerIdx]?.scale || 1) };
-        return;
+        dragMode = 'pinch'; dragStart = { dist: Math.max(10, Math.hypot(p2.px - p1.px, p2.py - p1.py)), origScale: Number(state.layers[selectedLayerIdx]?.scale || 1) }; return;
       }
       const pt = getCanvasCoords(ov, pts[0].clientX, pts[0].clientY), S = ov.width / 720, curBox = lastLayerBoxes[selectedLayerIdx];
       if (curBox) {
@@ -590,22 +504,12 @@
         const hx = curBox.cx + (curBox.w / 2) * Math.cos(rot) - (curBox.h / 2) * Math.sin(rot);
         const hy = curBox.cy + (curBox.w / 2) * Math.sin(rot) + (curBox.h / 2) * Math.cos(rot);
         if (Math.hypot(pt.px - hx, pt.py - hy) <= 32 * S) {
-          dragMode = 'resize';
-          dragStart = { px: pt.px, py: pt.py, origScale: Number(state.layers[selectedLayerIdx].scale || 1), origDist: Math.max(20, Math.hypot(pt.px - curBox.cx, pt.py - curBox.cy)) };
-          return;
+          dragMode = 'resize'; dragStart = { px: pt.px, py: pt.py, origScale: Number(state.layers[selectedLayerIdx].scale || 1), origDist: Math.max(20, Math.hypot(pt.px - curBox.cx, pt.py - curBox.cy)) }; return;
         }
       }
       let hit = -1;
-      for (let i = lastLayerBoxes.length - 1; i >= 0; i--) {
-        const b = lastLayerBoxes[i];
-        if (b && pt.px >= b.left - 14 * S && pt.px <= b.right + 14 * S && pt.py >= b.top - 14 * S && pt.py <= b.bottom + 14 * S) { hit = i; break; }
-      }
-      if (hit >= 0) {
-        if (hit !== selectedLayerIdx) { selectedLayerIdx = hit; syncInspectorInputs(); }
-        const lay = state.layers[selectedLayerIdx]; dragMode = 'move';
-        dragStart = { px: pt.px, py: pt.py, origX: lay.x, origY: lay.y };
-        requestOverlayPaint();
-      }
+      for (let i = lastLayerBoxes.length - 1; i >= 0; i--) { const b = lastLayerBoxes[i]; if (b && pt.px >= b.left - 14 * S && pt.px <= b.right + 14 * S && pt.py >= b.top - 14 * S && pt.py <= b.bottom + 14 * S) { hit = i; break; } }
+      if (hit >= 0) { if (hit !== selectedLayerIdx) { selectedLayerIdx = hit; syncInspectorInputs(); } const lay = state.layers[selectedLayerIdx]; dragMode = 'move'; dragStart = { px: pt.px, py: pt.py, origX: lay.x, origY: lay.y }; requestOverlayPaint(); }
     };
     const onMove = (pts) => {
       if (!canvaEditing || !dragMode || !dragStart) return;
@@ -618,26 +522,18 @@
       const pt = getCanvasCoords(ov, pts[0].clientX, pts[0].clientY);
       if (dragMode === 'resize') {
         const b = lastLayerBoxes[selectedLayerIdx];
-        if (b) {
-          lay.scale = Number(Math.max(0.35, Math.min(2.8, dragStart.origScale * (Math.max(15, Math.hypot(pt.px - b.cx, pt.py - b.cy)) / dragStart.origDist))).toFixed(2));
-          const scEl = document.getElementById('cinLayScale'); if (scEl) scEl.value = lay.scale;
-          requestOverlayPaint();
-        }
+        if (b) { lay.scale = Number(Math.max(0.35, Math.min(2.8, dragStart.origScale * (Math.max(15, Math.hypot(pt.px - b.cx, pt.py - b.cy)) / dragStart.origDist))).toFixed(2)); const scEl = document.getElementById('cinLayScale'); if (scEl) scEl.value = lay.scale; requestOverlayPaint(); }
       } else if (dragMode === 'move') {
         let nx = dragStart.origX + (pt.px - dragStart.px) / ov.width, ny = dragStart.origY + (pt.py - dragStart.py) / ov.height;
         if (Math.abs(nx - 0.5) < 0.015) nx = 0.5; if (Math.abs(ny - 0.5) < 0.015) ny = 0.5;
-        lay.x = Number(Math.max(0.08, Math.min(0.92, nx)).toFixed(3));
-        lay.y = Number(Math.max(0.08, Math.min(0.88, ny)).toFixed(3));
-        requestOverlayPaint();
+        lay.x = Number(Math.max(0.08, Math.min(0.92, nx)).toFixed(3)); lay.y = Number(Math.max(0.08, Math.min(0.88, ny)).toFixed(3)); requestOverlayPaint();
       }
     };
     const onEnd = () => { if (!dragMode) return; dragMode = null; dragStart = null; saveState(); syncToActiveHookDna(); syncInspectorInputs(); };
     ov.addEventListener('touchstart', (e) => { if (e.touches.length) { e.preventDefault(); onStart(e.touches); } }, { passive: false });
     ov.addEventListener('touchmove', (e) => { if (e.touches.length) { e.preventDefault(); onMove(e.touches); } }, { passive: false });
-    ov.addEventListener('touchend', onEnd);
-    ov.addEventListener('mousedown', (e) => onStart([e]));
-    window.addEventListener('mousemove', (e) => { if (dragMode && canvaEditing) onMove([e]); });
-    window.addEventListener('mouseup', () => { if (dragMode && canvaEditing) onEnd(); });
+    ov.addEventListener('touchend', onEnd); ov.addEventListener('mousedown', (e) => onStart([e]));
+    window.addEventListener('mousemove', (e) => { if (dragMode && canvaEditing) onMove([e]); }); window.addEventListener('mouseup', () => { if (dragMode && canvaEditing) onEnd(); });
   }
 
   function getTimeAndScene(args) {
@@ -650,21 +546,14 @@
     }
     if (t < 0) { const v = document.querySelector('video'); if (v && isFinite(v.currentTime)) t = v.currentTime; }
     if (t < 0) { try { const st = getApi()?.getStateSummary?.(); if (st && typeof st.currentTime === 'number') t = st.currentTime; } catch {} }
-    const p = getPlanRef();
-    let sceneRole = 'body', localT = t, sceneDur = 3, activeSeg = segArg;
+    const p = getPlanRef(); let sceneRole = 'body', localT = t, sceneDur = 3, activeSeg = segArg;
     if (p && p.length && t >= 0) {
       if (!activeSeg) for (const s of p) if (t >= Number(s.start || 0) && t <= Number(s.start || 0) + Number(s.dur || 0) + 0.05) { activeSeg = s; break; }
       const s0 = p[0], s0S = Number(s0.start || 0), s0D = Number(s0.dur || 2.8);
       if (t >= s0S && t <= s0S + s0D + 0.04) { sceneRole = 'hook'; localT = t - s0S; sceneDur = s0D; }
-      else if (p.length >= 2) {
-        const sL = p[p.length - 1], sLS = Number(sL.start || 0), sLD = Number(sL.dur || 2.8);
-        if (t >= sLS && t <= sLS + sLD + 0.08) { sceneRole = 'end'; localT = t - sLS; sceneDur = sLD; }
-      }
+      else if (p.length >= 2) { const sL = p[p.length - 1], sLS = Number(sL.start || 0), sLD = Number(sL.dur || 2.8); if (t >= sLS && t <= sLS + sLD + 0.08) { sceneRole = 'end'; localT = t - sLS; sceneDur = sLD; } }
     }
-    if (activeSeg) {
-      const segS = Number(activeSeg.start || 0); sceneDur = Number(activeSeg.dur || sceneDur);
-      localT = (t >= segS - 0.05 && t <= segS + sceneDur + 0.08) ? Math.max(0, t - segS) : Math.max(0, t);
-    }
+    if (activeSeg) { const segS = Number(activeSeg.start || 0); sceneDur = Number(activeSeg.dur || sceneDur); localT = (t >= segS - 0.05 && t <= segS + sceneDur + 0.08) ? Math.max(0, t - segS) : Math.max(0, t); }
     return { c, t, sceneRole, localT, sceneDur, activeSeg };
   }
 
@@ -675,12 +564,7 @@
         if (inHookDraw) return origH.apply(this, arguments);
         if (state.cinemaRenderOn) {
           const info = getTimeAndScene(arguments);
-          if (info.c && info.sceneRole === 'hook') {
-            lastHookDrawnTs = Math.round(info.t * 1000);
-            if (suppressHookForOverlay) return;
-            inHookDraw = true;
-            try { renderCinemaHookFrame(info.c, info.c.canvas.width, info.c.canvas.height, info.localT, info.sceneDur, info.t, false); return; } finally { inHookDraw = false; }
-          }
+          if (info.c && info.sceneRole === 'hook') { lastHookDrawnTs = Math.round(info.t * 1000); if (suppressHookForOverlay) return; inHookDraw = true; try { renderCinemaHookFrame(info.c, info.c.canvas.width, info.c.canvas.height, info.localT, info.sceneDur, info.t, false); return; } finally { inHookDraw = false; } }
         }
         return origH.apply(this, arguments);
       };
@@ -692,10 +576,7 @@
         if (inEndDraw) return origP.apply(this, arguments);
         if (state.cinemaRenderOn) {
           const info = getTimeAndScene(arguments);
-          if (info.c && info.sceneRole === 'end') {
-            inEndDraw = true;
-            try { lastEndDrawnTs = Math.round(info.t * 1000); renderCinemaEndFrame(info.c, info.c.canvas.width, info.c.canvas.height, info.localT, info.sceneDur, info.t); return; } finally { inEndDraw = false; }
-          }
+          if (info.c && info.sceneRole === 'end') { inEndDraw = true; try { lastEndDrawnTs = Math.round(info.t * 1000); renderCinemaEndFrame(info.c, info.c.canvas.width, info.c.canvas.height, info.localT, info.sceneDur, info.t); return; } finally { inEndDraw = false; } }
         }
         return origP.apply(this, arguments);
       };
@@ -708,10 +589,7 @@
         if (inSubDraw) return origS.apply(this, arguments);
         if (state.subDnaMode !== 'app-default') {
           const info = getTimeAndScene(arguments);
-          if (info.c && info.activeSeg && (info.activeSeg.subTitle || info.activeSeg.caption)) {
-            inSubDraw = true;
-            try { renderDnaV2SubtitleFrame(info.c, info.c.canvas.width, info.c.canvas.height, info.activeSeg, info.localT, info.sceneDur); return; } finally { inSubDraw = false; }
-          }
+          if (info.c && info.activeSeg && (info.activeSeg.subTitle || info.activeSeg.caption)) { inSubDraw = true; try { renderDnaV2SubtitleFrame(info.c, info.c.canvas.width, info.c.canvas.height, info.activeSeg, info.localT, info.sceneDur); return; } finally { inSubDraw = false; } }
         }
         return origS.apply(this, arguments);
       };
@@ -738,8 +616,7 @@
   }
 
   async function callCinemaGemini(promptText, imageDataUrls = []) {
-    const api = getApi(), keys = api?.getGeminiKeys ? api.getGeminiKeys() : [];
-    if (!keys.length) return null;
+    const api = getApi(), keys = api?.getGeminiKeys ? api.getGeminiKeys() : []; if (!keys.length) return null;
     const parts = [{ text: promptText }];
     for (const u of imageDataUrls) { const idx = String(u || '').indexOf('base64,'); if (idx > 0) parts.push({ inline_data: { mime_type: 'image/jpeg', data: String(u).slice(idx + 7) } }); }
     for (const model of ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash']) {
@@ -751,8 +628,7 @@
           });
           if (!r.ok) continue;
           const jd = await r.json(), raw = String(jd?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-          const i0 = raw.indexOf('{'), i1 = raw.lastIndexOf('}');
-          return JSON.parse(i0 >= 0 && i1 > i0 ? raw.slice(i0, i1 + 1) : raw);
+          const i0 = raw.indexOf('{'), i1 = raw.lastIndexOf('}'); return JSON.parse(i0 >= 0 && i1 > i0 ? raw.slice(i0, i1 + 1) : raw);
         } catch {}
       }
     }
@@ -760,8 +636,7 @@
   }
 
   function getContextInfo() {
-    const dish = cleanStr(document.getElementById('dishGroundTruthInput')?.value || '');
-    const idea = cleanStr(document.getElementById('bossIdeaInput')?.value || '');
+    const dish = cleanStr(document.getElementById('dishGroundTruthInput')?.value || ''), idea = cleanStr(document.getElementById('bossIdeaInput')?.value || '');
     const p = getPlanRef() || [], sceneSummary = cleanStr(p.map((s, i) => `#${i + 1}:${s.subTitle || s.caption || s.note || ''}`).join(' | '));
     const rules = window.KEO_ASSISTANT?.buildPromptRules ? window.KEO_ASSISTANT.buildPromptRules() : '';
     const api = getApi(), thumbs = (api?.getSceneThumbs ? api.getSceneThumbs() : []).filter(Boolean), imgs = [];
@@ -781,67 +656,46 @@
   }
 
   async function aiRedesignStyleOnly(silent = false) {
-    if (busyAi) return;
-    busyAi = true; updatePreviewButtonsState('⏳ Đang phối mẫu mới...');
+    if (busyAi) return; busyAi = true; updatePreviewButtonsState('⏳ Đang phối mẫu mới...');
     try {
       const keys = Object.keys(PRESET_TEMPLATES).filter(k => k !== state.presetKey);
       const nextKey = keys[Math.floor(Math.random() * keys.length)] || 'editorial-u50';
       const tpl = PRESET_TEMPLATES[nextKey], ctx = getContextInfo(), fontsList = FONTS.map(f => f.id).join(' | ');
-      const prompt = `Bạn là Art Director thiết kế Poster Hook Canva / CapCut Pro cho TikTok nữ 10–20 tuổi.
-Giữ nguyên nội dung chữ từng lớp hiện có: ${JSON.stringify(state.layers.map(l => l.text))}.
-SẢN PHẨM: "${ctx.dish}". Hãy phối lại vị trí (x:0.2..0.8, y:0.18..0.82), cỡ (scale:0.55..1.85), font (${fontsList}), màu (color, hiColor), surface (clean|extrude-3d|shining-sweep|multi-outline|neon-glow|hollow-back), anim (word-pop|trailer-zoom-slam|spring-pop|split-left|split-right|typewriter), bgStyle (none|pill|torn-sticker), underlineStyle (none|hand-wave|double-line|glow-bar) cho TỪNG LỚP sao cho khác hẳn kiểu hiện tại (${state.presetKey})!
-Trả JSON: {"layers":[{"x":0.28,"y":0.52,"scale":1.65,"font":"Oswald","color":"#38F2E2","hiColor":"#F5EE9E","hiScale":1.18,"surface":"extrude-3d","anim":"trailer-zoom-slam","bgStyle":"none","underlineStyle":"none","rotate":0,"curved":0}]}`;
+      const prompt = `Art Director TikTok nữ 10-20t. Giữ chữ: ${JSON.stringify(state.layers.map(l => l.text))}. Món: "${ctx.dish}". Đổi vị trí, font (${fontsList}), màu, surface, anim khác hẳn ${state.presetKey}. Trả JSON: {"layers":[{"x":0.28,"y":0.52,"scale":1.65,"font":"Oswald","color":"#38F2E2","hiColor":"#F5EE9E","hiScale":1.18,"surface":"extrude-3d","anim":"trailer-zoom-slam","bgStyle":"none","underlineStyle":"none","rotate":0,"curved":0}]}`;
       const parsed = await callCinemaGemini(prompt);
       undoStack.push(JSON.parse(JSON.stringify(state)));
-      if (parsed && Array.isArray(parsed.layers) && parsed.layers.length) {
+      if (parsed?.layers?.length) {
         for (let i = 0; i < state.layers.length; i++) {
           const src = parsed.layers[i] || parsed.layers[0], cur = state.layers[i];
-          if (src.x) cur.x = Math.max(0.15, Math.min(0.85, Number(src.x)));
-          if (src.y) cur.y = Math.max(0.14, Math.min(0.84, Number(src.y)));
-          if (src.scale) cur.scale = Math.max(0.45, Math.min(2.1, Number(src.scale)));
-          if (src.font && FONTS.some(f => f.id === src.font)) cur.font = src.font;
+          if (src.x) cur.x = Math.max(0.15, Math.min(0.85, Number(src.x))); if (src.y) cur.y = Math.max(0.14, Math.min(0.84, Number(src.y)));
+          if (src.scale) cur.scale = Math.max(0.45, Math.min(2.1, Number(src.scale))); if (src.font && FONTS.some(f => f.id === src.font)) cur.font = src.font;
           if (src.color) cur.color = src.color; if (src.hiColor) cur.hiColor = src.hiColor;
-          if (src.hiScale) cur.hiScale = Math.max(1.0, Math.min(1.4, Number(src.hiScale)));
-          if (SURFACES[src.surface]) cur.surface = src.surface;
-          if (ANIMS[src.anim]) cur.anim = src.anim;
-          if (BG_STYLES[src.bgStyle]) cur.bgStyle = src.bgStyle;
-          if (UNDERLINES[src.underlineStyle]) cur.underlineStyle = src.underlineStyle;
-          cur.rotate = Math.max(-18, Math.min(18, Number(src.rotate) || 0));
-          cur.curved = Math.max(-0.45, Math.min(0.45, Number(src.curved) || 0));
+          if (SURFACES[src.surface]) cur.surface = src.surface; if (ANIMS[src.anim]) cur.anim = src.anim;
+          if (BG_STYLES[src.bgStyle]) cur.bgStyle = src.bgStyle; if (UNDERLINES[src.underlineStyle]) cur.underlineStyle = src.underlineStyle;
         }
         state.presetKey = nextKey;
       } else {
-        const newL = JSON.parse(JSON.stringify(tpl.layers));
-        for (let i = 0; i < newL.length; i++) if (state.layers[i]) newL[i].text = state.layers[i].text;
+        const newL = JSON.parse(JSON.stringify(tpl.layers)); for (let i = 0; i < newL.length; i++) if (state.layers[i]) newL[i].text = state.layers[i].text;
         state.layers = newL; state.presetKey = nextKey;
       }
       state.cinemaRenderOn = true; saveState(); syncToActiveHookDna(); renderPreviewPanel();
       if (canvaEditing) requestOverlayPaint(); else refreshPreview();
-      if (!silent) window.KEO_ASSISTANT?.notify?.('🎨 Đã đổi mẫu & hiệu ứng mới!', 'Bấm ✏️ Sửa Hook (Canva) để chỉnh thêm bằng tay nhé.', { durationMs: 3200 });
     } finally { busyAi = false; updatePreviewButtonsState(); }
   }
 
   async function aiGenerate3HookOptions(applyFirstImmediately = false) {
-    if (busyAi) return null;
-    busyAi = true; updatePreviewButtonsState('⏳ AI đang nghĩ 3 câu tự nhiên...');
+    if (busyAi) return null; busyAi = true; updatePreviewButtonsState('⏳ AI đang nghĩ 3 câu tự nhiên...');
     try {
       const ctx = getContextInfo();
-      const prompt = `Bạn là cô gái Gen Z 19 tuổi quay clip review TikTok kể chuyện thật (KHÔNG phải dân marketing).
-Nhìn kỹ ảnh và bám ĐÚNG món/quán: "${ctx.dish}". Ý tưởng: "${ctx.idea}". Kịch bản: "${ctx.sceneSummary}". ${ctx.rules}
-LUẬT BẮT BUỘC:
-1. CẤM từ sáo rỗng AI ("đỉnh nóc kịch trần", "siêu phẩm", "mê chữ ê kéo dài", "khoan lướt qua", "hoàn hảo", "tuyệt vời", "bùng nổ", "chân ái", "cuốn bất ngờ").
-2. Dùng khẩu ngữ thật tự nhiên ("tưởng đâu...", "thiệt sự...", "ưng ghê", "mấy bà", "tui", "giấu kỹ vậy"). Dùng *từ khóa* bọc quanh đúng 1 từ đắt nhất.
-3. Tạo ĐÚNG 3 phương án, mỗi phương án chia ${state.layers.length} dòng ngắn + endTitle + endSub:
-Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":"...","endSub":"..."}]}`;
+      const prompt = `Bạn là cô gái Gen Z 19 tuổi quay clip review TikTok kể chuyện thật. Nhìn ảnh & bám ĐÚNG món: "${ctx.dish}". Ý tưởng: "${ctx.idea}". Kịch bản: "${ctx.sceneSummary}". ${ctx.rules}
+CẤM từ sáo rỗng AI ("đỉnh nóc kịch trần","siêu phẩm","mê chữ ê kéo dài","khoan lướt qua","hoàn hảo","tuyệt vời","bùng nổ","chân ái"). Dùng khẩu ngữ tự nhiên, bọc *từ khóa* nổi. Tạo 3 phương án chia ${state.layers.length} dòng ngắn + endTitle + endSub:
+{"options":[{"styleName":"...","lines":["..."],"endTitle":"...","endSub":"..."}]}`;
       const parsed = await callCinemaGemini(prompt, ctx.imgs);
-      let opts = (parsed && Array.isArray(parsed.options) && parsed.options.length) ? parsed.options.slice(0, 3) : null;
-      if (!opts) {
-        opts = [
-          { styleName: '🔥 Kiểu Poster Hỏi Thẳng', lines: ['TƯỞNG ĐÂU', `Mê *${ctx.dish.slice(0, 14)}*`, 'Quá Chừng', 'Uống *1 Ly* Là Ghiền Luôn...'], endTitle: 'Mấy bà chấm mấy điểm?', endSub: 'Ai thử rồi vô xác nhận tui cái nha' },
-          { styleName: '🥺 Bắt Bẻ Dễ Thương', lines: ['QUÁN ƠI', 'Giấu Kỹ *Quá À*', 'Giờ Mới Biết', 'Topping *Đầy Ụ* Thấy Thương'], endTitle: 'Chiều nay đi thử hông?', endSub: 'Tag nhỏ bạn thân vô đây lẹ' },
-          { styleName: '😋 Kể Chuyện Thật', lines: ['NẮNG NÓNG', `Làm Ly *${ctx.dish.slice(0, 14)}*`, 'Mát Rượi', 'Ngọt Thanh *Hổng Bị Gắt*'], endTitle: 'Team nào giơ tay coi?', endSub: 'Mấy bà thích ngọt vừa hay đậm vị' }
-        ];
-      }
+      let opts = parsed?.options?.length ? parsed.options.slice(0, 3) : [
+        { styleName: '🔥 Hỏi Thẳng Tự Nhiên', lines: ['TƯỞNG ĐÂU', `Mê *${ctx.dish.slice(0, 14)}*`, 'Quá Chừng', 'Thử *1 Lần* Là Ghiền Luôn...'], endTitle: 'Mấy bà chấm mấy điểm?', endSub: 'Ai thử rồi vô xác nhận tui nha' },
+        { styleName: '🥺 Bắt Bẻ Dễ Thương', lines: ['QUÁN ƠI', 'Giấu Kỹ *Quá À*', 'Giờ Mới Biết', 'Nhìn *Đầy Ụ* Thấy Thương'], endTitle: 'Chiều nay đi thử hông?', endSub: 'Tag nhỏ bạn thân vô đây lẹ' },
+        { styleName: '😋 Kể Chuyện Thật', lines: ['NẮNG NÓNG', `Làm Ly *${ctx.dish.slice(0, 14)}*`, 'Mát Rượi', 'Ngọt Thanh *Hổng Bị Gắt*'], endTitle: 'Team nào giơ tay coi?', endSub: 'Mấy bà thích ngọt vừa hay đậm' }
+      ];
       if (applyFirstImmediately && opts[0]) applyTextOption(opts[0], false); else render3OptionsBox(opts);
       return opts;
     } finally { busyAi = false; updatePreviewButtonsState(); }
@@ -852,23 +706,15 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
     undoStack.push(JSON.parse(JSON.stringify(state)));
     const lines = Array.isArray(opt.lines) ? opt.lines : [opt.badge, opt.highlight, opt.subline].filter(Boolean);
     for (let i = 0; i < state.layers.length; i++) if (lines[i] !== undefined) state.layers[i].text = cleanStr(lines[i]);
-    if (lines.length > state.layers.length) {
-      for (let j = state.layers.length; j < lines.length; j++) {
-        const tmpl = JSON.parse(JSON.stringify(state.layers[state.layers.length - 1]));
-        tmpl.id = 'l_' + Date.now().toString(36) + '_' + j; tmpl.text = cleanStr(lines[j]); tmpl.y = Math.min(0.84, tmpl.y + 0.08);
-        state.layers.push(tmpl);
-      }
-    }
     if (opt.endTitle) state.endTitle = cleanStr(opt.endTitle).replace(/\*/g, '');
     if (opt.endSub) state.endSub = cleanStr(opt.endSub).replace(/\*/g, '');
     state.cinemaRenderOn = true; saveState(); syncToActiveHookDna(); renderPreviewPanel();
     if (canvaEditing) requestOverlayPaint(); else refreshPreview();
-    if (showToast) window.KEO_ASSISTANT?.notify?.('✍️ Đã đổi câu Hook & Kết!', state.layers[0]?.text || '', { durationMs: 2800 });
   }
 
   function toggleOldHookSelectInStep5() {
     const hideOld = !!(state.aiDesignOn || state.aiCopyOn), s5Box = document.getElementById('cinStep5Box');
-    if (!s5Box || !s5Box.nextElementSibling) return;
+    if (!s5Box?.nextElementSibling) return;
     for (const lb of s5Box.nextElementSibling.querySelectorAll('label, span, div, b')) {
       if (lb.children.length === 0 && (lb.textContent || '').includes('Mẫu Chữ Hook')) {
         const wrap = lb.parentElement; if (wrap?.querySelector('select')) wrap.style.display = hideOld ? 'none' : '';
@@ -882,7 +728,7 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
         if (lb.children.length > 0) continue;
         const t = (lb.textContent || '').trim();
         if (t.length < 40 && t.indexOf('Mẫu Chữ Hook') >= 0) {
-          const fieldBox = lb.parentElement, gridBox = fieldBox ? fieldBox.parentElement : null;
+          const fieldBox = lb.parentElement, gridBox = fieldBox?.parentElement;
           if (!gridBox || !gridBox.querySelector('select')) continue;
           let pWalk = gridBox, inStep5 = false;
           for (let k = 0; k < 5 && pWalk; k++) {
@@ -893,7 +739,7 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
           if (!inStep5) continue;
           const box = document.createElement('div'); box.id = 'cinStep5Box';
           box.style.cssText = 'margin:6px 0 8px;padding:8px 10px;border-radius:12px;background:linear-gradient(135deg,#1e112a,#0b1120);border:1.5px solid #ff5ca8;color:#fffdf7;font-size:11.5px;';
-          box.innerHTML = `<div style="font-weight:900;color:#f5ee9e;margin-bottom:5px;">🎬 Chế Độ Canva Hook DNA V2 &amp; Poster (Mặc Định AI):</div><label style="display:flex;align-items:center;gap:6px;margin:0 0 4px;cursor:pointer;"><input type="checkbox" id="cinS5DesChk" ${state.aiDesignOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#ff5ca8;" /><span>🤖 AI Tự Phối Mẫu Poster/Trailer Đa Tầng (Đầu, Phụ Đề &amp; Cuối)</span></label><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;"><input type="checkbox" id="cinS5CopyChk" ${state.aiCopyOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#34d399;" /><span>✍️ AI Tự Viết Hook &amp; Kết Tự Nhiên Theo SP + Ảnh</span></label>`;
+          box.innerHTML = `<div style="font-weight:900;color:#f5ee9e;margin-bottom:5px;">🎬 Chế Độ Canva Hook DNA V2 (Mặc Định AI):</div><label style="display:flex;align-items:center;gap:6px;margin:0 0 4px;cursor:pointer;"><input type="checkbox" id="cinS5DesChk" ${state.aiDesignOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#ff5ca8;" /><span>🤖 AI Tự Phối Mẫu Poster &amp; Hiệu Ứng</span></label><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;"><input type="checkbox" id="cinS5CopyChk" ${state.aiCopyOn ? 'checked' : ''} style="width:15px;height:15px;margin:0;accent-color:#34d399;" /><span>✍️ AI Tự Viết Hook &amp; Kết Tự Nhiên</span></label>`;
           gridBox.parentNode.insertBefore(box, gridBox);
           document.getElementById('cinS5DesChk').onchange = (e) => { state.aiDesignOn = e.target.checked; saveState(); toggleOldHookSelectInStep5(); updateStep6SummaryLine(); };
           document.getElementById('cinS5CopyChk').onchange = (e) => { state.aiCopyOn = e.target.checked; saveState(); toggleOldHookSelectInStep5(); updateStep6SummaryLine(); };
@@ -917,7 +763,7 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
     }
     const b = document.getElementById('cinS6Badge');
     if (b) {
-      const nxt = (state.aiDesignOn || state.aiCopyOn) ? `🎨 Canva Hook DNA V2 nắm quyền: ${(state.aiDesignOn ? 'BẬT Đề xuất Mẫu' : 'Tắt')} • ${(state.aiCopyOn ? 'BẬT Viết Hook tự nhiên' : 'Tắt')}` : '🎨 Đang dùng Mẫu Chữ Hook chọn tay ở Bước 5';
+      const nxt = (state.aiDesignOn || state.aiCopyOn) ? `🎨 Canva Hook DNA V2 (${VERSION}) đang bật` : '🎨 Đang dùng Mẫu Chữ chọn tay ở Bước 5';
       if (b.textContent !== nxt) b.textContent = nxt;
     }
   }
@@ -925,12 +771,12 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
   function render3OptionsBox(opts) {
     const box = document.getElementById('cin3OptsBox'); if (!box) return;
     box.style.display = 'block';
-    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;"><b style="color:#f5ee9e;font-size:11.5px;">✨ Chạm 1 trong 3 phương án để áp lên Preview:</b><button type="button" id="cinClose3Btn" style="width:auto;margin:0;padding:2px 7px;border-radius:99px;background:#334155;color:#fff;border:0;font-size:10.5px;">✕</button></div>`;
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;"><b style="color:#f5ee9e;font-size:11.5px;">✨ Chạm 1 trong 3 phương án:</b><button type="button" id="cinClose3Btn" style="width:auto;margin:0;padding:2px 7px;border-radius:99px;background:#334155;color:#fff;border:0;font-size:10.5px;">✕</button></div>`;
     document.getElementById('cinClose3Btn').onclick = () => { box.style.display = 'none'; };
     opts.forEach((op, idx) => {
       const lines = Array.isArray(op.lines) ? op.lines : [op.badge, op.highlight, op.subline].filter(Boolean);
       const card = document.createElement('div'); card.style.cssText = 'background:#070b14;border:1px solid #ff64a8;border-radius:9px;padding:7px 9px;margin-bottom:5px;cursor:pointer;';
-      card.innerHTML = `<div style="font-weight:900;color:#ff9ec7;font-size:11px;margin-bottom:2px;">${idx + 1}. ${cleanStr(op.styleName || 'Phương án ' + (idx + 1))}</div><div style="font-size:11.5px;color:#fffdf7;"><b>Mở đầu:</b> ${lines.map(x => `<span style="color:#f5ee9e;">${cleanStr(x)}</span>`).join(' • ')}</div><div style="font-size:11px;color:#a7f3d0;"><b>Kết thúc:</b> ${cleanStr(op.endTitle)} — ${cleanStr(op.endSub)}</div>`;
+      card.innerHTML = `<div style="font-weight:900;color:#ff9ec7;font-size:11px;margin-bottom:2px;">${idx + 1}. ${cleanStr(op.styleName || 'Phương án ' + (idx + 1))}</div><div style="font-size:11.5px;color:#fffdf7;"><b>Mở đầu:</b> ${lines.map(x => `<span style="color:#f5ee9e;">${cleanStr(x)}</span>`).join(' • ')}</div><div style="font-size:11px;color:#a7f3d0;"><b>Kết:</b> ${cleanStr(op.endTitle)} — ${cleanStr(op.endSub)}</div>`;
       card.onclick = () => { applyTextOption(op, true); box.style.display = 'none'; };
       box.appendChild(card);
     });
@@ -974,22 +820,18 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
     const scLbl = document.getElementById('cinLayScaleVal'); if (scLbl) scLbl.textContent = Number(lay.scale || 1).toFixed(2) + 'x';
   }
 
-  function fixStickyNavOverlap() {
-    const nb = document.getElementById('ktabNavBar');
-    if (nb && nb.style.position === 'sticky') { nb.style.position = 'relative'; nb.style.top = 'auto'; }
-  }
-
   function renderPreviewPanel() {
-    fixStickyNavOverlap();
     const rc = document.getElementById('reviewCard'), cv = document.getElementById('previewCanvas');
     if (!rc || !cv) return;
     let panel = document.getElementById('cinPreviewPanel');
+    // Tự động thay thế panel cũ (nếu cache V4.0 chạy trước đó)
+    if (panel && panel.dataset.cinVer !== VERSION) { panel.remove(); panel = null; }
     if (!panel) {
-      panel = document.createElement('div'); panel.id = 'cinPreviewPanel';
+      panel = document.createElement('div'); panel.id = 'cinPreviewPanel'; panel.dataset.cinVer = VERSION;
       panel.style.cssText = 'margin:6px auto 8px;padding:9px 10px;max-width:440px;background:#160d1e;border:1.5px solid #f5ee9e;border-radius:13px;color:#fffdf7;font-size:11.5px;';
       panel.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:6px;flex-wrap:wrap;">
-          <b style="color:#ff9ec7;">🎨 Canva Hook DNA V2</b>
+          <b style="color:#ff9ec7;">🎨 Canva Hook DNA V2 (${VERSION})</b>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
             <button type="button" id="cinCanvaEditBtn" style="width:auto;margin:0;padding:4px 10px;border-radius:99px;border:1.5px solid #f5ee9e;font-size:11px;font-weight:900;cursor:pointer;"></button>
             <button type="button" id="cinCollapseEdBtn" style="width:auto;margin:0;padding:4px 8px;border-radius:99px;background:#1e293b;color:#7dd3fc;border:1px solid #38bdf8;font-size:10.5px;font-weight:800;cursor:pointer;"></button>
@@ -1001,7 +843,17 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
           <button type="button" id="cinBtnStyle" style="flex:1;min-width:155px;margin:0;padding:7px 9px;border-radius:9px;background:linear-gradient(135deg,#db2777,#7c3aed);color:#fff;border:1px solid #f5ee9e;font-size:11px;font-weight:900;cursor:pointer;">🎨 AI Đổi Mẫu &amp; Hiệu Ứng</button>
           <button type="button" id="cinBtn3Opts" style="flex:1;min-width:155px;margin:0;padding:7px 9px;border-radius:9px;background:linear-gradient(135deg,#0284c7,#059669);color:#fff;border:1px solid #a7f3d0;font-size:11px;font-weight:900;cursor:pointer;">✍️ AI Viết 3 Câu Mới</button>
         </div>
-        <div id="cinCanvaHint" style="display:none;padding:5px 8px;margin-bottom:6px;border-radius:8px;background:#064e3b;color:#a7f3d0;font-size:10.5px;font-weight:700;">✨ Đang mở Sửa Trực Quan: Chạm dòng để chọn • Kéo 1 ngón dời vị trí • Kéo góc ⤢ hoặc chụm 2 ngón phóng to/thu nhỏ • Xong bấm 🔒 Khóa Lại!</div>
+        <div id="cinSubCtrlRow" style="background:#070b14;border:1px solid #334155;border-radius:10px;padding:6px 8px;margin-bottom:6px;">
+          <div style="display:flex;gap:5px;align-items:center;margin-bottom:4px;">
+            <span style="font-size:11px;color:#a7f3d0;font-weight:800;white-space:nowrap;">💬 Phụ đề:</span>
+            <select id="cinPickSub" style="flex:1;margin:0;padding:4px 6px;font-size:11px;border-radius:7px;background:#1e112a;color:#a7f3d0;border:1px solid #ff5ca8;"></select>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:10.5px;color:#cbd5e1;">
+            <div>Cỡ phụ đề (<span id="cinSubScaleVal">0.80x</span>):<input type="range" id="cinSubScaleInp" min="0.45" max="1.45" step="0.05" style="width:100%;margin:2px 0;" /></div>
+            <div>Cao/Thấp (<span id="cinSubPosVal">82%</span>):<input type="range" id="cinSubPosYInp" min="0.48" max="0.90" step="0.02" style="width:100%;margin:2px 0;" /></div>
+          </div>
+        </div>
+        <div id="cinCanvaHint" style="display:none;padding:5px 8px;margin-bottom:6px;border-radius:8px;background:#064e3b;color:#a7f3d0;font-size:10.5px;font-weight:700;">✨ Chạm dòng để chọn • Kéo 1 ngón dời vị trí • Kéo góc ⤢ hoặc chụm 2 ngón phóng to/thu nhỏ • Xong bấm 🔒 Khóa Lại!</div>
         <div id="cin3OptsBox" style="display:none;margin-bottom:6px;"></div>
         <div id="cinInspectorWrap" style="display:none;background:#070b14;border:1px solid #334155;border-radius:10px;padding:7px;">
           <div id="cinLayStrip" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;"></div>
@@ -1021,7 +873,7 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
             <label style="display:flex;align-items:center;gap:5px;margin:0;padding:4px 6px;border-radius:7px;background:#11192b;border:1px solid #334155;font-size:11px;cursor:pointer;"><input type="checkbox" id="cinLayOmbre" style="width:14px;height:14px;margin:0;accent-color:#ff5ca8;" /><span>🌈 Ombre Pastel</span></label>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;font-size:10.5px;">
-            <div>Cỡ chữ (<span id="cinLayScaleVal">1.0x</span>):<input type="range" id="cinLayScale" min="0.35" max="2.6" step="0.05" style="width:100%;margin:2px 0;" /></div>
+            <div>Cỡ chữ dòng (<span id="cinLayScaleVal">1.0x</span>):<input type="range" id="cinLayScale" min="0.35" max="2.6" step="0.05" style="width:100%;margin:2px 0;" /></div>
             <div>Xoay / Cong:<div style="display:flex;gap:4px;"><input type="range" id="cinLayRot" min="-20" max="20" step="1" style="flex:1;margin:2px 0;" /><input type="range" id="cinLayCurve" min="-0.5" max="0.5" step="0.05" style="flex:1;margin:2px 0;" /></div></div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:10.5px;margin-bottom:6px;">
@@ -1032,10 +884,7 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
           </div>
           <div id="cinSwatches" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;"></div>
           <div style="border-top:1px dashed #334155;padding-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:5px;">
-            <select id="cinPickEnd" style="margin:0;padding:5px;font-size:10.5px;border-radius:7px;background:#11192b;color:#f5ee9e;border:1px solid #334155;"></select>
-            <select id="cinPickSub" style="margin:0;padding:5px;font-size:10.5px;border-radius:7px;background:#1e112a;color:#a7f3d0;border:1px solid #ff5ca8;"></select>
-            <div style="font-size:10.5px;">Cỡ phụ đề (<span id="cinSubScaleVal">0.85x</span>):<input type="range" id="cinSubScaleInp" min="0.50" max="1.45" step="0.05" style="width:100%;margin:2px 0;" /></div>
-            <div style="font-size:10.5px;">Cao/Thấp phụ đề:<input type="range" id="cinSubPosYInp" min="0.50" max="0.90" step="0.02" style="width:100%;margin:2px 0;" /></div>
+            <select id="cinPickEnd" style="grid-column:1/-1;margin:0;padding:5px;font-size:10.5px;border-radius:7px;background:#11192b;color:#f5ee9e;border:1px solid #334155;"></select>
             <input id="cinEndTitleInp" placeholder="Câu kết thúc..." style="margin:0;padding:5px;font-size:11px;border-radius:7px;background:#11192b;color:#fff;border:1px solid #334155;" />
             <input id="cinEndSubInp" placeholder="Mời bình luận..." style="margin:0;padding:5px;font-size:11px;border-radius:7px;background:#11192b;color:#fff;border:1px solid #334155;" />
           </div>
@@ -1047,20 +896,15 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
         if (isObj) Object.keys(list).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = list[k].label || list[k]; el.appendChild(o); });
         else list.forEach(it => { const o = document.createElement('option'); o.value = it.id; o.textContent = it.label; el.appendChild(o); });
       };
-      fillSel('cinPresetSel', PRESET_TEMPLATES, true);
-      fillSel('cinLayFont', FONTS, false); fillSel('cinLaySurf', SURFACES, true); fillSel('cinLayAnim', ANIMS, true);
-      fillSel('cinLayBgStyle', BG_STYLES, true); fillSel('cinLayUnd', UNDERLINES, true);
+      fillSel('cinPresetSel', PRESET_TEMPLATES, true); fillSel('cinLayFont', FONTS, false); fillSel('cinLaySurf', SURFACES, true);
+      fillSel('cinLayAnim', ANIMS, true); fillSel('cinLayBgStyle', BG_STYLES, true); fillSel('cinLayUnd', UNDERLINES, true);
       fillSel('cinPickEnd', END_STYLES, true); fillSel('cinPickSub', SUB_DNA_STYLES, true);
 
       const swBox = document.getElementById('cinSwatches');
       SWATCHES.forEach(hex => {
         const b = document.createElement('button'); b.type = 'button';
         b.style.cssText = `width:20px;height:20px;margin:0;padding:0;border-radius:99px;background:${hex};border:1.5px solid #fff;cursor:pointer;`;
-        b.onclick = () => {
-          const l = state.layers[selectedLayerIdx]; if (!l) return;
-          l.color = hex; syncInspectorInputs(); saveState(); syncToActiveHookDna();
-          if (canvaEditing) requestOverlayPaint(); else refreshPreview();
-        };
+        b.onclick = () => { const l = state.layers[selectedLayerIdx]; if (!l) return; l.color = hex; syncInspectorInputs(); saveState(); syncToActiveHookDna(); if (canvaEditing) requestOverlayPaint(); else refreshPreview(); };
         swBox.appendChild(b);
       });
 
@@ -1091,67 +935,55 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
       ['cinLayFont', 'cinLaySurf', 'cinLayAnim', 'cinLayBgStyle', 'cinLayUnd', 'cinLayOmbre'].forEach(id => document.getElementById(id).onchange = onLayerChange);
 
       document.getElementById('cinLayDupBtn').onclick = () => {
-        const l = state.layers[selectedLayerIdx]; if (!l) return;
-        undoStack.push(JSON.parse(JSON.stringify(state)));
+        const l = state.layers[selectedLayerIdx]; if (!l) return; undoStack.push(JSON.parse(JSON.stringify(state)));
         const cp = JSON.parse(JSON.stringify(l)); cp.id = 'l_' + Date.now().toString(36); cp.y = Math.min(0.84, (cp.y || 0.5) + 0.08);
-        state.layers.splice(selectedLayerIdx + 1, 0, cp); selectedLayerIdx++;
-        saveState(); syncToActiveHookDna(); syncInspectorInputs();
+        state.layers.splice(selectedLayerIdx + 1, 0, cp); selectedLayerIdx++; saveState(); syncToActiveHookDna(); syncInspectorInputs();
         if (canvaEditing) requestOverlayPaint(); else refreshPreview();
       };
       document.getElementById('cinLayDelBtn').onclick = () => {
-        if (state.layers.length <= 1) return;
-        undoStack.push(JSON.parse(JSON.stringify(state))); state.layers.splice(selectedLayerIdx, 1);
+        if (state.layers.length <= 1) return; undoStack.push(JSON.parse(JSON.stringify(state))); state.layers.splice(selectedLayerIdx, 1);
         selectedLayerIdx = Math.max(0, selectedLayerIdx - 1); saveState(); syncToActiveHookDna(); syncInspectorInputs();
         if (canvaEditing) requestOverlayPaint(); else refreshPreview();
       };
       document.getElementById('cinLayUpBtn').onclick = () => {
-        if (selectedLayerIdx <= 0) return;
-        const tmp = state.layers[selectedLayerIdx]; state.layers[selectedLayerIdx] = state.layers[selectedLayerIdx - 1]; state.layers[selectedLayerIdx - 1] = tmp;
-        selectedLayerIdx--; saveState(); syncToActiveHookDna(); syncInspectorInputs();
-        if (canvaEditing) requestOverlayPaint(); else refreshPreview();
+        if (selectedLayerIdx <= 0) return; const tmp = state.layers[selectedLayerIdx]; state.layers[selectedLayerIdx] = state.layers[selectedLayerIdx - 1]; state.layers[selectedLayerIdx - 1] = tmp;
+        selectedLayerIdx--; saveState(); syncToActiveHookDna(); syncInspectorInputs(); if (canvaEditing) requestOverlayPaint(); else refreshPreview();
       };
       document.getElementById('cinLayDnBtn').onclick = () => {
-        if (selectedLayerIdx >= state.layers.length - 1) return;
-        const tmp = state.layers[selectedLayerIdx]; state.layers[selectedLayerIdx] = state.layers[selectedLayerIdx + 1]; state.layers[selectedLayerIdx + 1] = tmp;
-        selectedLayerIdx++; saveState(); syncToActiveHookDna(); syncInspectorInputs();
-        if (canvaEditing) requestOverlayPaint(); else refreshPreview();
+        if (selectedLayerIdx >= state.layers.length - 1) return; const tmp = state.layers[selectedLayerIdx]; state.layers[selectedLayerIdx] = state.layers[selectedLayerIdx + 1]; state.layers[selectedLayerIdx + 1] = tmp;
+        selectedLayerIdx++; saveState(); syncToActiveHookDna(); syncInspectorInputs(); if (canvaEditing) requestOverlayPaint(); else refreshPreview();
       };
 
-      const onEndSubChange = () => {
-        state.endStyle = document.getElementById('cinPickEnd').value;
-        state.subDnaMode = document.getElementById('cinPickSub').value;
-        state.endTitle = document.getElementById('cinEndTitleInp').value;
-        state.endSub = document.getElementById('cinEndSubInp').value;
-        saveState(); refreshPreview();
-      };
-      ['cinPickEnd', 'cinPickSub'].forEach(id => document.getElementById(id).onchange = onEndSubChange);
-      ['cinEndTitleInp', 'cinEndSubInp'].forEach(id => document.getElementById(id).oninput = onEndSubChange);
-      document.getElementById('cinSubScaleInp').oninput = () => {
-        state.subScale = parseFloat(document.getElementById('cinSubScaleInp').value) || 0.85;
+      document.getElementById('cinPickSub').onchange = (e) => { state.subDnaMode = e.target.value; saveState(); refreshPreview(); };
+      document.getElementById('cinSubScaleInp').oninput = (e) => {
+        state.subScale = parseFloat(e.target.value) || 0.80;
         document.getElementById('cinSubScaleVal').textContent = state.subScale.toFixed(2) + 'x';
         saveState(); refreshPreview();
       };
-      document.getElementById('cinSubPosYInp').oninput = () => {
-        state.subPosY = parseFloat(document.getElementById('cinSubPosYInp').value) || 0.80;
+      document.getElementById('cinSubPosYInp').oninput = (e) => {
+        state.subPosY = parseFloat(e.target.value) || 0.82;
+        document.getElementById('cinSubPosVal').textContent = Math.round(state.subPosY * 100) + '%';
         saveState(); refreshPreview();
       };
+      document.getElementById('cinPickEnd').onchange = (e) => { state.endStyle = e.target.value; saveState(); refreshPreview(); };
+      ['cinEndTitleInp', 'cinEndSubInp'].forEach(id => document.getElementById(id).oninput = () => {
+        state.endTitle = document.getElementById('cinEndTitleInp').value; state.endSub = document.getElementById('cinEndSubInp').value; saveState(); refreshPreview();
+      });
     }
 
     const eb = document.getElementById('cinCanvaEditBtn');
     if (eb) { eb.textContent = canvaEditing ? '🔒 Khóa Lại' : '✏️ Sửa Hook (Canva)'; eb.style.background = canvaEditing ? '#059669' : '#db2777'; eb.style.color = '#fff'; }
-    const cb = document.getElementById('cinCollapseEdBtn');
-    if (cb) cb.textContent = inspectorCollapsed ? '🎛️ Sửa Dòng' : '⚡ Thu Gọn';
-    const wrap = document.getElementById('cinInspectorWrap');
-    if (wrap) wrap.style.display = inspectorCollapsed ? 'none' : 'block';
-    const hint = document.getElementById('cinCanvaHint');
-    if (hint) hint.style.display = canvaEditing ? 'block' : 'none';
+    const cb = document.getElementById('cinCollapseEdBtn'); if (cb) cb.textContent = inspectorCollapsed ? '🎛️ Sửa Dòng' : '⚡ Thu Gọn';
+    const wrap = document.getElementById('cinInspectorWrap'); if (wrap) wrap.style.display = inspectorCollapsed ? 'none' : 'block';
+    const hint = document.getElementById('cinCanvaHint'); if (hint) hint.style.display = canvaEditing ? 'block' : 'none';
 
     const ps = document.getElementById('cinPresetSel'); if (ps && PRESET_TEMPLATES[state.presetKey]) ps.value = state.presetKey;
     const pe = document.getElementById('cinPickEnd'); if (pe) pe.value = state.endStyle || 'clean-cinema-float';
-    const psub = document.getElementById('cinPickSub'); if (psub) psub.value = state.subDnaMode || 'dna-clean-outline';
-    const ssInp = document.getElementById('cinSubScaleInp'); if (ssInp) ssInp.value = state.subScale || 0.85;
-    const ssVal = document.getElementById('cinSubScaleVal'); if (ssVal) ssVal.textContent = Number(state.subScale || 0.85).toFixed(2) + 'x';
-    const syInp = document.getElementById('cinSubPosYInp'); if (syInp) syInp.value = state.subPosY || 0.80;
+    const psub = document.getElementById('cinPickSub'); if (psub) psub.value = state.subDnaMode || 'saly-clean';
+    const ssInp = document.getElementById('cinSubScaleInp'); if (ssInp) ssInp.value = state.subScale || 0.80;
+    const ssVal = document.getElementById('cinSubScaleVal'); if (ssVal) ssVal.textContent = Number(state.subScale || 0.80).toFixed(2) + 'x';
+    const syInp = document.getElementById('cinSubPosYInp'); if (syInp) syInp.value = state.subPosY || 0.82;
+    const syVal = document.getElementById('cinSubPosVal'); if (syVal) syVal.textContent = Math.round((state.subPosY || 0.82) * 100) + '%';
     const et = document.getElementById('cinEndTitleInp'); if (et) et.value = state.endTitle || '';
     const es = document.getElementById('cinEndSubInp'); if (es) es.value = state.endSub || '';
     syncInspectorInputs();
@@ -1172,11 +1004,12 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
   function boot() {
     ensureGoogleFonts(); installCanvasHooks(); injectStep5And6Ui(); renderPreviewPanel(); syncToActiveHookDna();
     setInterval(() => {
-      installCanvasHooks(); fixStickyNavOverlap();
+      installCanvasHooks();
       if (!document.getElementById('cinStep5Box') || !document.getElementById('cinS6Badge')) injectStep5And6Ui();
-      if (!document.getElementById('cinPreviewPanel')) renderPreviewPanel();
+      const cp = document.getElementById('cinPreviewPanel');
+      if (!cp || cp.dataset.cinVer !== VERSION) renderPreviewPanel();
       checkAutoTriggerAfterDirector();
-    }, 2500);
+    }, 2200);
 
     if (window.KEO_ASSISTANT?.registerTool) {
       window.KEO_ASSISTANT.registerTool(
@@ -1191,6 +1024,7 @@ Trả JSON thuần: {"options":[{"styleName":"...","lines":["..."],"endTitle":".
   }
 
   window.CINEMA_TEXT_STUDIO = {
+    version: VERSION,
     getState: () => state,
     applyPreset,
     redesignStyle: () => aiRedesignStyleOnly(false),
