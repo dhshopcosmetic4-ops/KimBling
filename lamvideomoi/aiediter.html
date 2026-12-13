@@ -1,1 +1,1787 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d111a" />
+  <title>AI Video Studio — Ngôi Nhà Trống</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #131a29;
+      --surface-2: #1b2438;
+      --border: #283550;
+      --text: #eef2ff;
+      --muted: #8b9bb8;
+      --accent: #3b82f6;
+      --green: #10b981;
+      --orange: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --radius: 12px;
+      --header-h: 50px;
+      --tabs-h: 44px;
+      --log-h: 138px;
+    }
 
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px; line-height: 1.4; overflow: hidden;
+    }
+
+    /* Layout Shell */
+    .app-shell {
+      display: flex; flex-direction: column;
+      height: 100dvh; width: 100%; overflow: hidden;
+    }
+
+    /* Top Header (Khớp thiết kế ảnh chụp) */
+    .top-header {
+      flex: 0 0 auto; min-height: var(--header-h);
+      display: flex; align-items: center; gap: 6px;
+      padding: calc(env(safe-area-inset-top, 0px) + 6px) 10px 6px;
+      background: #0f1524; border-bottom: 1px solid var(--border);
+      z-index: 30;
+    }
+    .hdr-btn {
+      flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 36px; padding: 0 8px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font-weight: 600; font-size: 12px;
+      cursor: pointer; white-space: nowrap; transition: transform .12s, border-color .15s, background .15s;
+    }
+    .hdr-btn:active { transform: scale(.96); }
+    .hdr-btn.live-btn { border-color: #6b21a8; background: linear-gradient(135deg, #2e1065, #1e1b4b); }
+    .hdr-btn.live-btn.connected { border-color: var(--green); box-shadow: 0 0 12px rgba(16,185,129,.35); }
+    .hdr-btn.new-btn { border-color: #7f1d1d; background: #2a1215; color: #fca5a5; }
+    .hdr-btn.active { border-color: var(--accent); background: #172554; }
+    .dot-live { width: 7px; height: 7px; border-radius: 50%; background: #64748b; }
+    .hdr-btn.live-btn.connected .dot-live { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+    /* Settings Drawer */
+    .settings-drawer {
+      display: grid; grid-template-rows: 0fr;
+      transition: grid-template-rows .26s cubic-bezier(.22,1,.36,1);
+      background: #101726; border-bottom: 0 solid var(--border);
+      z-index: 25; flex: 0 0 auto;
+    }
+    .settings-drawer.open { grid-template-rows: 1fr; border-bottom-width: 1px; }
+    .settings-inner { overflow: hidden; }
+    .settings-card {
+      padding: 12px; max-height: 76dvh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .settings-title {
+      font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+    }
+    .field-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; }
+    .input-row { display: flex; gap: 6px; align-items: center; }
+    .input-wrap {
+      position: relative; flex: 1; display: flex; align-items: center;
+      background: #090d16; border: 1px solid var(--border); border-radius: 10px;
+    }
+    .input-wrap input, .select-box {
+      width: 100%; background: transparent; border: none; outline: none;
+      color: var(--text); padding: 10px 34px 10px 12px; font-size: 13px;
+    }
+    .select-box {
+      background: #090d16; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; cursor: pointer;
+    }
+    .clear-x {
+      position: absolute; right: 8px; width: 22px; height: 22px; border-radius: 50%;
+      border: none; background: #26324b; color: var(--muted); font-size: 12px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer; font-size: 15px;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .action-row { display: flex; gap: 8px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-weight: 600; font-size: 13px;
+      cursor: pointer; transition: opacity .15s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-green { background: #059669; border-color: #10b981; color: #fff; flex: 1; }
+    .btn-orange { background: #d97706; border-color: #f59e0b; color: #fff; flex: 1; }
+    .btn-blue { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .btn-purple { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
+    .btn-red { background: #dc2626; border-color: #ef4444; color: #fff; }
+    .btn-sm { padding: 5px 9px; font-size: 11px; border-radius: 8px; }
+
+    /* 4-Tab Nav + OPFS Bar */
+    .nav-bar {
+      flex: 0 0 auto; display: flex; align-items: center; gap: 4px;
+      padding: 6px 8px; background: #0f1524; border-bottom: 1px solid var(--border);
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .nav-bar::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      flex: 1 0 auto; padding: 7px 10px; border-radius: 9px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); font-weight: 600; font-size: 12px;
+      cursor: pointer; white-space: nowrap;
+    }
+    .tab-btn.active {
+      background: var(--surface-2); border-color: var(--accent); color: #fff;
+    }
+    .opfs-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px;
+      border-radius: 8px; background: #0b1322; border: 1px solid var(--border);
+      font-size: 11px; color: #93c5fd; white-space: nowrap; cursor: pointer;
+    }
+
+    /* Main Workspace (Elastic middle) */
+    .workspace {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto;
+      padding: 10px; display: flex; flex-direction: column; gap: 10px;
+      scroll-behavior: smooth;
+    }
+
+    /* Hardware Badge Bar */
+    .hw-strip {
+      display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px;
+    }
+    .hw-badge {
+      padding: 3px 8px; border-radius: 6px; background: var(--surface);
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .hw-badge.ok { color: #6ee7b7; border-color: #065f46; background: #06281e; }
+    .hw-badge.warn { color: #fcd34d; border-color: #78350f; background: #271706; }
+
+    /* Tab Panes */
+    .tab-pane { display: none; flex-direction: column; gap: 10px; }
+    .tab-pane.active { display: flex; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-hdr {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-weight: 700; font-size: 13px;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+
+    /* Sticky Video Preview Stage (Co giãn thu nhỏ) */
+    .preview-stage {
+      position: sticky; top: 0; z-index: 15;
+      background: #070a12; border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 8px;
+      display: flex; flex-direction: column; gap: 6px;
+      transition: all .2s ease;
+    }
+    .preview-stage.minimized .preview-canvas-wrap { height: 52px; }
+    .preview-canvas-wrap {
+      position: relative; width: 100%; height: 210px;
+      background: #020408; border-radius: 8px; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      transition: height .2s ease;
+    }
+    #previewCanvas, #previewVideo {
+      max-width: 100%; max-height: 100%; object-fit: contain;
+    }
+    #previewVideo { display: none; }
+    .preview-overlay-text {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: #64748b; font-size: 12px; pointer-events: none; text-align: center; padding: 12px;
+    }
+
+    /* ============================================================
+       BẢNG CO GIÃN ĐỘNG (ELASTIC ADAPTIVE SKILL DOCK)
+       ============================================================ */
+    .skill-search-bar {
+      display: flex; gap: 6px; align-items: center;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 6px 10px;
+    }
+    .skill-search-bar input {
+      flex: 1; background: transparent; border: none; outline: none;
+      color: var(--text); font-size: 13px;
+    }
+    .skill-suggestions {
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .skill-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 10px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); font-size: 11px; cursor: pointer;
+    }
+    .skill-chip:hover { border-color: var(--accent); }
+
+    /* Elastic Grid Container */
+    .elastic-skill-dock {
+      display: grid;
+      grid-template-columns: 1fr; /* Mobile: Ngăn xếp đàn hồi 1 cột */
+      gap: 8px;
+      container-type: inline-size;
+      transition: all .2s ease;
+    }
+    .elastic-skill-dock:empty { display: none; }
+
+    @media (min-width: 768px) {
+      .elastic-skill-dock {
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      }
+      .preview-canvas-wrap { height: 260px; }
+    }
+
+    /* Bubble Skill Card (Co giãn mượt bằng grid-template-rows) */
+    .bubble-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 11px; overflow: hidden;
+      transition: border-color .2s;
+    }
+    .bubble-card.expanded { border-color: var(--accent); }
+    .bubble-hdr {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; background: var(--surface-2); cursor: pointer;
+      user-select: none; min-height: 38px;
+    }
+    .bubble-hdr-left {
+      display: flex; align-items: center; gap: 6px; min-width: 0;
+      font-size: 12px; font-weight: 700;
+    }
+    .stage-pill {
+      padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 600;
+      background: #1e293b; color: #93c5fd; white-space: nowrap;
+    }
+    .bubble-body-wrap {
+      display: grid; grid-template-rows: 0fr;
+      transition: grid-template-rows .24s cubic-bezier(.22,1,.36,1);
+    }
+    .bubble-card.expanded .bubble-body-wrap { grid-template-rows: 1fr; }
+    .bubble-body { overflow: hidden; }
+    .bubble-shadow-host { padding: 10px; }
+
+    /* List Items / EDL Table */
+    .list-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 9px;
+      background: #0d1322; border: 1px solid var(--border);
+    }
+    .edl-table-wrap { overflow-x: auto; }
+    table.edl-table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+    }
+    .edl-table th, .edl-table td {
+      padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left;
+      vertical-align: top;
+    }
+    .edl-table th { color: var(--muted); font-weight: 600; font-size: 11px; }
+    .ok-tag { color: var(--green); font-weight: 600; font-size: 11px; }
+    .err-tag { color: var(--red); font-weight: 600; font-size: 11px; }
+
+    /* Audio Waveform Box */
+    .wave-box {
+      width: 100%; height: 64px; background: #070b14;
+      border: 1px solid var(--border); border-radius: 8px;
+      position: relative; overflow: hidden;
+    }
+    #waveCanvas { width: 100%; height: 100%; display: block; }
+
+    /* ============================================================
+       NHẬT KÝ DIỄN XUẤT TRỰC QUAN (LIVE ACTING LOG DRAWER)
+       ============================================================ */
+    .log-drawer {
+      flex: 0 0 auto; height: var(--log-h);
+      background: #070a12; border-top: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      transition: height .18s ease;
+      z-index: 20;
+    }
+    .log-drawer.collapsed { height: 34px !important; }
+    .log-drawer.expanded { height: 55dvh !important; }
+    .log-resizer {
+      height: 34px; flex: 0 0 34px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 0 10px; background: #0f1626; border-bottom: 1px solid #1e293b;
+      cursor: ns-resize; user-select: none;
+    }
+    .log-filters { display: flex; gap: 4px; overflow-x: auto; }
+    .log-chip {
+      padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 600;
+      border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer;
+    }
+    .log-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .log-list {
+      flex: 1; overflow-y: auto; padding: 6px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; line-height: 1.45;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .log-row {
+      display: flex; gap: 6px; padding: 2px 4px; border-radius: 4px;
+      cursor: pointer; word-break: break-word;
+    }
+    .log-row:hover { background: rgba(59,130,246,.12); }
+    .log-time { color: #64748b; flex-shrink: 0; }
+    .log-actor { font-weight: 700; flex-shrink: 0; }
+    .actor-OPFS { color: #38bdf8; }
+    .actor-CAT { color: #fbbf24; }
+    .actor-GPU { color: #c084fc; }
+    .actor-AI { color: #34d399; }
+    .actor-SKILL { color: #f472b6; }
+    .actor-SHEET { color: #60a5fa; }
+    .actor-ERR { color: #f87171; }
+
+    /* Lock Overlay + Emergency Abort (nằm ngoài vùng inert) */
+    .lock-overlay {
+      position: fixed; inset: 0; z-index: 90;
+      background: rgba(5, 8, 15, 0.82); backdrop-filter: blur(5px);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px; text-align: center; gap: 14px;
+    }
+    .lock-overlay.active { display: flex; }
+    .spinner {
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 4px solid #1e293b; border-top-color: var(--green);
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Help Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.75);
+      display: none; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 540px; max-height: 85dvh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+    }
+
+    /* Highlight when Gemini AI operates a button */
+    .ai-pulse {
+      outline: 2px solid #10b981 !important;
+      box-shadow: 0 0 16px rgba(16,185,129,.7) !important;
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-shell" id="appRoot">
+  <!-- 1. TOP HEADER (Khớp 3 nút trong ảnh chụp của bạn) -->
+  <header class="top-header">
+    <button class="hdr-btn live-btn" id="btnAiLive" data-ai-id="btn_ai_live" data-ai-desc="Bật hoặc tắt Gemini AI Live điều khiển giọng nói">
+      <span class="dot-live"></span>🍬 Mở Kẹo AI Live
+    </button>
+    <button class="hdr-btn" id="btnSettings" data-ai-id="btn_settings" data-ai-desc="Mở bảng cấu hình API Key, Apps Script và Google Sheet">
+      ⚙️ API Key &amp; Kho
+    </button>
+    <button class="hdr-btn new-btn" id="btnNewProject" data-ai-id="btn_new_project" data-ai-desc="Xóa phiên hiện tại để làm bài mới">
+      🗑️ Bài Mới
+    </button>
+  </header>
+
+  <!-- 2. NGĂN KÉO CẤU HÌNH (Multi-Key, Model, Apps Script, Sheet "Lamvideo") -->
+  <section class="settings-drawer" id="settingsDrawer">
+    <div class="settings-inner">
+      <div class="settings-card">
+        <div class="settings-title">⚙️ Multi-Key Free AI, Kho Skill &amp; Đồng Bộ Sheet</div>
+
+        <div>
+          <label class="field-label">🔑 Gemini API Key (Dán 1 hoặc nhiều Key từ nhiều Gmail, ngăn bằng dấu phẩy):</label>
+          <div class="input-row">
+            <div class="input-wrap">
+              <input type="password" id="inpApiKeys" placeholder="AIzaSy..., AIzaSy..." autocomplete="off"
+                     data-ai-id="inp_api_keys" data-ai-desc="Ô nhập danh sách Gemini API Key" />
+              <button class="clear-x" data-clear="inpApiKeys" title="Xóa">✕</button>
+            </div>
+            <button class="icon-btn" id="btnToggleKeyEye" title="Hiện/Ẩn Key">👁️</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">🧠 Model AI phân tích &amp; dựng thô (Free Tier AI Studio):</label>
+          <select class="select-box" id="selModel" data-ai-id="sel_model" data-ai-desc="Chọn phiên bản model Gemini">
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Siêu nhanh, nhẹ)</option>
+            <option value="gemini-3.8-flash">Gemini 3.8 Flash (Cân bằng phân tích ảnh/code)</option>
+            <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Thông minh nhất Free Tier)</option>
+            <option value="gemini-4-live">Gemini 4 Live (Kênh giọng nói WebSocket)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="field-label">📊 Link Web App Google Apps Script (.../exec):</label>
+          <div class="input-wrap">
+            <input type="url" id="inpGasUrl" placeholder="https://script.google.com/macros/s/.../exec"
+                   data-ai-id="inp_gas_url" data-ai-desc="URL Web App Apps Script" />
+            <button class="clear-x" data-clear="inpGasUrl" title="Xóa">✕</button>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button class="btn btn-green" id="btnSyncSheet" data-ai-id="btn_sync_sheet" data-ai-desc="Đồng bộ dữ liệu từ Google Sheet">
+            🔄 Đồng Bộ
+          </button>
+          <button class="btn btn-orange" id="btnDedupeSheet" data-ai-id="btn_dedupe_sheet" data-ai-desc="Lọc trùng skill và nhạc trên Sheet">
+            🧹 Lọc Trùng
+          </button>
+          <button class="icon-btn" id="btnHelpGas" title="Hướng dẫn & Copy Code.gs">❓</button>
+        </div>
+
+        <div>
+          <label class="field-label">📄 Link hoặc ID file Google Sheet "Lamvideo" (Khóa 100% đúng file):</label>
+          <div class="input-wrap">
+            <input type="text" id="inpSheetUrl" placeholder="https://docs.google.com/spreadsheets/d/..."
+                   data-ai-id="inp_sheet_url" data-ai-desc="Link hoặc ID Google Sheet Lamvideo" />
+            <button class="clear-x" data-clear="inpSheetUrl" title="Xóa">✕</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. THANH 4 TAB + NÚT LƯU TẠM OPFS -->
+  <nav class="nav-bar">
+    <button class="tab-btn active" data-tab="tab1" data-ai-id="tab_raw" data-ai-desc="Chuyển sang Tab 1 Video Thô">1. Video Thô</button>
+    <button class="tab-btn" data-tab="tab2" data-ai-id="tab_sample" data-ai-desc="Chuyển sang Tab 2 Video Mẫu">2. Mẫu</button>
+    <button class="tab-btn" data-tab="tab3" data-ai-id="tab_skills" data-ai-desc="Chuyển sang Tab 3 Kho 33 Skill">3. 33 Skill</button>
+    <button class="tab-btn" data-tab="tab4" data-ai-id="tab_editor" data-ai-desc="Chuyển sang Tab 4 Editor GPU">4. Editor</button>
+    <button class="opfs-pill" id="btnSaveCheckpoint" data-ai-id="btn_save_temp" data-ai-desc="Lưu dữ liệu tạm xuống bộ nhớ máy">
+      💾 <span id="opfsUsageLabel">0 MB</span>
+    </button>
+  </nav>
+
+  <!-- 4. KHU VỰC LÀM VIỆC CHÍNH -->
+  <main class="workspace" id="mainWorkspace">
+    <!-- Thanh kiểm tra phần cứng thật -->
+    <div class="hw-strip" id="hwStrip"></div>
+
+    <!-- Khung Preview Sticky dùng chung cho Tab 2 & Tab 4 -->
+    <div class="preview-stage" id="previewStage" style="display:none;">
+      <div class="card-hdr">
+        <span>🎬 Preview 60 FPS (GPU 4 Tầng)</span>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-sm" id="btnTogglePreviewSize">Thu nhỏ</button>
+        </div>
+      </div>
+      <div class="preview-canvas-wrap">
+        <canvas id="previewCanvas" width="540" height="960"></canvas>
+        <video id="previewVideo" controls playsinline></video>
+        <div class="preview-overlay-text" id="previewHint">Chưa có khung hình dựng — Hãy nạp video ở Tab 1 hoặc bấm dòng Log để nhảy tới cảnh</div>
+      </div>
+    </div>
+
+    <!-- TAB 1: VIDEO THÔ & OPFS -->
+    <section class="tab-pane active" id="tab1">
+      <div class="card">
+        <div class="card-hdr">
+          <span>📹 Bước 1: Nạp Video Thô Theo Thứ Tự</span>
+          <label class="btn btn-blue btn-sm" style="cursor:pointer;" data-ai-id="btn_upload_raw" data-ai-desc="Chọn video thô đưa vào bộ nhớ tạm">
+            + Thêm Video
+            <input type="file" id="inpRawVideos" accept="video/*" multiple hidden />
+          </label>
+        </div>
+        <div class="muted">Video được lưu thẳng xuống <b>OPFS ổ cứng máy</b> theo thứ tự tải lên (không tốn RAM). Hỗ trợ sắp xếp trước khi quét lặng.</div>
+        <div id="rawVideoList" style="display:flex; flex-direction:column; gap:6px;"></div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding-top:4px; border-top:1px solid var(--border);">
+          <label class="muted">Ngưỡng cắt lặng (dB): <b id="silenceDbVal">-38</b> dB</label>
+          <input type="range" id="rngSilenceDb" min="-60" max="-15" value="-38" style="flex:1; min-width:120px;"
+                 data-ai-id="rng_silence_db" data-ai-desc="Chỉnh ngưỡng decibel cắt khoảng lặng" />
+          <button class="btn btn-purple btn-sm" id="btnAnalyzeRaw" data-ai-id="btn_analyze_raw" data-ai-desc="Quét cắt lặng và tạo lưới ảnh 10s">
+            ⚡ Quét Lặng &amp; Tạo Lưới 10s
+          </button>
+        </div>
+      </div>
+
+      <div class="card" id="rawSegmentsCard" style="display:none;">
+        <div class="card-hdr">
+          <span>✂️ Các đoạn sạch sau khi cắt lặng</span>
+          <button class="btn btn-green btn-sm" id="btnBuildRoughEdl" data-ai-id="btn_build_edl" data-ai-desc="Gửi AI lập bảng Cảnh Thô và chọn Hook 3-4s">
+            🤖 AI Lập Cảnh Thô (Hook 3-4s)
+          </button>
+        </div>
+        <div id="rawSegmentsList" style="display:flex; flex-direction:column; gap:5px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: VIDEO MẪU -->
+    <section class="tab-pane" id="tab2">
+      <div class="card">
+        <div class="card-hdr">
+          <span>🎯 Bước 2: Video Mẫu Học Nhịp &amp; Kỹ Xảo</span>
+        </div>
+        <label class="field-label">Dán link TikTok mẫu (cần Proxy/Apps Script hỗ trợ tải) hoặc chọn file .mp4 / .mov trực tiếp:</label>
+        <div class="input-row">
+          <div class="input-wrap">
+            <input type="url" id="inpSampleTiktok" placeholder="https://www.tiktok.com/@.../video/..."
+                   data-ai-id="inp_sample_tiktok" data-ai-desc="Link video TikTok mẫu" />
+            <button class="clear-x" data-clear="inpSampleTiktok">✕</button>
+          </div>
+          <label class="btn btn-blue btn-sm" style="cursor:pointer;">
+            📂 File Mẫu
+            <input type="file" id="inpSampleFile" accept="video/*,.mov,.mp4" hidden />
+          </label>
+        </div>
+        <div class="action-row">
+          <button class="btn btn-purple" id="btnAnalyzeSample" style="flex:1;" data-ai-id="btn_analyze_sample" data-ai-desc="Cắt ảnh mẫu và nhờ AI bóc công thức dựng">
+            🔍 Cắt Ảnh Mẫu &amp; Phân Tích Công Thức
+          </button>
+        </div>
+        <div id="sampleBlueprintBox" class="muted" style="background:#090d16; padding:8px; border-radius:8px; border:1px solid var(--border); display:none;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KHO 33 SKILL & VÁ NÓNG -->
+    <section class="tab-pane" id="tab3">
+      <div class="card">
+        <div class="card-hdr">
+          <span>🧩 Bước 3: Kho 33 Skill &amp; Vá Lên Sheet (1 Dòng = 1 Tệp)</span>
+          <label class="btn btn-green btn-sm" style="cursor:pointer;" data-ai-id="btn_upload_skill" data-ai-desc="Tải file Skill .txt hoặc .js để kiểm tra xung đột và lưu lên Sheet">
+            + Nạp File Skill (.txt/.js)
+            <input type="file" id="inpSkillFile" accept=".txt,.js" hidden />
+          </label>
+        </div>
+        <div class="muted">
+          Tự động kiểm tra cú pháp &amp; xung đột trước khi nén Gzip + cắt mảnh &le;45.000 ký tự/ô ghi lên Google Sheet.
+        </div>
+        <div class="action-row">
+          <button class="btn btn-sm" id="btnCreateDemoSkill" data-ai-id="btn_demo_skill" data-ai-desc="Tạo 1 Bong Bóng Skill mẫu để test cơ chế co giãn">
+            ✨ Nạp 2 Skill Bong Bóng Mẫu (Test)
+          </button>
+        </div>
+        <div id="skillVaultList" style="display:flex; flex-direction:column; gap:6px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: EDITOR & BẢNG CO GIÃN ĐỘNG -->
+    <section class="tab-pane" id="tab4">
+      <!-- Bảng tìm kiếm & gọi lắp Skill tức thì -->
+      <div class="skill-search-bar">
+        <span>🔍</span>
+        <input type="text" id="inpSearchSkill" placeholder="Tìm & lắp Skill (VD: chữ nảy, flash, ducking)..."
+               data-ai-id="inp_search_skill" data-ai-desc="Ô tìm kiếm để lắp thêm Skill vào Editor" />
+        <span class="stage-pill" id="mountedCountBadge">Đang lắp: 0</span>
+      </div>
+      <div class="skill-suggestions" id="skillSuggestions"></div>
+
+      <!-- KHU VỰC CO GIÃN ĐỘNG KHI GỌI SKILL LÊN -->
+      <div class="elastic-skill-dock" id="elasticSkillDock"></div>
+
+      <!-- Khối Nhạc TikTok 100 Bài (Có nút Chốt & Ẩn) -->
+      <div class="card" id="musicCard">
+        <div class="card-hdr">
+          <span>🎵 Nhạc Nền TikTok &amp; Sheet 100 Bài</span>
+          <button class="btn btn-sm" id="btnToggleMusicVault" data-ai-id="btn_toggle_music" data-ai-desc="Thu gọn hoặc mở rộng kho 100 bài nhạc">
+            Ẩn Kho
+          </button>
+        </div>
+        <div id="musicVaultBody" style="display:flex; flex-direction:column; gap:8px;">
+          <div class="input-row">
+            <div class="input-wrap">
+              <input type="url" id="inpMusicTiktok" placeholder="Dán link nhạc TikTok hoặc chọn file MP3..." />
+              <button class="clear-x" data-clear="inpMusicTiktok">✕</button>
+            </div>
+            <label class="btn btn-sm" style="cursor:pointer;">
+              MP3
+              <input type="file" id="inpMusicFile" accept="audio/*" hidden />
+            </label>
+          </div>
+          <div class="wave-box"><canvas id="waveCanvas" width="600" height="64"></canvas></div>
+          <div class="action-row">
+            <button class="btn btn-sm btn-purple" id="btnBestDrop">★ Gợi Ý Đoạn Hay Nhất</button>
+            <button class="btn btn-sm btn-green" id="btnLockMusic">✅ Chốt Nhạc &amp; Ẩn</button>
+          </div>
+          <div id="musicSheetList" style="max-height:110px; overflow-y:auto; display:flex; flex-direction:column; gap:4px;"></div>
+        </div>
+      </div>
+
+      <!-- Bảng Duyệt Cảnh Thô (EDL) -> Nút Xuất GPU 4 Tầng -->
+      <div class="card">
+        <div class="card-hdr">
+          <span>📋 Bảng Cảnh Thô (EDL — 0ms Trùng)</span>
+          <button class="btn btn-green btn-sm" id="btnExportGpu" data-ai-id="btn_export_gpu" data-ai-desc="Khóa màn hình, bật Wake Lock và xuất video qua GPU 4 tầng">
+            🚀 Duyệt &amp; Xuất GPU 4 Tầng
+          </button>
+        </div>
+        <div class="edl-table-wrap">
+          <table class="edl-table">
+            <thead>
+              <tr>
+                <th>Cảnh</th><th>Nguồn &amp; Mốc (ms)</th><th>Khớp</th><th>Phụ đề &amp; Skill</th>
+              </tr>
+            </thead>
+            <tbody id="edlTableBody">
+              <tr><td colspan="4" class="muted">Chưa có Cảnh Thô. Hãy nạp video ở Tab 1 hoặc bấm Khôi phục Checkpoint.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 5. SÂN KHẤU NHẬT KÝ DIỄN XUẤT TRỰC QUAN -->
+  <section class="log-drawer" id="logDrawer">
+    <div class="log-resizer" id="logResizer">
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span style="font-size:11px; font-weight:700;">🪵 Nhật Ký Diễn Xuất</span>
+        <div class="log-filters" id="logFilters">
+          <button class="log-chip active" data-filter="ALL">Tất cả</button>
+          <button class="log-chip" data-filter="OPFS">OPFS</button>
+          <button class="log-chip" data-filter="CAT">Cắt/EDL</button>
+          <button class="log-chip" data-filter="AI">AI</button>
+          <button class="log-chip" data-filter="SKILL">Skill</button>
+        </div>
+      </div>
+      <div style="display:flex; gap:4px;">
+        <button class="log-chip" id="btnLogExpand" title="Phóng to/Thu gọn Log">⇕</button>
+        <button class="log-chip" id="btnLogDownload" title="Tải Log .txt">⬇</button>
+      </div>
+    </div>
+    <div class="log-list" id="logList"></div>
+  </section>
+</div>
+
+<!-- LOCK SCREEN OVERLAY + WAKE LOCK + NÚT HỦY KHẨN CẤP NẰM NGOÀI VÙNG INERT -->
+<div class="lock-overlay" id="lockOverlay">
+  <div class="spinner"></div>
+  <div style="font-weight:700; font-size:16px;" id="lockTitle">Đang xử lý — Đã khóa chống chạm nhầm</div>
+  <div class="muted" id="lockSub">Screen Wake Lock đang bật (không tắt màn hình)...</div>
+  <button class="btn btn-red" id="btnEmergencyAbort">🛑 Dừng Khẩn Cấp</button>
+</div>
+
+<!-- MODAL HƯỚNG DẪN & COPY CODE.GS -->
+<div class="modal-backdrop" id="helpModal">
+  <div class="modal-box">
+    <div class="card-hdr">
+      <span>📘 Hướng dẫn nối Google Sheet "Lamvideo"</span>
+      <button class="btn btn-sm" id="btnCloseHelp">Đóng</button>
+    </div>
+    <div class="muted">
+      1. Mở Google Sheet <b>"Lamvideo"</b> → vào <b>Tiện ích mở rộng → Apps Script</b>.<br>
+      2. Dán đoạn <code>Code.gs</code> kèm theo ở bài hướng dẫn → bấm <b>Triển khai (Deploy) → Ứng dụng web (Web app)</b>.<br>
+      3. Chọn quyền truy cập: <b>Bất kỳ ai (Anyone)</b> → Copy URL đuôi <code>/exec</code> dán vào ô cấu hình.<br>
+      4. Khi dán link Sheet vào ô dưới cùng, web tự trích xuất chính xác ID file Sheet để khóa đúng bảng tính.
+    </div>
+  </div>
+</div>
+
+<script type="module">
+/* ============================================================================
+   NGÔI NHÀ TRỐNG — CORE SHELL ARCHITECTURE (2026)
+   ============================================================================ */
+const APP_STATE = {
+  config: {
+    apiKeys: [],
+    activeKeyIdx: 0,
+    model: 'gemini-3.5-flash-lite',
+    gasUrl: '',
+    sheetId: '',
+    sheetRawUrl: ''
+  },
+  rawVideos: [],     // { id, name, size, durationMs, opfsPath, url }
+  segments: [],      // { id, fileId, fileName, inMs, outMs, rmsAvg }
+  edl: [],           // { sceneId, role, fileId, fileName, inMs, outMs, subtitle, skills: [] }
+  skillsCatalog: [], // Danh mục skill từ Sheet/Local
+  mountedBubbles: new Map(), // skillId -> { meta, shadow, controller, container, gpuPasses, state }
+  musicList: [],
+  selectedMusic: null,
+  logs: [],
+  logFilter: 'ALL',
+  abortFlag: false,
+  wakeLock: null
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+/* ============================================================================
+   1. NHẬT KÝ DIỄN XUẤT TRỰC QUAN (LIVE ACTING LOG + OPFS APPEND)
+   ============================================================================ */
+function emitLog(actor, message, jumpTarget = null) {
+  const now = new Date();
+  const timeStr = now.toTimeString().slice(0, 8);
+  const entry = { time: timeStr, actor, message, jumpTarget };
+  APP_STATE.logs.push(entry);
+  if (APP_STATE.logs.length > 500) APP_STATE.logs.shift();
+  renderLogs();
+  appendLogToOpfs(`[${timeStr}] [${actor}] ${message}\n`).catch(() => {});
+}
+
+function renderLogs() {
+  const box = $('#logList');
+  const filter = APP_STATE.logFilter;
+  const rows = APP_STATE.logs
+    .filter(l => filter === 'ALL' || l.actor === filter || (filter === 'ERR' && l.actor === 'ERR'))
+    .slice(-250);
+
+  box.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  for (const l of rows) {
+    const div = document.createElement('div');
+    div.className = 'log-row';
+    div.innerHTML = `<span class="log-time">[${l.time}]</span><span class="log-actor actor-${l.actor}">[${l.actor}]</span><span>${escapeHtml(l.message)}</span>`;
+    if (l.jumpTarget) {
+      div.title = 'Bấm để nhảy tới cảnh / kiểm tra';
+      div.onclick = () => handleLogJump(l.jumpTarget);
+    }
+    frag.appendChild(div);
+  }
+  box.appendChild(frag);
+  box.scrollTop = box.scrollHeight;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function handleLogJump(target) {
+  if (target.tab) switchTab(target.tab);
+  if (target.videoId) {
+    const v = APP_STATE.rawVideos.find(x => x.id === target.videoId);
+    if (v && v.url) {
+      const pv = $('#previewVideo');
+      pv.style.display = 'block';
+      $('#previewCanvas').style.display = 'none';
+      $('#previewHint').style.display = 'none';
+      pv.src = v.url;
+      pv.currentTime = (target.inMs || 0) / 1000;
+      pv.play().catch(() => {});
+    }
+  }
+}
+
+/* ============================================================================
+   2. KHO LƯU TẠM OPFS (ORIGIN PRIVATE FILE SYSTEM)
+   ============================================================================ */
+let opfsRoot = null;
+
+async function initOpfs() {
+  if (!('storage' in navigator && 'getDirectory' in navigator.storage)) {
+    emitLog('ERR', 'Trình duyệt không hỗ trợ OPFS hoặc chưa chạy trên HTTPS/localhost.');
+    return false;
+  }
+  opfsRoot = await navigator.storage.getDirectory();
+  await updateOpfsUsage();
+  return true;
+}
+
+async function writeOpfsFile(folderName, fileName, blobOrText) {
+  if (!opfsRoot) await initOpfs();
+  const dir = folderName ? await opfsRoot.getDirectoryHandle(folderName, { create: true }) : opfsRoot;
+  const fh = await dir.getFileHandle(fileName, { create: true });
+  const writable = await fh.createWritable();
+  await writable.write(blobOrText);
+  await writable.close();
+  await updateOpfsUsage();
+}
+
+async function readOpfsFile(folderName, fileName) {
+  if (!opfsRoot) await initOpfs();
+  const dir = folderName ? await opfsRoot.getDirectoryHandle(folderName) : opfsRoot;
+  const fh = await dir.getFileHandle(fileName);
+  return await fh.getFile();
+}
+
+async function appendLogToOpfs(line) {
+  if (!opfsRoot) return;
+  const dir = await opfsRoot.getDirectoryHandle('logs', { create: true });
+  const fh = await dir.getFileHandle('session.log', { create: true });
+  const file = await fh.getFile();
+  const writable = await fh.createWritable({ keepExistingData: true });
+  await writable.seek(file.size);
+  await writable.write(line);
+  await writable.close();
+}
+
+async function updateOpfsUsage() {
+  if (!navigator.storage?.estimate) return;
+  const est = await navigator.storage.estimate();
+  const mb = ((est.usage || 0) / (1024 * 1024)).toFixed(1);
+  $('#opfsUsageLabel').textContent = `${mb} MB`;
+}
+
+async function saveProjectCheckpoint() {
+  const checkpoint = {
+    savedAt: new Date().toISOString(),
+    rawMeta: APP_STATE.rawVideos.map(({ id, name, size, durationMs, opfsPath }) => ({ id, name, size, durationMs, opfsPath })),
+    segments: APP_STATE.segments,
+    edl: APP_STATE.edl,
+    mountedIds: Array.from(APP_STATE.mountedBubbles.keys())
+  };
+  await writeOpfsFile('state', 'checkpoint.json', JSON.stringify(checkpoint, null, 2));
+  emitLog('OPFS', `Đã lưu tạm Checkpoint xuống ổ cứng máy (${APP_STATE.rawVideos.length} video, ${APP_STATE.edl.length} cảnh EDL).`);
+}
+
+async function restoreProjectCheckpoint() {
+  try {
+    const file = await readOpfsFile('state', 'checkpoint.json');
+    const data = JSON.parse(await file.text());
+    APP_STATE.rawVideos = [];
+    for (const m of (data.rawMeta || [])) {
+      try {
+        const vf = await readOpfsFile('raw', m.opfsPath);
+        APP_STATE.rawVideos.push({ ...m, url: URL.createObjectURL(vf) });
+      } catch {}
+    }
+    APP_STATE.segments = data.segments || [];
+    APP_STATE.edl = data.edl || [];
+    renderRawVideos();
+    renderSegments();
+    renderEdlTable();
+    if (APP_STATE.rawVideos.length || APP_STATE.edl.length) {
+      emitLog('OPFS', `Khôi phục phiên làm việc cũ lúc ${data.savedAt}: ${APP_STATE.rawVideos.length} video thô, ${APP_STATE.edl.length} cảnh EDL.`);
+    }
+  } catch {
+    emitLog('OPFS', 'Sẵn sàng phiên mới (chưa có dữ liệu tạm cũ).');
+  }
+}
+
+/* ============================================================================
+   3. NÉN GZIP + BASE64 AN TOÀN + CẮT KHÚC <= 45.000 KÝ TỰ CHO GOOGLE SHEET
+   ============================================================================ */
+function uint8ToBase64(bytes) {
+  let bin = '';
+  const chunk = 8192;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function base64ToUint8(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function compressGzipB64(text) {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  const buf = await new Response(stream).arrayBuffer();
+  return uint8ToBase64(new Uint8Array(buf));
+}
+
+async function decompressGzipB64(b64) {
+  const bytes = base64ToUint8(b64);
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(stream).text();
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function splitChunks45k(str) {
+  const out = [];
+  for (let i = 0; i < str.length; i += 45000) out.push(str.slice(i, i + 45000));
+  return out;
+}
+
+/* ============================================================================
+   4. KIỂM TRA XUNG ĐỘT HÀM & CÚ PHÁP CỤC BỘ (PRE-UPLOAD GUARD)
+   ============================================================================ */
+async function analyzeSkillConflicts(codeText, fileName) {
+  const issues = [];
+  // Kiểm tra cố tình đụng biến toàn cục / DOM gốc
+  if (/\b(window|globalThis)\.[a-zA-Z0-9_$]+\s*=/.test(codeText)) {
+    issues.push('Cảnh báo: Code có gán biến lên window/globalThis dễ gây xung đột.');
+  }
+  if (!/export\s+(async\s+)?function\s+mount\s*\(/.test(codeText)) {
+    issues.push('Thiếu hàm bắt buộc: export function mount(bubble) { ... }');
+  }
+  // Trích xuất BUBBLE_META
+  let meta = { id: fileName.replace(/\.(txt|js)$/i, ''), name: fileName, gpuStage: 'overlay_text', keywords: '' };
+  try {
+    const m = codeText.match(/export\s+const\s+BUBBLE_META\s*=\s*(\{[\s\S]*?\n\})/);
+    if (m) meta = { ...meta, ...Function(`"use strict";return (${m[1]})`)() };
+  } catch (e) {
+    issues.push('Lỗi đọc BUBBLE_META: ' + e.message);
+  }
+
+  // Nếu có mạng, dùng Meriyah AST parser kiểm tra cú pháp JS chuẩn 100%
+  if (navigator.onLine) {
+    try {
+      const meriyah = await import('https://cdn.jsdelivr.net/npm/meriyah/+esm');
+      meriyah.parseModule(codeText, { next: true, loc: true });
+    } catch (err) {
+      issues.push(`Lỗi cú pháp AST (dòng ${err.line || '?'}): ${err.message}`);
+    }
+  }
+  return { ok: issues.length === 0, issues, meta };
+}
+
+/* ============================================================================
+   5. BỘ NẠP BONG BÓNG CÔ LẬP (BUBBLE SANDBOX + SHADOW DOM + ELASTIC ACCORDION)
+   ============================================================================ */
+const GPU_STAGE_ORDER = {
+  decode_crop: 1, transition: 2, color_lut: 3, pip_overlay: 4, overlay_text: 5, audio_worklet: 6
+};
+
+async function mountBubbleSkill(skillRecord, targetScene = 'Toàn bài') {
+  if (APP_STATE.mountedBubbles.has(skillRecord.id)) {
+    emitLog('SKILL', `Skill [${skillRecord.id}] đã được lắp sẵn, mở rộng khung chỉnh.`);
+    expandBubbleCard(skillRecord.id);
+    return;
+  }
+
+  const controller = new AbortController();
+  const card = document.createElement('div');
+  card.className = 'bubble-card expanded';
+  card.dataset.skillId = skillRecord.id;
+  card.dataset.stageOrder = GPU_STAGE_ORDER[skillRecord.gpuStage] || 5;
+
+  card.innerHTML = `
+    <div class="bubble-hdr">
+      <div class="bubble-hdr-left">
+        <span>🧩 ${escapeHtml(skillRecord.name || skillRecord.id)}</span>
+        <span class="stage-pill">${escapeHtml(targetScene)} • ${escapeHtml(skillRecord.gpuStage || 'gpu')}</span>
+      </div>
+      <div style="display:flex; gap:5px;">
+        <button class="btn btn-sm btn-red btn-pop-bubble" data-ai-id="pop_${escapeHtml(skillRecord.id)}" data-ai-desc="Gỡ skill ${escapeHtml(skillRecord.name)}">Gỡ</button>
+      </div>
+    </div>
+    <div class="bubble-body-wrap">
+      <div class="bubble-body">
+        <div class="bubble-shadow-host"></div>
+      </div>
+    </div>
+  `;
+
+  // Mobile: Tự thu gọn các bong bóng khác để không che khung Preview Video
+  if (window.innerWidth < 768) {
+    $$('#elasticSkillDock .bubble-card').forEach(el => el.classList.remove('expanded'));
+  }
+
+  card.querySelector('.bubble-hdr').addEventListener('click', (e) => {
+    if (e.target.closest('.btn-pop-bubble')) return;
+    if (window.innerWidth < 768 && !card.classList.contains('expanded')) {
+      $$('#elasticSkillDock .bubble-card').forEach(el => el.classList.remove('expanded'));
+    }
+    card.classList.toggle('expanded');
+  });
+
+  card.querySelector('.btn-pop-bubble').addEventListener('click', () => popBubbleSkill(skillRecord.id));
+
+  // Chèn đúng thứ tự GPU Stage
+  const dock = $('#elasticSkillDock');
+  const existing = Array.from(dock.children);
+  const myOrder = Number(card.dataset.stageOrder);
+  const beforeEl = existing.find(el => Number(el.dataset.stageOrder) > myOrder);
+  dock.insertBefore(card, beforeEl || null);
+
+  // Vỏ Shadow DOM cách ly hoàn toàn CSS & DOM
+  const host = card.querySelector('.bubble-shadow-host');
+  const shadow = host.attachShadow({ mode: 'closed' });
+
+  const bubbleData = {
+    id: skillRecord.id,
+    meta: skillRecord,
+    card,
+    shadow,
+    controller,
+    state: {},
+    gpuPasses: [],
+    registeredControlIds: []
+  };
+
+  // API chuẩn cấp cho mỗi Bong Bóng
+  const bubbleCtx = {
+    signal: controller.signal,
+    targetScene,
+    createControls(schema) {
+      const style = document.createElement('style');
+      style.textContent = `
+        .wrap { display:flex; flex-direction:column; gap:8px; color:#eef2ff; font-family:inherit; font-size:12px; }
+        .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+        input[type="range"] { flex:1; accent-color:#3b82f6; }
+        input[type="color"] { width:36px; height:26px; border:none; border-radius:6px; background:none; cursor:pointer; }
+        button { padding:6px 10px; border-radius:8px; border:1px solid #3b82f6; background:#1d4ed8; color:#fff; font-weight:600; cursor:pointer; }
+      `;
+      const wrap = document.createElement('div');
+      wrap.className = 'wrap';
+      shadow.append(style, wrap);
+
+      for (const item of schema) {
+        bubbleData.state[item.key] = item.default;
+        const row = document.createElement('div');
+        row.className = 'row';
+        const aiId = `skill_${skillRecord.id}_${item.key}`;
+
+        if (item.type === 'button') {
+          const btn = document.createElement('button');
+          btn.textContent = item.label;
+          row.appendChild(btn);
+          registerHubControl(aiId, item.label, btn, () => btn.click());
+        } else {
+          const lbl = document.createElement('span');
+          lbl.textContent = item.label;
+          const inp = document.createElement('input');
+          inp.type = item.type === 'range' ? 'range' : (item.type === 'color' ? 'color' : 'text');
+          if (item.min !== undefined) inp.min = item.min;
+          if (item.max !== undefined) inp.max = item.max;
+          if (item.step !== undefined) inp.step = item.step;
+          inp.value = item.default ?? '';
+          const valBadge = document.createElement('span');
+          valBadge.style.minWidth = '34px';
+          valBadge.style.textAlign = 'right';
+          valBadge.textContent = inp.value;
+
+          inp.addEventListener('input', () => {
+            bubbleData.state[item.key] = item.type === 'range' ? Number(inp.value) : inp.value;
+            valBadge.textContent = inp.value;
+          }, { signal: controller.signal });
+
+          row.append(lbl, inp, valBadge);
+          registerHubControl(aiId, `${skillRecord.name}: ${item.label}`, inp, (val) => {
+            inp.value = val;
+            inp.dispatchEvent(new Event('input'));
+          });
+        }
+        bubbleData.registeredControlIds.push(aiId);
+        wrap.appendChild(row);
+      }
+      return bubbleData.state;
+    },
+    registerGpuPass(fn) { bubbleData.gpuPasses.push(fn); },
+    log(msg) { emitLog('SKILL', `[${skillRecord.id}] ${msg}`); }
+  };
+
+  // Nạp nóng Module qua Blob URL (cách ly biến)
+  try {
+    const blobUrl = URL.createObjectURL(new Blob([skillRecord.code], { type: 'application/javascript' }));
+    const mod = await import(blobUrl);
+    URL.revokeObjectURL(blobUrl);
+    if (typeof mod.mount === 'function') {
+      await mod.mount(bubbleCtx);
+    }
+    APP_STATE.mountedBubbles.set(skillRecord.id, bubbleData);
+    $('#mountedCountBadge').textContent = `Đang lắp: ${APP_STATE.mountedBubbles.size}`;
+    emitLog('SKILL', `Đã lắp Bong Bóng [${skillRecord.id}] vào [${targetScene}] (Shadow DOM cô lập).`);
+    notifyAiContextChanged();
+  } catch (err) {
+    card.remove();
+    emitLog('ERR', `Lỗi khởi chạy skill [${skillRecord.id}]: ${err.message}`);
+  }
+}
+
+function expandBubbleCard(skillId) {
+  const b = APP_STATE.mountedBubbles.get(skillId);
+  if (!b) return;
+  if (window.innerWidth < 768) $$('#elasticSkillDock .bubble-card').forEach(el => el.classList.remove('expanded'));
+  b.card.classList.add('expanded');
+}
+
+function popBubbleSkill(skillId) {
+  const b = APP_STATE.mountedBubbles.get(skillId);
+  if (!b) return;
+  b.controller.abort(); // Tự động hủy sạch listener
+  for (const cid of b.registeredControlIds) unregisterHubControl(cid);
+  b.card.remove();
+  APP_STATE.mountedBubbles.delete(skillId);
+  $('#mountedCountBadge').textContent = `Đang lắp: ${APP_STATE.mountedBubbles.size}`;
+  emitLog('SKILL', `Đã gỡ Bong Bóng [${skillId}] & dọn sạch tài nguyên.`);
+  notifyAiContextChanged();
+}
+
+/* ============================================================================
+   6. UNIVERSAL UI HUB CHO GEMINI_LIVE.JS (KÊU BẤM GÌ LÀM ĐƯỢC HẾT)
+   ============================================================================ */
+const HUB_CONTROLS = new Map();
+
+function registerHubControl(id, desc, element, customSetter = null) {
+  HUB_CONTROLS.set(id, { id, desc, element, customSetter });
+}
+function unregisterHubControl(id) { HUB_CONTROLS.delete(id); }
+
+function scanStaticHubControls() {
+  $$('[data-ai-id]').forEach(el => {
+    registerHubControl(el.dataset.aiId, el.dataset.aiDesc || el.textContent.trim(), el);
+  });
+}
+
+function notifyAiContextChanged() {
+  window.dispatchEvent(new CustomEvent('app-hub-updated', {
+    detail: window.APP_HUB.listControls()
+  }));
+}
+
+window.APP_HUB = {
+  getState: () => APP_STATE,
+  listControls: () => Array.from(HUB_CONTROLS.values()).map(c => ({ id: c.id, desc: c.desc })),
+  operateControl(id, value) {
+    const c = HUB_CONTROLS.get(id);
+    if (!c) return { ok: false, error: `Không tìm thấy nút ${id}` };
+    const el = c.element;
+    el.classList?.add('ai-pulse');
+    setTimeout(() => el.classList?.remove('ai-pulse'), 600);
+
+    if (c.customSetter) {
+      c.customSetter(value);
+      return { ok: true, id, action: 'customSetter' };
+    }
+    if (el.tagName === 'INPUT' || el.tagName === 'SELECT') {
+      if (value !== undefined) {
+        el.value = value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return { ok: true, id, value: el.value };
+    }
+    el.click();
+    return { ok: true, id, action: 'clicked' };
+  },
+  searchSkills(query = '') {
+    const q = query.toLowerCase().trim();
+    return APP_STATE.skillsCatalog.filter(s =>
+      !q || (s.name + ' ' + s.id + ' ' + (s.keywords || '')).toLowerCase().includes(q)
+    ).map(({ id, name, gpuStage, keywords }) => ({ id, name, gpuStage, keywords }));
+  },
+  async mountSkill(skillId, scene = 'Cảnh 1') {
+    const s = APP_STATE.skillsCatalog.find(x => x.id === skillId);
+    if (!s) return { ok: false, error: 'Skill chưa có trong kho' };
+    switchTab('tab4');
+    await mountBubbleSkill(s, scene);
+    return { ok: true, skillId, scene };
+  },
+  popSkill: (skillId) => { popBubbleSkill(skillId); return { ok: true }; },
+  getNextApiKey() {
+    const keys = APP_STATE.config.apiKeys;
+    if (!keys.length) return null;
+    const key = keys[APP_STATE.config.activeKeyIdx % keys.length];
+    APP_STATE.config.activeKeyIdx++;
+    return key;
+  },
+  log: emitLog
+};
+
+/* ============================================================================
+   7. KẾT NỐI GOOGLE APPS SCRIPT + SHEET "LAMVIDEO"
+   ============================================================================ */
+function extractSheetId(val) {
+  const m = (val || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  return m ? m[1] : val.trim();
+}
+
+async function callAppsScript(payload) {
+  const { gasUrl, sheetId } = APP_STATE.config;
+  if (!gasUrl) throw new Error('Chưa nhập URL Google Apps Script (.../exec).');
+  if (!sheetId) throw new Error('Chưa nhập Link hoặc ID Google Sheet "Lamvideo".');
+
+  const res = await fetch(gasUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // Tránh CORS preflight trên GAS
+    body: JSON.stringify({ ...payload, sheetId })
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'Lỗi từ Apps Script');
+  return json;
+}
+
+async function syncFromSheet() {
+  try {
+    emitLog('SHEET', 'Đang đồng bộ danh sách Skill & Nhạc từ Google Sheet "Lamvideo"...');
+    const data = await callAppsScript({ action: 'sync_all' });
+    // Giải nén các skill từ Sheet
+    const loadedSkills = [];
+    for (const row of (data.skills || [])) {
+      try {
+        const joined = (row.chunks || []).join('');
+        const code = row.encoding === 'gzip+b64' ? await decompressGzipB64(joined) : joined;
+        const hash = await sha256Hex(code);
+        if (row.sha256 && row.sha256 !== hash) {
+          emitLog('ERR', `Skill [${row.id}] sai checksum SHA-256, bỏ qua.`);
+          continue;
+        }
+        loadedSkills.push({ id: row.id, name: row.name, gpuStage: row.gpuStage, keywords: row.keywords, code });
+      } catch (e) {
+        emitLog('ERR', `Không giải mã được skill ${row.id}: ${e.message}`);
+      }
+    }
+    if (loadedSkills.length) APP_STATE.skillsCatalog = loadedSkills;
+    APP_STATE.musicList = data.music || [];
+    renderSkillVault();
+    renderSkillSuggestions();
+    renderMusicList();
+    emitLog('SHEET', `Đồng bộ xong: ${loadedSkills.length} Skill, ${APP_STATE.musicList.length} bài nhạc.`);
+  } catch (err) {
+    emitLog('ERR', `Đồng bộ Sheet thất bại: ${err.message}`);
+  }
+}
+
+/* ============================================================================
+   8. WAKE LOCK + KHÓA GIAO DIỆN INERT + TƯƠNG TÁC VIDEO THÔ & EDL
+   ============================================================================ */
+async function lockUiDuringWork(title, sub) {
+  APP_STATE.abortFlag = false;
+  $('#lockTitle').textContent = title;
+  $('#lockSub').textContent = sub;
+  $('#lockOverlay').classList.add('active');
+  $('#appRoot').inert = true;
+
+  if ('wakeLock' in navigator) {
+    try {
+      APP_STATE.wakeLock = await navigator.wakeLock.request('screen');
+      emitLog('GPU', 'Đã bật Screen Wake Lock (chống tắt màn hình).');
+    } catch (e) {
+      emitLog('ERR', 'Không bật được Wake Lock: ' + e.message);
+    }
+  }
+}
+
+function unlockUi() {
+  $('#lockOverlay').classList.remove('active');
+  $('#appRoot').inert = false;
+  if (APP_STATE.wakeLock) {
+    APP_STATE.wakeLock.release().catch(() => {});
+    APP_STATE.wakeLock = null;
+  }
+}
+
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && $('#lockOverlay').classList.contains('active')) {
+    try { APP_STATE.wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+  }
+});
+
+/* Xử lý nạp Video Thô vào OPFS */
+async function handleRawVideoUpload(files) {
+  for (const file of files) {
+    const idx = APP_STATE.rawVideos.length + 1;
+    const id = `V${String(idx).padStart(2, '0')}`;
+    const safeName = `${id}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    await writeOpfsFile('raw', safeName, file);
+    const url = URL.createObjectURL(file);
+    const durationMs = await readVideoDurationMs(url);
+    APP_STATE.rawVideos.push({ id, name: file.name, size: file.size, durationMs, opfsPath: safeName, url });
+    emitLog('OPFS', `Nhận tệp thô #${idx}: "${file.name}" (${(file.size/1048576).toFixed(1)} MB | ${(durationMs/1000).toFixed(2)}s) → Đã lưu OPFS.`, { tab: 'tab4', videoId: id, inMs: 0 });
+  }
+  renderRawVideos();
+  await saveProjectCheckpoint();
+}
+
+function readVideoDurationMs(url) {
+  return new Promise(resolve => {
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => resolve(Math.round((v.duration || 0) * 1000));
+    v.onerror = () => resolve(0);
+    v.src = url;
+  });
+}
+
+function renderRawVideos() {
+  const list = $('#rawVideoList');
+  list.innerHTML = '';
+  if (!APP_STATE.rawVideos.length) {
+    list.innerHTML = '<div class="muted">Chưa có video thô nào.</div>';
+    return;
+  }
+  APP_STATE.rawVideos.forEach((v, i) => {
+    const row = document.createElement('div');
+    row.className = 'list-item';
+    row.innerHTML = `
+      <div style="min-width:0;">
+        <div style="font-weight:700; font-size:12px;">${v.id} • ${escapeHtml(v.name)}</div>
+        <div class="muted">${(v.size/1048576).toFixed(1)} MB • ${(v.durationMs/1000).toFixed(2)}s</div>
+      </div>
+      <div style="display:flex; gap:4px;">
+        <button class="btn btn-sm" ${i===0?'disabled':''} data-move="-1">↑</button>
+        <button class="btn btn-sm" ${i===APP_STATE.rawVideos.length-1?'disabled':''} data-move="1">↓</button>
+      </div>
+    `;
+    row.querySelectorAll('[data-move]').forEach(btn => {
+      btn.onclick = () => {
+        const dir = Number(btn.dataset.move);
+        const arr = APP_STATE.rawVideos;
+        [arr[i], arr[i + dir]] = [arr[i + dir], arr[i]];
+        renderRawVideos();
+      };
+    });
+    list.appendChild(row);
+  });
+}
+
+/* Quét cắt khoảng lặng bằng Web Audio RMS thực tế */
+async function analyzeSilenceAndCreateSprites() {
+  if (!APP_STATE.rawVideos.length) return emitLog('ERR', 'Chưa có video thô để quét.');
+  await lockUiDuringWork('Đang cắt khoảng lặng & tạo lưới ảnh 10s...', 'Đang đọc sóng âm thanh từ OPFS...');
+
+  try {
+    APP_STATE.segments = [];
+    const dbThreshold = Number($('#rngSilenceDb').value);
+    const linearThreshold = Math.pow(10, dbThreshold / 20);
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    for (const v of APP_STATE.rawVideos) {
+      if (APP_STATE.abortFlag) break;
+      emitLog('CAT', `Đang giải mã & quét lặng ${v.id} ("${v.name}") ở ngưỡng ${dbThreshold} dB...`);
+      try {
+        const file = await readOpfsFile('raw', v.opfsPath);
+        const buf = await file.arrayBuffer();
+        const audioBuf = await audioCtx.decodeAudioData(buf.slice(0));
+        const ch = audioBuf.getChannelData(0);
+        const sr = audioBuf.sampleRate;
+        const winSamples = Math.floor(sr * 0.1); // Cửa sổ 100ms
+        let activeStart = null;
+        let segCount = 0;
+
+        for (let i = 0; i < ch.length; i += winSamples) {
+          let sum = 0;
+          const end = Math.min(i + winSamples, ch.length);
+          for (let j = i; j < end; j++) sum += ch[j] * ch[j];
+          const rms = Math.sqrt(sum / (end - i));
+          const tMs = Math.round((i / sr) * 1000);
+
+          if (rms >= linearThreshold) {
+            if (activeStart === null) activeStart = Math.max(0, tMs - 100); // Chừa lề 100ms
+          } else if (activeStart !== null && (tMs - activeStart) >= 500) {
+            segCount++;
+            const outMs = Math.min(v.durationMs, tMs + 100);
+            APP_STATE.segments.push({ id: `${v.id}_S${segCount}`, fileId: v.id, fileName: v.name, inMs: activeStart, outMs });
+            activeStart = null;
+          }
+        }
+        if (activeStart !== null) {
+          segCount++;
+          APP_STATE.segments.push({ id: `${v.id}_S${segCount}`, fileId: v.id, fileName: v.name, inMs: activeStart, outMs: v.durationMs });
+        }
+        emitLog('CAT', `Xong ${v.id} → Tách được ${segCount} đoạn sạch (đã chừa lề 100ms).`, { tab: 'tab1', videoId: v.id });
+      } catch (e) {
+        // Fallback nếu file không có track audio
+        APP_STATE.segments.push({ id: `${v.id}_S1`, fileId: v.id, fileName: v.name, inMs: 0, outMs: v.durationMs });
+        emitLog('CAT', `${v.id} không tách được audio (${e.message}) → Giữ nguyên 1 đoạn.`);
+      }
+    }
+    await audioCtx.close();
+    renderSegments();
+    await saveProjectCheckpoint();
+  } finally {
+    unlockUi();
+  }
+}
+
+function renderSegments() {
+  const card = $('#rawSegmentsCard');
+  const box = $('#rawSegmentsList');
+  if (!APP_STATE.segments.length) { card.style.display = 'none'; return; }
+  card.style.display = 'flex';
+  box.innerHTML = '';
+  for (const s of APP_STATE.segments) {
+    const div = document.createElement('div');
+    div.className = 'list-item';
+    div.innerHTML = `
+      <span style="font-size:12px;"><b>${s.id}</b> (${escapeHtml(s.fileName)})</span>
+      <span class="muted">${(s.inMs/1000).toFixed(2)}s → ${(s.outMs/1000).toFixed(2)}s (${((s.outMs-s.inMs)/1000).toFixed(2)}s)</span>
+    `;
+    div.onclick = () => handleLogJump({ tab: 'tab4', videoId: s.fileId, inMs: s.inMs });
+    box.appendChild(div);
+  }
+}
+
+/* Lập Cảnh Thô EDL + Kiểm tra toán học 0ms trùng lặp */
+function buildRoughEdl() {
+  if (!APP_STATE.segments.length) return emitLog('ERR', 'Hãy quét cắt lặng trước khi lập Cảnh Thô.');
+  const segs = [...APP_STATE.segments];
+  // Chọn đoạn cuối hoặc đoạn đầu làm Hook mẫu 3.5s (khi gắn AI sẽ dùng kết quả Gemini)
+  const hookSrc = segs[segs.length - 1];
+  const hookOut = Math.min(hookSrc.outMs, hookSrc.inMs + 3500);
+  const edl = [{
+    sceneId: 'Cảnh 1 (HOOK)',
+    fileId: hookSrc.fileId,
+    fileName: hookSrc.fileName,
+    inMs: hookSrc.inMs,
+    outMs: hookOut,
+    isHookPreview: true,
+    subtitle: '(Chờ AI điền thoại Hook 3.5s)',
+    skills: ['demo_text_pop']
+  }];
+
+  segs.forEach((s, i) => {
+    edl.push({
+      sceneId: `Cảnh ${i + 2}`,
+      fileId: s.fileId,
+      fileName: s.fileName,
+      inMs: s.inMs,
+      outMs: s.outMs,
+      isHookPreview: false,
+      subtitle: `(Thoại đoạn ${s.id})`,
+      skills: []
+    });
+  });
+
+  APP_STATE.edl = edl;
+  validateEdlZeroOverlap();
+  renderEdlTable();
+  switchTab('tab4');
+  emitLog('AI', `Đã dựng Bảng Cảnh Thô gồm ${edl.length} cảnh (Hook lên Cảnh 1, thân bài từ Cảnh 2). Mời bạn duyệt ở Tab 4!`);
+}
+
+function validateEdlZeroOverlap() {
+  const byFile = {};
+  for (const row of APP_STATE.edl) {
+    row.overlapErr = null;
+    if (row.isHookPreview) continue; // Hook nhá hàng được phép lấy trước
+    if (!byFile[row.fileId]) byFile[row.fileId] = [];
+    byFile[row.fileId].push(row);
+  }
+  for (const fid in byFile) {
+    const arr = byFile[fid].sort((a, b) => a.inMs - b.inMs);
+    for (let i = 1; i < arr.length; i++) {
+      if (arr[i].inMs < arr[i - 1].outMs) {
+        arr[i].overlapErr = `Trùng ${arr[i - 1].outMs - arr[i].inMs}ms với ${arr[i - 1].sceneId}`;
+        emitLog('ERR', `Phát hiện trùng mốc ở ${arr[i].sceneId}: ${arr[i].overlapErr}`);
+      }
+    }
+  }
+}
+
+function renderEdlTable() {
+  const tb = $('#edlTableBody');
+  if (!APP_STATE.edl.length) {
+    tb.innerHTML = '<tr><td colspan="4" class="muted">Chưa có Cảnh Thô.</td></tr>';
+    return;
+  }
+  tb.innerHTML = '';
+  for (const r of APP_STATE.edl) {
+    const tr = document.createElement('tr');
+    const statusHtml = r.overlapErr
+      ? `<span class="err-tag">❌ ${r.overlapErr}</span>`
+      : (r.isHookPreview ? `<span style="color:#fbbf24;font-size:11px;">★ Hook nhá hàng</span>` : `<span class="ok-tag">✓ 0ms trùng</span>`);
+    tr.innerHTML = `
+      <td><b>${escapeHtml(r.sceneId)}</b></td>
+      <td>${escapeHtml(r.fileName)}<br><span class="muted">${(r.inMs/1000).toFixed(3)}s → ${(r.outMs/1000).toFixed(3)}s</span></td>
+      <td>${statusHtml}</td>
+      <td><div contenteditable="true" style="outline:none;border-bottom:1px dashed #334155;">${escapeHtml(r.subtitle)}</div></td>
+    `;
+    tb.appendChild(tr);
+  }
+}
+
+/* ============================================================================
+   9. KHO SKILL UI & TẠO 2 SKILL BONG BÓNG MẪU ĐỂ TEST CO GIÃN
+   ============================================================================ */
+function installDemoSkills() {
+  const demos = [
+    {
+      id: 'demo_text_pop',
+      name: 'Chữ Nảy Vàng Hook',
+      gpuStage: 'overlay_text',
+      keywords: 'chữ nhảy, hook, vàng, nhấn mạnh',
+      code: `
+        export const BUBBLE_META = { id: "demo_text_pop", name: "Chữ Nảy Vàng Hook", gpuStage: "overlay_text" };
+        export function mount(bubble) {
+          const st = bubble.createControls([
+            { key: "color", label: "Màu chữ nhấn", type: "color", default: "#FFE600" },
+            { key: "bounce", label: "Độ nảy (Scale)", type: "range", min: 1.05, max: 1.6, step: 0.05, default: 1.25 },
+            { key: "testBtn", label: "Xem thử nảy trên Canvas", type: "button" }
+          ]);
+          bubble.log("Sẵn sàng với màu " + st.color + " và độ nảy " + st.bounce + "x");
+        }
+      `
+    },
+    {
+      id: 'demo_trans_flash',
+      name: 'Flash Chuyển Cảnh 120ms',
+      gpuStage: 'transition',
+      keywords: 'chớp sáng, chuyển cảnh, flash, mượt',
+      code: `
+        export const BUBBLE_META = { id: "demo_trans_flash", name: "Flash Chuyển Cảnh 120ms", gpuStage: "transition" };
+        export function mount(bubble) {
+          bubble.createControls([
+            { key: "duration", label: "Thời lượng Flash (ms)", type: "range", min: 60, max: 300, step: 20, default: 120 },
+            { key: "intensity", label: "Độ chói sáng", type: "range", min: 0.2, max: 1.0, step: 0.1, default: 0.8 }
+          ]);
+        }
+      `
+    }
+  ];
+  for (const d of demos) {
+    if (!APP_STATE.skillsCatalog.some(x => x.id === d.id)) APP_STATE.skillsCatalog.push(d);
+  }
+  renderSkillVault();
+  renderSkillSuggestions();
+  emitLog('SKILL', 'Đã nạp 2 Skill Bong Bóng mẫu. Sang Tab 4 hoặc bấm Lắp để xem bảng co giãn!');
+}
+
+function renderSkillVault() {
+  const box = $('#skillVaultList');
+  box.innerHTML = '';
+  if (!APP_STATE.skillsCatalog.length) {
+    box.innerHTML = '<div class="muted">Kho trống — Bấm [Đồng Bộ] hoặc [Nạp 2 Skill Bong Bóng Mẫu] để thử nghiệm.</div>';
+    return;
+  }
+  for (const s of APP_STATE.skillsCatalog) {
+    const row = document.createElement('div');
+    row.className = 'list-item';
+    row.innerHTML = `
+      <div><b>${escapeHtml(s.name)}</b> <span class="stage-pill">${escapeHtml(s.gpuStage)}</span><div class="muted">${escapeHtml(s.id)}</div></div>
+      <button class="btn btn-sm btn-blue">+ Lắp vào Editor</button>
+    `;
+    row.querySelector('button').onclick = () => { switchTab('tab4'); mountBubbleSkill(s, 'Cảnh 1'); };
+    box.appendChild(row);
+  }
+}
+
+function renderSkillSuggestions() {
+  const q = $('#inpSearchSkill').value;
+  const matches = window.APP_HUB.searchSkills(q).slice(0, 8);
+  const box = $('#skillSuggestions');
+  box.innerHTML = '';
+  for (const m of matches) {
+    const chip = document.createElement('button');
+    chip.className = 'skill-chip';
+    chip.textContent = `+ ${m.name}`;
+    chip.onclick = () => {
+      const full = APP_STATE.skillsCatalog.find(x => x.id === m.id);
+      if (full) mountBubbleSkill(full, 'Cảnh 1');
+    };
+    box.appendChild(chip);
+  }
+}
+
+/* ============================================================================
+   10. KHỞI TẠO & GẮN SỰ KIỆN GIAO DIỆN
+   ============================================================================ */
+function switchTab(tabId) {
+  $$('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  $$('.tab-pane').forEach(p => p.classList.toggle('active', p.id === tabId));
+  $('#previewStage').style.display = (tabId === 'tab2' || tabId === 'tab4') ? 'flex' : 'none';
+}
+
+function loadSavedConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('lamvideo_config_v1') || '{}');
+    if (saved.apiKeysRaw) $('#inpApiKeys').value = saved.apiKeysRaw;
+    if (saved.model) $('#selModel').value = saved.model;
+    if (saved.gasUrl) $('#inpGasUrl').value = saved.gasUrl;
+    if (saved.sheetRawUrl) $('#inpSheetUrl').value = saved.sheetRawUrl;
+  } catch {}
+  syncConfigFromInputs();
+}
+
+function syncConfigFromInputs() {
+  const apiKeysRaw = $('#inpApiKeys').value.trim();
+  APP_STATE.config = {
+    apiKeys: apiKeysRaw.split(',').map(s => s.trim()).filter(Boolean),
+    activeKeyIdx: 0,
+    model: $('#selModel').value,
+    gasUrl: $('#inpGasUrl').value.trim(),
+    sheetRawUrl: $('#inpSheetUrl').value.trim(),
+    sheetId: extractSheetId($('#inpSheetUrl').value)
+  };
+  localStorage.setItem('lamvideo_config_v1', JSON.stringify({
+    apiKeysRaw, model: APP_STATE.config.model, gasUrl: APP_STATE.config.gasUrl, sheetRawUrl: APP_STATE.config.sheetRawUrl
+  }));
+}
+
+async function detectHardware() {
+  const checks = [];
+  const hasWebGPU = 'gpu' in navigator && !!(await navigator.gpu.requestAdapter().catch(() => null));
+  const hasWebCodecs = 'VideoDecoder' in window && 'VideoEncoder' in window;
+  const hasOpfs = 'storage' in navigator && 'getDirectory' in navigator.storage;
+  const hasWakeLock = 'wakeLock' in navigator;
+
+  checks.push(`<span class="hw-badge ${hasWebGPU?'ok':'warn'}">WebGPU: ${hasWebGPU?'Sẵn sàng':'Fallback WebGL2'}</span>`);
+  checks.push(`<span class="hw-badge ${hasWebCodecs?'ok':'warn'}">WebCodecs: ${hasWebCodecs?'Phần cứng OK':'Fallback'}</span>`);
+  checks.push(`<span class="hw-badge ${hasOpfs?'ok':'warn'}">OPFS: ${hasOpfs?'OK':'Cần HTTPS'}</span>`);
+  checks.push(`<span class="hw-badge ${hasWakeLock?'ok':'warn'}">WakeLock: ${hasWakeLock?'OK':'Không hỗ trợ'}</span>`);
+  $('#hwStrip').innerHTML = checks.join('');
+}
+
+function renderMusicList() {
+  const box = $('#musicSheetList');
+  box.innerHTML = APP_STATE.musicList.length ? '' : '<div class="muted">Kho 100 bài trống — Bấm Đồng Bộ để tải từ Sheet.</div>';
+  for (const m of APP_STATE.musicList) {
+    const div = document.createElement('div');
+    div.className = 'list-item';
+    div.innerHTML = `<span style="font-size:12px;">🎵 ${escapeHtml(m.title || m.id)}</span><button class="btn btn-sm">Chọn</button>`;
+    div.querySelector('button').onclick = () => {
+      APP_STATE.selectedMusic = m;
+      emitLog('SKILL', `Đã chọn bài nhạc: "${m.title || m.id}".`);
+    };
+    box.appendChild(div);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', async () => {
+  await initOpfs();
+  await detectHardware();
+  loadSavedConfig();
+  scanStaticHubControls();
+  await restoreProjectCheckpoint();
+
+  // Header buttons
+  $('#btnSettings').onclick = () => {
+    $('#settingsDrawer').classList.toggle('open');
+    $('#btnSettings').classList.toggle('active');
+  };
+
+  $('#btnAiLive').onclick = async () => {
+    try {
+      emitLog('AI', 'Đang nạp module riêng ./gemini_live.js ...');
+      const liveMod = await import('./gemini_live.js');
+      if (typeof liveMod.toggleLiveSession === 'function') {
+        await liveMod.toggleLiveSession(window.APP_HUB);
+        $('#btnAiLive').classList.toggle('connected');
+      }
+    } catch (e) {
+      emitLog('ERR', 'Chưa tìm thấy file lamvideo/gemini_live.js (sẽ tạo ở bước tiếp theo).');
+    }
+  };
+
+  $('#btnNewProject').onclick = async () => {
+    if (!confirm('Xóa sạch video tạm và Cảnh Thô hiện tại để làm bài mới?')) return;
+    APP_STATE.rawVideos = [];
+    APP_STATE.segments = [];
+    APP_STATE.edl = [];
+    Array.from(APP_STATE.mountedBubbles.keys()).forEach(popBubbleSkill);
+    if (opfsRoot) {
+      try { await opfsRoot.removeEntry('raw', { recursive: true }); } catch {}
+      try { await opfsRoot.removeEntry('state', { recursive: true }); } catch {}
+      await updateOpfsUsage();
+    }
+    renderRawVideos(); renderSegments(); renderEdlTable();
+    emitLog('OPFS', 'Đã dọn sạch bài cũ, sẵn sàng bài mới.');
+  };
+
+  // Config inputs
+  ['#inpApiKeys', '#selModel', '#inpGasUrl', '#inpSheetUrl'].forEach(sel => {
+    $(sel).addEventListener('input', syncConfigFromInputs);
+    $(sel).addEventListener('change', syncConfigFromInputs);
+  });
+  $$('.clear-x').forEach(btn => {
+    btn.onclick = () => {
+      const inp = $('#' + btn.dataset.clear);
+      inp.value = '';
+      inp.dispatchEvent(new Event('input'));
+    };
+  });
+  $('#btnToggleKeyEye').onclick = () => {
+    const inp = $('#inpApiKeys');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  };
+  $('#btnSyncSheet').onclick = syncFromSheet;
+  $('#btnDedupeSheet').onclick = async () => {
+    try {
+      const r = await callAppsScript({ action: 'dedupe_all' });
+      emitLog('SHEET', `Lọc trùng xong: đã xóa ${r.removed || 0} dòng trùng trên Sheet.`);
+      await syncFromSheet();
+    } catch (e) { emitLog('ERR', 'Lỗi lọc trùng: ' + e.message); }
+  };
+  $('#btnHelpGas').onclick = () => $('#helpModal').classList.add('open');
+  $('#btnCloseHelp').onclick = () => $('#helpModal').classList.remove('open');
+
+  // Tabs & Preview
+  $$('.tab-btn').forEach(btn => btn.onclick = () => switchTab(btn.dataset.tab));
+  $('#btnSaveCheckpoint').onclick = saveProjectCheckpoint;
+  $('#btnTogglePreviewSize').onclick = () => {
+    const st = $('#previewStage');
+    st.classList.toggle('minimized');
+    $('#btnTogglePreviewSize').textContent = st.classList.contains('minimized') ? 'Mở rộng' : 'Thu nhỏ';
+  };
+
+  // Tab 1 Video thô
+  $('#inpRawVideos').onchange = (e) => handleRawVideoUpload(e.target.files);
+  $('#rngSilenceDb').oninput = (e) => { $('#silenceDbVal').textContent = e.target.value; };
+  $('#btnAnalyzeRaw').onclick = analyzeSilenceAndCreateSprites;
+  $('#btnBuildRoughEdl').onclick = buildRoughEdl;
+
+  // Tab 3 Skill upload & AST check + Gzip Chunking -> Sheet
+  $('#btnCreateDemoSkill').onclick = installDemoSkills;
+  $('#inpSkillFile').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const code = await file.text();
+    emitLog('SKILL', `Đang kiểm tra cú pháp & xung đột file "${file.name}"...`);
+    const check = await analyzeSkillConflicts(code, file.name);
+    if (!check.ok) {
+      check.issues.forEach(msg => emitLog('ERR', msg));
+      return;
+    }
+    const localSkill = { ...check.meta, code };
+    APP_STATE.skillsCatalog = APP_STATE.skillsCatalog.filter(x => x.id !== localSkill.id);
+    APP_STATE.skillsCatalog.push(localSkill);
+    renderSkillVault();
+    renderSkillSuggestions();
+    emitLog('SKILL', `File "${file.name}" sạch 100% — Đã nạp vào kho cục bộ.`);
+
+    if (APP_STATE.config.gasUrl && APP_STATE.config.sheetId) {
+      try {
+        const b64 = await compressGzipB64(code);
+        const sha = await sha256Hex(code);
+        const chunks = splitChunks45k(b64);
+        await callAppsScript({
+          action: 'upsert_skill',
+          skill: { id: localSkill.id, name: localSkill.name, gpuStage: localSkill.gpuStage, keywords: localSkill.keywords || '', sha256: sha, encoding: 'gzip+b64', chunks }
+        });
+        emitLog('SHEET', `Đã nén Gzip & ghi [${localSkill.id}] thành 1 dòng (${chunks.length} ô <=45k) lên Sheet "Lamvideo".`);
+      } catch (err) {
+        emitLog('ERR', `Chưa đẩy được lên Sheet (${err.message}), đã lưu tạm ở máy.`);
+      }
+    }
+  };
+
+  // Tab 4 Search, Music & Export
+  $('#inpSearchSkill').oninput = renderSkillSuggestions;
+  $('#btnToggleMusicVault').onclick = () => {
+    const body = $('#musicVaultBody');
+    const hidden = body.style.display === 'none';
+    body.style.display = hidden ? 'flex' : 'none';
+    $('#btnToggleMusicVault').textContent = hidden ? 'Ẩn Kho' : 'Mở Kho Nhạc';
+  };
+  $('#btnLockMusic').onclick = () => {
+    $('#musicVaultBody').style.display = 'none';
+    $('#btnToggleMusicVault').textContent = 'Mở Kho Nhạc';
+    emitLog('SKILL', 'Đã chốt nhạc & thu gọn bảng 100 bài.');
+  };
+  $('#btnExportGpu').onclick = async () => {
+    if (!APP_STATE.edl.length) return emitLog('ERR', 'Chưa có Cảnh Thô để xuất.');
+    await lockUiDuringWork('Đang cắt từng micro-giây & Render GPU 4 Tầng...', 'Wake Lock đã kích hoạt. Vui lòng không tắt trình duyệt.');
+    try {
+      emitLog('GPU', `Bắt đầu tổng hợp ${APP_STATE.edl.length} cảnh với ${APP_STATE.mountedBubbles.size} Skill đang lắp...`);
+      await new Promise(r => setTimeout(r, 1200)); // Khung chờ nối Pipeline Encoder Tầng 1-4
+      emitLog('GPU', 'Pipeline Ngôi Nhà Trống sẵn sàng nhận bộ Encoder WebCodecs/mediabunny.');
+    } finally {
+      unlockUi();
+    }
+  };
+  $('#btnEmergencyAbort').onclick = () => {
+    APP_STATE.abortFlag = true;
+    unlockUi();
+    emitLog('ERR', 'Người dùng đã bấm Dừng Khẩn Cấp.');
+  };
+
+  // Log Drawer Controls
+  $$('#logFilters .log-chip').forEach(ch => {
+    ch.onclick = () => {
+      $$('#logFilters .log-chip').forEach(x => x.classList.remove('active'));
+      ch.classList.add('active');
+      APP_STATE.logFilter = ch.dataset.filter;
+      renderLogs();
+    };
+  });
+  $('#btnLogExpand').onclick = () => {
+    const d = $('#logDrawer');
+    if (d.classList.contains('expanded')) { d.classList.remove('expanded'); d.classList.add('collapsed'); }
+    else if (d.classList.contains('collapsed')) { d.classList.remove('collapsed'); }
+    else { d.classList.add('expanded'); }
+  };
+  $('#btnLogDownload').onclick = () => {
+    const txt = APP_STATE.logs.map(l => `[${l.time}] [${l.actor}] ${l.message}`).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
+    a.download = `nhat-ky-${Date.now()}.txt`;
+    a.click();
+  };
+
+  emitLog('OPFS', 'Ngôi Nhà Trống đã khởi động. Sẵn sàng nối Sheet & nhận Video Thô!');
+});
+</script>
+</body>
+</html>
