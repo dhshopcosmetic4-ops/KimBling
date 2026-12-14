@@ -7,7 +7,7 @@
   <title>AI Video Studio — Ngôi Nhà Trống (lamvideomoi)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@600;700;800&family=Montserrat:wght@800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Be+Vietnam+Pro:wght@600;700;800&family=Montserrat:wght@800;900&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #090d16; --surface: #121928; --surface-2: #1b2438; --border: #283652;
@@ -100,7 +100,6 @@
     .timeline-scrubber { flex: 1; min-width: 110px; accent-color: var(--accent); }
     .time-readout { font-family: monospace; font-size: 11px; color: #cbd5e1; white-space: nowrap; }
 
-    /* Trimmer iPhone có cây trắng */
     .trim-top-readout { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11.5px; font-family: monospace; padding: 2px; }
     .trim-pill-cut { background: #eab308; color: #020617; font-weight: 900; padding: 2px 8px; border-radius: 99px; }
     .trim-pill-play { color: #38bdf8; font-weight: 800; }
@@ -263,7 +262,7 @@
       </div>
     </section>
 
-    <!-- TAB 2: NHẠC (CHUẨN 12s + CÂY TRẮNG + LẶP MƯỢT + LƯU ĐÚNG ĐOẠN + ẨN) & VIDEO MẪU 3s -->
+    <!-- TAB 2 -->
     <section class="tab-pane" id="tab2">
       <div class="card" id="musicCard">
         <div class="card-hdr">
@@ -369,7 +368,7 @@
       </div>
     </section>
 
-    <!-- TAB 3: KHO BẢN VÁ (ĐỒNG BỘ + LẮP TẤT CẢ + PHÂN BIỆT SKILL VS LUẬT .TXT) -->
+    <!-- TAB 3: TỰ LƯU BỘ NHỚ MÁY + TỰ LẮP LẠI KHI REFRESH -->
     <section class="tab-pane" id="tab3">
       <div class="card">
         <div class="card-hdr">
@@ -380,7 +379,7 @@
           <button type="button" class="btn btn-sm btn-green" id="btnSyncTab3" style="flex:1;">🔄 Đồng Bộ Sheet</button>
           <button type="button" class="btn btn-sm btn-purple" id="btnMountAllSkills" style="flex:1;">⚡ Lắp Tất Cả Bản Vá</button>
         </div>
-        <div id="sheetUploadStatus" class="muted">Tự phân biệt: File có <code>mount(b)</code> lưu vào Tab <b>Skills_33</b>; file chữ Luật Gu lưu vào Tab <b>KeoTroLy</b>!</div>
+        <div id="sheetUploadStatus" class="muted">💾 Bản vá được tự lưu tạm vào bộ nhớ máy — Refresh trang sẽ tự khôi phục &amp; lắp lại ngay!</div>
         <div id="skillVaultList" style="display:flex;flex-direction:column;gap:5px;"></div>
         <div style="font-weight:700;font-size:12px;margin-top:4px;">📜 Luật Gu đã nạp (<span id="rulesCountBadge">0</span>):</div>
         <div id="rulesVaultList" style="display:flex;flex-direction:column;gap:4px;"></div>
@@ -516,6 +515,7 @@ const GPU_STAGE_ORDER = { decode_crop: 1, transition: 2, color_lut: 3, pip_overl
 const DELETED_MUSIC_KEY = 'lamvideo_deleted_music_v1';
 const SAVED_CLIPS_KEY = 'lamvideo_saved_audio_clips_v1';
 const MUSIC_EDITS_KEY = 'lamvideo_music_edits_v1';
+const MOUNTED_SKILLS_KEY = 'lamvideo_mounted_skills_v1';
 
 const APP_STATE = {
   config: { apiKeys: [], activeKeyIdx: 0, model: 'gemini-3.5-flash-lite', gasUrl: '', sheetId: '', sheetRawUrl: '' },
@@ -529,10 +529,8 @@ const APP_STATE = {
   logs: [], logFilter: 'ALL', abortFlag: false, wakeLock: null
 };
 
-const MUSIC_SRC = {
-  origBuf: null, origTitle: '', origPeaks: [], origTrimStart: 0, origTrimEnd: 0,
-  activeIsExtended: false, activeTotalSec: 0, playheadSec: 0
-};
+const MUSIC_SRC = { origBuf: null, origTitle: '', origPeaks: [], origTrimStart: 0, origTrimEnd: 0, activeIsExtended: false, activeTotalSec: 0, playheadSec: 0 };
+let isRestoringMounts = false;
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -610,11 +608,7 @@ async function readOpfsFile(folder, name) {
 }
 async function removeOpfsFile(folder, name) {
   if (!opfsRoot) await initOpfs();
-  try {
-    const dir = folder ? await opfsRoot.getDirectoryHandle(folder) : opfsRoot;
-    await dir.removeEntry(name);
-    await updateOpfsUsage();
-  } catch {}
+  try { const dir = folder ? await opfsRoot.getDirectoryHandle(folder) : opfsRoot; await dir.removeEntry(name); await updateOpfsUsage(); } catch {}
 }
 async function appendLogToOpfs(line) {
   if (!opfsRoot) return;
@@ -629,9 +623,63 @@ async function updateOpfsUsage() {
   $('#opfsUsageLabel').textContent = `${((est.usage || 0) / 1048576).toFixed(1)} MB`;
 }
 
+// TỰ LƯU & KHÔI PHỤC BẢN VÁ + LUẬT GU VÀO BỘ NHỚ MÁY (OPFS + localStorage)
+async function saveSkillsCacheLocal() {
+  try {
+    await writeOpfsFile('state', 'skills_cache.json', JSON.stringify({
+      skillsCatalog: APP_STATE.skillsCatalog,
+      customRules: APP_STATE.customRules
+    }));
+  } catch {}
+}
+async function restoreSkillsCacheLocal() {
+  try {
+    const f = await readOpfsFile('state', 'skills_cache.json');
+    const d = JSON.parse(await f.text());
+    if (Array.isArray(d.skillsCatalog) && d.skillsCatalog.length) {
+      for (const sk of d.skillsCatalog) {
+        if (!sk?.id || !sk?.code) continue;
+        APP_STATE.skillsCatalog = APP_STATE.skillsCatalog.filter(x => x.id !== sk.id);
+        APP_STATE.skillsCatalog.push(sk);
+      }
+    }
+    if (Array.isArray(d.customRules) && d.customRules.length) {
+      APP_STATE.customRules = d.customRules;
+    }
+    renderSkillVault(); renderRulesVault(); renderSkillSuggestions();
+    if (APP_STATE.skillsCatalog.length > 1) {
+      $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">💾 Đã nạp sẵn ${APP_STATE.skillsCatalog.length} Bản vá &amp; ${APP_STATE.customRules.length} Luật từ bộ nhớ máy!</span>`;
+    }
+  } catch {}
+}
+function saveMountedIdsLocal() {
+  if (isRestoringMounts) return;
+  try { localStorage.setItem(MOUNTED_SKILLS_KEY, JSON.stringify(Array.from(APP_STATE.mountedBubbles.keys()))); } catch {}
+}
+async function autoRemountSavedSkills() {
+  let ids = [];
+  try { ids = JSON.parse(localStorage.getItem(MOUNTED_SKILLS_KEY) || '[]'); } catch {}
+  if (!Array.isArray(ids) || !ids.length) return;
+  isRestoringMounts = true;
+  let count = 0;
+  try {
+    for (const id of ids) {
+      const sk = APP_STATE.skillsCatalog.find(x => x.id === id);
+      if (sk && !APP_STATE.mountedBubbles.has(id)) {
+        await mountBubbleSkill(sk, 'Toàn bài');
+        count++;
+      }
+    }
+    if (count) emitLog('SKILL', `⚡ Tự khôi phục & lắp lại ${count} Bản Vá từ bộ nhớ máy!`);
+  } finally {
+    isRestoringMounts = false;
+    saveMountedIdsLocal();
+  }
+}
+
 async function saveProjectCheckpoint() {
   await writeOpfsFile('state', 'checkpoint.json', JSON.stringify({
-    rawMeta: APP_STATE.rawVideos.map(({ id, name, size, durationMs, width, height, opfsPath }) => ({ id, name, size, durationMs, width, height, opfsPath })),
+    rawMeta: APP_STATE.rawVideos.map(({ id, name, size, durationMs, width, height, opfsPath, is4K, isFixedAngle, motion4k }) => ({ id, name, size, durationMs, width, height, opfsPath, is4K, isFixedAngle, motion4k })),
     diagnostics: APP_STATE.diagnostics, edl: APP_STATE.edl, customTitle: APP_STATE.customTitle,
     titleOptions: APP_STATE.titleOptions, spriteDataUrl: APP_STATE.spriteDataUrl
   }));
@@ -655,47 +703,33 @@ async function restoreProjectCheckpoint() {
 }
 
 /* ============================================================================
-   GIẢI MÃ LINK TIKTOK / FACEBOOK (CHUẨN ÂM THANH GỐC CỦA VIDEO + CHỐNG CORS)
+   GIẢI MÃ LINK TIKTOK / FACEBOOK
    ============================================================================ */
 async function resolveMediaUrlSmart(rawUrl) {
   const url = String(rawUrl || '').trim();
   if (!url) throw new Error('Chưa nhập link TikTok/Facebook.');
   let info = null;
-
   if (/tiktok\.com/i.test(url)) {
     try {
       emitLog('SHEET', 'Đang giải mã link TikTok qua TikWM...');
       const r = await fetch('https://www.tikwm.com/api/?url=' + encodeURIComponent(url));
       const j = await r.json();
       if (j && j.code === 0 && j.data) {
-        info = {
-          title: j.data.title || 'TikTok Media',
-          audioUrl: j.data.music || '',
-          videoUrl: j.data.play || j.data.wmplay || '',
-          durationSec: Number(j.data.duration || 0),
-          musicDurSec: Number(j.data.music_info?.duration || 0)
-        };
+        info = { title: j.data.title || 'TikTok Media', audioUrl: j.data.music || '', videoUrl: j.data.play || j.data.wmplay || '', durationSec: Number(j.data.duration || 0), musicDurSec: Number(j.data.music_info?.duration || 0) };
       }
     } catch {}
   }
-
   if (!info && APP_STATE.config.gasUrl) {
     emitLog('SHEET', 'Thử lấy link qua Code.gs Apps Script...');
     const g = await callAppsScript({ action: 'resolve_social_media', url });
     info = { title: g.title || 'Social Media', audioUrl: g.audioUrl || '', videoUrl: g.videoUrl || '', durationSec: Number(g.durationSec || 0), musicDurSec: 0 };
   }
-
-  if (!info || (!info.audioUrl && !info.videoUrl)) {
-    throw new Error('Không giải mã được link (hãy kiểm tra link hoặc chọn file trực tiếp).');
-  }
+  if (!info || (!info.audioUrl && !info.videoUrl)) throw new Error('Không giải mã được link (hãy kiểm tra link hoặc chọn file trực tiếp).');
   return info;
 }
 
 async function fetchMediaBlobWithCorsFallback(mediaUrl) {
-  try {
-    const r = await fetch(mediaUrl);
-    if (r.ok) return await r.blob();
-  } catch {}
+  try { const r = await fetch(mediaUrl); if (r.ok) return await r.blob(); } catch {}
   if (APP_STATE.config.gasUrl) {
     emitLog('SHEET', 'CDN chặn CORS trình duyệt → đang tải hộ qua Code.gs Proxy...');
     const p = await callAppsScript({ action: 'proxy_fetch_b64', mediaUrl });
@@ -713,8 +747,9 @@ async function handleRawVideoUpload(files) {
     const safeName = `${id}_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
     await writeOpfsFile('raw', safeName, file);
     const url = URL.createObjectURL(file), meta = await readVideoMetadata(url);
-    APP_STATE.rawVideos.push({ id, name: file.name, file, size: file.size, ...meta, opfsPath: safeName, url });
-    emitLog('OPFS', `Nạp #${idx}: "${file.name}" (${meta.width}x${meta.height}, ${(meta.durationMs/1000).toFixed(2)}s).`);
+    const is4K = Math.max(meta.width || 0, meta.height || 0) >= 3800 || Math.min(meta.width || 0, meta.height || 0) >= 2100;
+    APP_STATE.rawVideos.push({ id, name: file.name, file, size: file.size, ...meta, is4K, motion4k: is4K, opfsPath: safeName, url });
+    emitLog('OPFS', `Nạp #${idx}: "${file.name}" (${meta.width}x${meta.height}, ${(meta.durationMs/1000).toFixed(2)}s${is4K ? ' • 4K' : ''}).`);
   }
   renderRawVideos(); await saveProjectCheckpoint();
 }
@@ -756,14 +791,12 @@ function renderRawVideos() {
 
 function buildContinuousTimes(durSec, stepSec = 3) {
   const d = Math.max(0.4, Number(durSec) || 0), step = Math.max(0.5, Number(stepSec) || 3), times = [];
-  const first = Math.min(0.25, d * 0.1);
-  times.push(Number(first.toFixed(2)));
+  const first = Math.min(0.25, d * 0.1); times.push(Number(first.toFixed(2)));
   for (let t = step; t < d - 0.35; t += step) times.push(Number(t.toFixed(2)));
   const tail = Number(Math.max(first + 0.2, d - 0.25).toFixed(2));
   if (d > 0.8 && tail - times[times.length - 1] >= 0.8) times.push(tail);
   return times;
 }
-
 function analyzeCanvasFrame(ctx, w, h) {
   const px = ctx.getImageData(0, 0, w, h).data, n = Math.max(1, px.length / 4);
   let l = 0, o = 0, rs = 0, gs = 0, bs = 0, ed = 0, maxVal = 0;
@@ -787,30 +820,24 @@ async function extractViaMediabunny3s(fileOrBlob, labelPrefix, stepSec, onStep) 
     if (!dur || !isFinite(dur)) dur = (await readVideoMetadata(URL.createObjectURL(fileOrBlob))).durationMs / 1000;
     if (!dur || dur <= 0) dur = 5;
 
-    const times = buildContinuousTimes(dur, stepSec);
-    const safeTimes = times.map(t => clamp(t, 0.02, Math.max(0.03, dur - 0.03)));
-    const sink = new mb.VideoSampleSink(vt);
-    const frames = [];
+    const times = buildContinuousTimes(dur, stepSec), safeTimes = times.map(t => clamp(t, 0.02, Math.max(0.03, dur - 0.03)));
+    const sink = new mb.VideoSampleSink(vt), frames = [];
     let nonBlack = 0, idx = 0;
-
     for await (const smp of sink.samplesAtTimestamps(safeTimes)) {
       if (APP_STATE.abortFlag) break;
       const t = times[idx] ?? safeTimes[idx] ?? 0;
       if (smp) {
         const rw = smp.displayWidth || vt.displayWidth || 1080, rh = smp.displayHeight || vt.displayHeight || 1920;
-        const sc = Math.min(1, 320 / Math.max(rw, rh));
-        const dw = Math.max(16, Math.round(rw * sc)), dh = Math.max(16, Math.round(rh * sc));
+        const sc = Math.min(1, 320 / Math.max(rw, rh)), dw = Math.max(16, Math.round(rw * sc)), dh = Math.max(16, Math.round(rh * sc));
         const c = document.createElement('canvas'); c.width = dw; c.height = dh;
         const cx = c.getContext('2d', { willReadFrequently: true });
         if ((smp.rotation || 0) === 0 && !smp.flip && typeof smp.toCanvasImageSource === 'function') cx.drawImage(smp.toCanvasImageSource(), 0, 0, dw, dh);
         else smp.draw(cx, 0, 0, dw, dh);
         try { smp.close(); } catch {}
-        const stats = analyzeCanvasFrame(cx, dw, dh);
-        if (stats.maxVal > 3) nonBlack++;
+        const stats = analyzeCanvasFrame(cx, dw, dh); if (stats.maxVal > 3) nonBlack++;
         frames.push({ timeSec: t, label: `${labelPrefix ? labelPrefix + ' ' : ''}${t.toFixed(1)}s`, canvas: c, w: dw, h: dh, stats });
       }
-      idx++;
-      if (onStep) onStep(idx, times.length);
+      idx++; if (onStep) onStep(idx, times.length);
     }
     if (!frames.length || nonBlack === 0) throw new Error('Mediabunny trả về khung trống');
     return { frames, durationSec: dur, engine: 'Mediabunny' };
@@ -820,9 +847,7 @@ async function extractViaMediabunny3s(fileOrBlob, labelPrefix, stepSec, onStep) 
 async function waitVideoFrameCommit(vid) {
   if (typeof vid.requestVideoFrameCallback === 'function') {
     await new Promise(r => { let d = false; const f = () => { if (!d) { d = true; r(); } }; vid.requestVideoFrameCallback(f); setTimeout(f, 220); });
-  } else {
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  }
+  } else { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }
 }
 
 async function extractViaSafariDom3s(fileOrBlob, labelPrefix, stepSec, onStep) {
@@ -832,11 +857,7 @@ async function extractViaSafariDom3s(fileOrBlob, labelPrefix, stepSec, onStep) {
   document.body.appendChild(probe);
   try {
     probe.src = url; probe.load();
-    await new Promise(r => {
-      let d = false; const f = () => { if (!d) { d = true; r(); } };
-      probe.addEventListener('loadeddata', f, { once: true }); probe.addEventListener('canplay', f, { once: true });
-      probe.addEventListener('error', f, { once: true }); setTimeout(f, 5000);
-    });
+    await new Promise(r => { let d = false; const f = () => { if (!d) { d = true; r(); } }; probe.addEventListener('loadeddata', f, { once: true }); probe.addEventListener('canplay', f, { once: true }); probe.addEventListener('error', f, { once: true }); setTimeout(f, 5000); });
     try { await probe.play(); probe.pause(); } catch {}
     const dur = (isFinite(probe.duration) && probe.duration > 0) ? probe.duration : 5;
     const vw = probe.videoWidth || 1080, vh = probe.videoHeight || 1920, sc = Math.min(1, 320 / Math.max(vw, vh));
@@ -845,10 +866,7 @@ async function extractViaSafariDom3s(fileOrBlob, labelPrefix, stepSec, onStep) {
     for (let i = 0; i < times.length; i++) {
       if (APP_STATE.abortFlag) break;
       const t = clamp(times[i], 0.05, Math.max(0.06, dur - 0.05));
-      await new Promise(r => {
-        let d = false; const f = () => { if (!d) { d = true; probe.removeEventListener('seeked', f); r(); } };
-        probe.addEventListener('seeked', f); setTimeout(f, 2800); probe.currentTime = t;
-      });
+      await new Promise(r => { let d = false; const f = () => { if (!d) { d = true; probe.removeEventListener('seeked', f); r(); } }; probe.addEventListener('seeked', f); setTimeout(f, 2800); probe.currentTime = t; });
       await waitVideoFrameCommit(probe);
       const c = document.createElement('canvas'); c.width = dw; c.height = dh;
       const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(probe, 0, 0, dw, dh);
@@ -856,18 +874,12 @@ async function extractViaSafariDom3s(fileOrBlob, labelPrefix, stepSec, onStep) {
       if (onStep) onStep(i + 1, times.length);
     }
     return { frames, durationSec: dur, engine: 'SafariDOM' };
-  } finally {
-    try { probe.pause(); probe.removeAttribute('src'); probe.load(); probe.remove(); } catch {}
-    URL.revokeObjectURL(url);
-  }
+  } finally { try { probe.pause(); probe.removeAttribute('src'); probe.load(); probe.remove(); } catch {} URL.revokeObjectURL(url); }
 }
 
 async function extractFrames3sSmart(fileOrBlob, labelPrefix = '', stepSec = 3, onStep = null) {
   try { return await extractViaMediabunny3s(fileOrBlob, labelPrefix, stepSec, onStep); }
-  catch (err) {
-    emitLog('CHAN', `Chuyển sang Safari Video Safe (${err.message})...`);
-    return await extractViaSafariDom3s(fileOrBlob, labelPrefix, stepSec, onStep);
-  }
+  catch (err) { emitLog('CHAN', `Chuyển sang Safari Video Safe (${err.message})...`); return await extractViaSafariDom3s(fileOrBlob, labelPrefix, stepSec, onStep); }
 }
 
 function composeSpriteDataUrl(frames) {
@@ -900,15 +912,12 @@ async function diagnoseRawVideos() {
   if (!APP_STATE.rawVideos.length) return emitLog('ERR', 'Chưa có video thô.');
   const estSec = Math.max(4, Math.round(APP_STATE.rawVideos.reduce((a, v) => a + (v.durationMs || 5000) / 1000, 0) * 0.25));
   await runWithGuard('🔍 Quét Video Thô (mỗi 3s liên tục)...', estSec, async (progress) => {
-    APP_STATE.diagnostics = [];
-    const allTiles = [];
+    APP_STATE.diagnostics = []; const allTiles = [];
     for (let idx = 0; idx < APP_STATE.rawVideos.length; idx++) {
       if (APP_STATE.abortFlag) break;
-      const v = APP_STATE.rawVideos[idx];
-      const blob = v.file || await fetch(v.url).then(r => r.blob());
+      const v = APP_STATE.rawVideos[idx], blob = v.file || await fetch(v.url).then(r => r.blob());
       const res = await extractFrames3sSmart(blob, v.id, 3, (cur, tot) => {
-        const base = (idx / APP_STATE.rawVideos.length) * 85, span = (cur / Math.max(1, tot)) * (85 / APP_STATE.rawVideos.length);
-        progress(base + span, `Quét ${v.id} (${cur}/${tot} ảnh • 3s/ảnh)...`);
+        progress((idx / APP_STATE.rawVideos.length) * 85 + (cur / Math.max(1, tot)) * (85 / APP_STATE.rawVideos.length), `Quét ${v.id} (${cur}/${tot} ảnh • 3s/ảnh)...`);
       });
       let sL = 0, sO = 0, sY = 0, sS = 0;
       for (const f of res.frames) { sL += f.stats.luma; sO += f.stats.over; sY += f.stats.yellow; sS += f.stats.edge; allTiles.push(f); }
@@ -937,30 +946,21 @@ function renderDiagnostics() {
 }
 
 /* ============================================================================
-   NHẠC NỀN IPHONE TRIMMER (12s CHUẨN + CÂY TRẮNG + LẶP MƯỢT + LƯU ĐÚNG ĐOẠN + ẨN)
+   NHẠC NỀN IPHONE TRIMMER
    ============================================================================ */
-const musicPreviewEl = new Audio();
-musicPreviewEl.playsInline = true;
+const musicPreviewEl = new Audio(); musicPreviewEl.playsInline = true;
 let musicPlayRaf = null, isMusicPreviewing = false, savingMusicSheetLock = false;
-
 function getDeletedMusicIds() { try { return new Set(JSON.parse(localStorage.getItem(DELETED_MUSIC_KEY) || '[]')); } catch { return new Set(); } }
 function addDeletedMusicId(k) { const s = getDeletedMusicIds(); s.add(String(k)); try { localStorage.setItem(DELETED_MUSIC_KEY, JSON.stringify(Array.from(s))); } catch {} }
 function loadSavedClips() { try { return JSON.parse(localStorage.getItem(SAVED_CLIPS_KEY) || '[]'); } catch { return []; } }
 function saveSavedClipsMeta(list) { try { localStorage.setItem(SAVED_CLIPS_KEY, JSON.stringify(list)); } catch {} }
 function loadMusicEditsMap() { try { return JSON.parse(localStorage.getItem(MUSIC_EDITS_KEY) || '{}'); } catch { return {}; } }
-function saveMusicEditMeta(id, title, meta) {
-  const m = loadMusicEditsMap(); if (id) m['id:' + id] = meta; if (title) m['t:' + title.trim()] = meta;
-  try { localStorage.setItem(MUSIC_EDITS_KEY, JSON.stringify(m)); } catch {}
-}
-function getMusicEditMeta(m) {
-  const map = loadMusicEditsMap();
-  return (m.id && map['id:' + m.id]) || (m.title && map['t:' + m.title.trim()]) || null;
-}
+function saveMusicEditMeta(id, title, meta) { const m = loadMusicEditsMap(); if (id) m['id:' + id] = meta; if (title) m['t:' + title.trim()] = meta; try { localStorage.setItem(MUSIC_EDITS_KEY, JSON.stringify(m)); } catch {} }
+function getMusicEditMeta(m) { const map = loadMusicEditsMap(); return (m.id && map['id:' + m.id]) || (m.title && map['t:' + m.title.trim()]) || null; }
 
 function audioBufferToWavBlob(audioBuf, startSec = 0, endSec = null) {
   const sr = Math.min(44100, audioBuf.sampleRate || 44100), ratio = (audioBuf.sampleRate || 44100) / sr;
-  const s0 = Math.max(0, Math.floor(startSec * audioBuf.sampleRate));
-  const s1 = endSec !== null ? Math.min(audioBuf.length, Math.floor(endSec * audioBuf.sampleRate)) : audioBuf.length;
+  const s0 = Math.max(0, Math.floor(startSec * audioBuf.sampleRate)), s1 = endSec !== null ? Math.min(audioBuf.length, Math.floor(endSec * audioBuf.sampleRate)) : audioBuf.length;
   const outLen = Math.max(1, Math.floor(Math.max(1, s1 - s0) / ratio)), numCh = Math.min(2, audioBuf.numberOfChannels || 1);
   const dataBytes = outLen * numCh * 2, buf = new ArrayBuffer(44 + dataBytes), view = new DataView(buf);
   const wStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
@@ -976,36 +976,26 @@ function audioBufferToWavBlob(audioBuf, startSec = 0, endSec = null) {
   }
   return new Blob([buf], { type: 'audio/wav' });
 }
-
 function sliceAudioBuffer(ac, srcBuf, maxDurSec) {
   const targetSamples = Math.max(1, Math.min(srcBuf.length, Math.floor(maxDurSec * srcBuf.sampleRate)));
   const out = ac.createBuffer(srcBuf.numberOfChannels, targetSamples, srcBuf.sampleRate);
   for (let c = 0; c < srcBuf.numberOfChannels; c++) out.copyToChannel(srcBuf.getChannelData(c).subarray(0, targetSamples), c);
   return out;
 }
-
 async function buildExtendedAudioBuffer(srcBuf, startSec, endSec, targetDurSec, loopMode) {
   const sr = srcBuf.sampleRate || 44100, ch = Math.min(2, srcBuf.numberOfChannels || 1);
   const s0 = Math.max(0, Math.floor(startSec * sr)), s1 = Math.min(srcBuf.length, Math.floor(endSec * sr));
-  const clipFrames = Math.max(Math.floor(0.5 * sr), s1 - s0), clipSec = clipFrames / sr;
-  const outFrames = Math.max(1, Math.round(targetDurSec * sr));
+  const clipFrames = Math.max(Math.floor(0.5 * sr), s1 - s0), clipSec = clipFrames / sr, outFrames = Math.max(1, Math.round(targetDurSec * sr));
   const ac = new (window.AudioContext || window.webkitAudioContext)(), outBuf = ac.createBuffer(ch, outFrames, sr);
   await ac.close().catch(() => {});
   const srcChans = [], outChans = [];
   for (let c = 0; c < ch; c++) { srcChans.push(srcBuf.getChannelData(Math.min(c, srcBuf.numberOfChannels - 1))); outChans.push(outBuf.getChannelData(c)); }
-
   if (loopMode === 'fade_out' || targetDurSec <= clipSec + 0.05) {
-    const copyLen = Math.min(outFrames, clipFrames);
-    const fadeSamples = loopMode === 'fade_out' ? Math.min(copyLen, Math.floor(1.5 * sr)) : Math.min(copyLen, Math.floor(0.03 * sr));
-    for (let i = 0; i < copyLen; i++) {
-      const gain = i >= copyLen - fadeSamples ? (copyLen - i) / Math.max(1, fadeSamples) : 1;
-      for (let c = 0; c < ch; c++) outChans[c][i] = (srcChans[c][s0 + i] || 0) * gain;
-    }
+    const copyLen = Math.min(outFrames, clipFrames), fadeSamples = loopMode === 'fade_out' ? Math.min(copyLen, Math.floor(1.5 * sr)) : Math.min(copyLen, Math.floor(0.03 * sr));
+    for (let i = 0; i < copyLen; i++) { const g = i >= copyLen - fadeSamples ? (copyLen - i) / Math.max(1, fadeSamples) : 1; for (let c = 0; c < ch; c++) outChans[c][i] = (srcChans[c][s0 + i] || 0) * g; }
     return outBuf;
   }
-
-  let xfSec = 0.5;
-  if (loopMode === 'crossfade_10') xfSec = 1.0; else if (loopMode === 'hard_loop') xfSec = 0.02;
+  let xfSec = 0.5; if (loopMode === 'crossfade_10') xfSec = 1.0; else if (loopMode === 'hard_loop') xfSec = 0.02;
   const xfFrames = Math.min(Math.floor(clipFrames * 0.32), Math.max(16, Math.round(xfSec * sr))), stepFrames = Math.max(1, clipFrames - xfFrames);
   let loopIdx = 0, outOffset = 0;
   while (outOffset < outFrames) {
@@ -1023,230 +1013,156 @@ async function buildExtendedAudioBuffer(srcBuf, startSec, endSec, targetDurSec, 
   for (let i = 0; i < tailFade; i++) { const idx = outFrames - tailFade + i, g = (tailFade - i) / Math.max(1, tailFade); for (let c = 0; c < ch; c++) outChans[c][idx] *= g; }
   return outBuf;
 }
-
 async function decodeViaMediabunnyAudio(blob) {
   const mb = await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.4/+esm');
   const inp = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(blob) });
   try {
-    const at = await inp.getPrimaryAudioTrack();
-    if (!at || !mb.AudioSampleSink) throw new Error('Video không có âm thanh');
-    const sink = new mb.AudioSampleSink(at), chunks = [];
-    let totalFrames = 0, sr = at.sampleRate || 48000, ch = Math.min(2, at.numberOfChannels || 2);
+    const at = await inp.getPrimaryAudioTrack(); if (!at || !mb.AudioSampleSink) throw new Error('Video không có âm thanh');
+    const sink = new mb.AudioSampleSink(at), chunks = []; let totalFrames = 0, sr = at.sampleRate || 48000, ch = Math.min(2, at.numberOfChannels || 2);
     for await (const smp of sink.samples()) {
-      if (!smp) continue;
-      sr = smp.sampleRate || sr; ch = Math.min(2, smp.numberOfChannels || ch);
-      const nf = smp.numberOfFrames || 0;
-      if (nf > 0) {
-        const arr = new Float32Array(nf * ch);
-        for (let c = 0; c < ch; c++) { const tmp = new Float32Array(nf); smp.copyTo(tmp, { planeIndex: c, format: 'f32-planar' }); for (let i = 0; i < nf; i++) arr[i * ch + c] = tmp[i]; }
-        chunks.push({ arr, nf }); totalFrames += nf;
-      }
+      if (!smp) continue; sr = smp.sampleRate || sr; ch = Math.min(2, smp.numberOfChannels || ch); const nf = smp.numberOfFrames || 0;
+      if (nf > 0) { const arr = new Float32Array(nf * ch); for (let c = 0; c < ch; c++) { const tmp = new Float32Array(nf); smp.copyTo(tmp, { planeIndex: c, format: 'f32-planar' }); for (let i = 0; i < nf; i++) arr[i * ch + c] = tmp[i]; } chunks.push({ arr, nf }); totalFrames += nf; }
       try { smp.close(); } catch {}
     }
     if (!totalFrames) throw new Error('Không giải mã được khung âm thanh');
-    const ac = new (window.AudioContext || window.webkitAudioContext)(), out = ac.createBuffer(ch, totalFrames, sr);
-    const chanArrs = Array.from({ length: ch }, () => new Float32Array(totalFrames));
-    let pos = 0;
-    for (const ck of chunks) { for (let i = 0; i < ck.nf; i++) for (let c = 0; c < ch; c++) chanArrs[c][pos + i] = ck.arr[i * ch + c]; pos += ck.nf; }
-    for (let c = 0; c < ch; c++) out.copyToChannel(chanArrs[c], c);
-    await ac.close(); return out;
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), out = ac.createBuffer(ch, totalFrames, sr), chanArrs = Array.from({ length: ch }, () => new Float32Array(totalFrames));
+    let pos = 0; for (const ck of chunks) { for (let i = 0; i < ck.nf; i++) for (let c = 0; c < ch; c++) chanArrs[c][pos + i] = ck.arr[i * ch + c]; pos += ck.nf; }
+    for (let c = 0; c < ch; c++) out.copyToChannel(chanArrs[c], c); await ac.close(); return out;
   } finally { try { inp?.dispose?.(); } catch {} }
 }
-
 async function decodeBlobToAudioBuffer(blob) {
   const ac = new (window.AudioContext || window.webkitAudioContext)();
-  try { return await ac.decodeAudioData(await blob.arrayBuffer()); }
-  catch { return await decodeViaMediabunnyAudio(blob); }
-  finally { await ac.close().catch(() => {}); }
+  try { return await ac.decodeAudioData(await blob.arrayBuffer()); } catch { return await decodeViaMediabunnyAudio(blob); } finally { await ac.close().catch(() => {}); }
 }
-
 function computePeaks(buf, bins = 120) {
-  const ch = buf.getChannelData(0), step = Math.max(1, Math.floor(ch.length / bins)), peaks = [];
-  let maxPk = 0.001;
-  for (let i = 0; i < bins; i++) {
-    let mx = 0; for (let j = i * step; j < Math.min(ch.length, (i + 1) * step); j += 4) mx = Math.max(mx, Math.abs(ch[j]));
-    peaks.push(mx); if (mx > maxPk) maxPk = mx;
-  }
+  const ch = buf.getChannelData(0), step = Math.max(1, Math.floor(ch.length / bins)), peaks = []; let maxPk = 0.001;
+  for (let i = 0; i < bins; i++) { let mx = 0; for (let j = i * step; j < Math.min(ch.length, (i + 1) * step); j += 4) mx = Math.max(mx, Math.abs(ch[j])); peaks.push(mx); if (mx > maxPk) maxPk = mx; }
   return peaks.map(p => p / maxPk);
 }
-
 function getChosenTargetSec() {
   if (!MUSIC_SRC.origBuf) return 30;
-  const clipSpan = Math.max(0.5, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart);
-  const v = $('#selTargetDuration').value;
-  if (v === 'music') return clipSpan;
-  if (v === 'custom') return clamp(Number($('#inpCustomTargetSec').value) || 30, 3, 300);
-  return clamp(Number(v) || clipSpan, 3, 300);
+  const clipSpan = Math.max(0.5, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart), v = $('#selTargetDuration').value;
+  if (v === 'music') return clipSpan; if (v === 'custom') return clamp(Number($('#inpCustomTargetSec').value) || 30, 3, 300); return clamp(Number(v) || clipSpan, 3, 300);
 }
-
 async function rebuildActiveAudioFromSource(logInfo = true) {
   if (!MUSIC_SRC.origBuf) return;
-  const clipSpan = Math.max(0.5, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart);
-  const targetSec = getChosenTargetSec(), loopMode = $('#selLoopMode').value || 'crossfade_05';
-
+  const clipSpan = Math.max(0.5, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart), targetSec = getChosenTargetSec(), loopMode = $('#selLoopMode').value || 'crossfade_05';
   if ($('#selTargetDuration').value !== 'music' && targetSec > clipSpan + 0.15) {
     const extBuf = await buildExtendedAudioBuffer(MUSIC_SRC.origBuf, MUSIC_SRC.origTrimStart, MUSIC_SRC.origTrimEnd, targetSec, loopMode);
-    APP_STATE.selectedMusicUrl = URL.createObjectURL(audioBufferToWavBlob(extBuf));
-    APP_STATE.musicBuffer = extBuf; APP_STATE.musicTitle = MUSIC_SRC.origTitle; APP_STATE.musicPeaks = MUSIC_SRC.origPeaks;
-    APP_STATE.trimStartSec = 0; APP_STATE.trimEndSec = Number(extBuf.duration.toFixed(1));
-    MUSIC_SRC.activeIsExtended = true; MUSIC_SRC.activeTotalSec = extBuf.duration;
-    $('#btnQuickTestSeam').style.display = loopMode === 'fade_out' ? 'none' : 'inline-flex';
-    if (logInfo) emitLog('SKILL', `🔁 Đã kéo dài mượt nhạc ${clipSpan.toFixed(1)}s → ${extBuf.duration.toFixed(1)}s (${$('#selLoopMode').selectedOptions[0].text})!`);
+    APP_STATE.selectedMusicUrl = URL.createObjectURL(audioBufferToWavBlob(extBuf)); APP_STATE.musicBuffer = extBuf; APP_STATE.musicTitle = MUSIC_SRC.origTitle;
+    APP_STATE.musicPeaks = MUSIC_SRC.origPeaks; APP_STATE.trimStartSec = 0; APP_STATE.trimEndSec = Number(extBuf.duration.toFixed(1));
+    MUSIC_SRC.activeIsExtended = true; MUSIC_SRC.activeTotalSec = extBuf.duration; $('#btnQuickTestSeam').style.display = loopMode === 'fade_out' ? 'none' : 'inline-flex';
+    if (logInfo) emitLog('SKILL', `🔁 Đã kéo dài mượt nhạc ${clipSpan.toFixed(1)}s → ${extBuf.duration.toFixed(1)}s!`);
   } else {
-    APP_STATE.selectedMusicUrl = URL.createObjectURL(audioBufferToWavBlob(MUSIC_SRC.origBuf));
-    APP_STATE.musicBuffer = MUSIC_SRC.origBuf; APP_STATE.musicTitle = MUSIC_SRC.origTitle; APP_STATE.musicPeaks = MUSIC_SRC.origPeaks;
-    APP_STATE.trimStartSec = MUSIC_SRC.origTrimStart; APP_STATE.trimEndSec = MUSIC_SRC.origTrimEnd;
-    MUSIC_SRC.activeIsExtended = false; MUSIC_SRC.activeTotalSec = clipSpan;
-    $('#btnQuickTestSeam').style.display = 'none';
+    APP_STATE.selectedMusicUrl = URL.createObjectURL(audioBufferToWavBlob(MUSIC_SRC.origBuf)); APP_STATE.musicBuffer = MUSIC_SRC.origBuf; APP_STATE.musicTitle = MUSIC_SRC.origTitle;
+    APP_STATE.musicPeaks = MUSIC_SRC.origPeaks; APP_STATE.trimStartSec = MUSIC_SRC.origTrimStart; APP_STATE.trimEndSec = MUSIC_SRC.origTrimEnd;
+    MUSIC_SRC.activeIsExtended = false; MUSIC_SRC.activeTotalSec = clipSpan; $('#btnQuickTestSeam').style.display = 'none';
     if (logInfo) emitLog('SKILL', `⏱️ Áp dụng đoạn nhạc ${clipSpan.toFixed(1)}s.`);
   }
-  MUSIC_SRC.playheadSec = clamp(MUSIC_SRC.playheadSec, 0, Math.max(0.1, MUSIC_SRC.activeTotalSec));
-  drawMusicWaveform(); updateMusicCollapseSummary();
+  MUSIC_SRC.playheadSec = clamp(MUSIC_SRC.playheadSec, 0, Math.max(0.1, MUSIC_SRC.activeTotalSec)); drawMusicWaveform(); updateMusicCollapseSummary();
 }
-
 function drawMusicWaveform() {
-  const cvs = $('#waveCanvas'), ctx = cvs.getContext('2d'), W = cvs.width, H = cvs.height;
-  ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, W, H);
+  const cvs = $('#waveCanvas'), ctx = cvs.getContext('2d'), W = cvs.width, H = cvs.height; ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, W, H);
   const buf = MUSIC_SRC.origBuf, pks = MUSIC_SRC.origPeaks;
-  if (!buf || !pks.length) {
-    $('#lblTrimStart').textContent = '0.0s'; $('#lblTrimCut').textContent = '✂️ 0.0s';
-    $('#lblTrimPlay').textContent = '▶ 0.0s / 0.0s'; $('#lblTrimEnd').textContent = '0.0s';
-    return;
-  }
-  const dur = Math.max(0.1, buf.duration), clipSpan = Math.max(0.2, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart);
-  const xS = (MUSIC_SRC.origTrimStart / dur) * W, xE = (MUSIC_SRC.origTrimEnd / dur) * W, bw = W / pks.length;
-  pks.forEach((pk, i) => {
-    const bx = i * bw, inZ = bx >= xS && bx <= xE, bh = Math.max(4, pk * (H - 16));
-    ctx.fillStyle = inZ ? '#38bdf8' : '#334155'; ctx.fillRect(bx, (H - bh) / 2, Math.max(1.5, bw - 1), bh);
-  });
-  ctx.fillStyle = 'rgba(250,204,21,0.14)'; ctx.fillRect(xS, 0, Math.max(2, xE - xS), H);
-  ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.strokeRect(xS, 1, Math.max(2, xE - xS), H - 2);
+  if (!buf || !pks.length) { $('#lblTrimStart').textContent = '0.0s'; $('#lblTrimCut').textContent = '✂️ 0.0s'; $('#lblTrimPlay').textContent = '▶ 0.0s / 0.0s'; $('#lblTrimEnd').textContent = '0.0s'; return; }
+  const dur = Math.max(0.1, buf.duration), clipSpan = Math.max(0.2, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart), xS = (MUSIC_SRC.origTrimStart / dur) * W, xE = (MUSIC_SRC.origTrimEnd / dur) * W, bw = W / pks.length;
+  pks.forEach((pk, i) => { const bx = i * bw, inZ = bx >= xS && bx <= xE, bh = Math.max(4, pk * (H - 16)); ctx.fillStyle = inZ ? '#38bdf8' : '#334155'; ctx.fillRect(bx, (H - bh) / 2, Math.max(1.5, bw - 1), bh); });
+  ctx.fillStyle = 'rgba(250,204,21,0.14)'; ctx.fillRect(xS, 0, Math.max(2, xE - xS), H); ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.strokeRect(xS, 1, Math.max(2, xE - xS), H - 2);
   const hW = 12; ctx.fillStyle = '#facc15'; ctx.fillRect(xS, 0, hW, H); ctx.fillRect(Math.max(xS + hW, xE - hW), 0, hW, H);
-  ctx.fillStyle = '#020617'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('‹', xS + hW / 2, H / 2); ctx.fillText('›', Math.max(xS + hW, xE - hW) + hW / 2, H / 2);
-
+  ctx.fillStyle = '#020617'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('‹', xS + hW / 2, H / 2); ctx.fillText('›', Math.max(xS + hW, xE - hW) + hW / 2, H / 2);
   let waveSec = MUSIC_SRC.origTrimStart;
   if (MUSIC_SRC.activeIsExtended) {
-    const lm = $('#selLoopMode').value || 'crossfade_05';
-    const xf = lm === 'crossfade_10' ? Math.min(1.0, clipSpan * 0.32) : (lm === 'hard_loop' ? 0.02 : Math.min(0.5, clipSpan * 0.32));
-    const step = lm === 'fade_out' ? clipSpan : Math.max(0.2, clipSpan - xf);
+    const lm = $('#selLoopMode').value || 'crossfade_05', xf = lm === 'crossfade_10' ? Math.min(1.0, clipSpan * 0.32) : (lm === 'hard_loop' ? 0.02 : Math.min(0.5, clipSpan * 0.32)), step = lm === 'fade_out' ? clipSpan : Math.max(0.2, clipSpan - xf);
     waveSec = clamp(MUSIC_SRC.origTrimStart + (MUSIC_SRC.playheadSec <= clipSpan ? MUSIC_SRC.playheadSec : (MUSIC_SRC.playheadSec % step)), MUSIC_SRC.origTrimStart, MUSIC_SRC.origTrimEnd);
   } else waveSec = clamp(MUSIC_SRC.playheadSec, MUSIC_SRC.origTrimStart, MUSIC_SRC.origTrimEnd);
-
   const cx = clamp((waveSec / dur) * W, Math.min(W - 4, xS + 3), Math.max(4, xE - 3));
-  ctx.save(); ctx.shadowColor = 'rgba(255,255,255,0.85)'; ctx.shadowBlur = 6; ctx.fillStyle = '#ffffff';
-  ctx.fillRect(cx - 1.75, 4, 3.5, H - 8);
-  ctx.beginPath(); ctx.arc(cx, 7, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(cx, H - 7, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-
-  $('#lblTrimStart').textContent = `${MUSIC_SRC.origTrimStart.toFixed(1)}s`;
-  $('#lblTrimCut').textContent = MUSIC_SRC.activeIsExtended ? `✂️ ${clipSpan.toFixed(1)}s → ${MUSIC_SRC.activeTotalSec.toFixed(1)}s` : `✂️ ${clipSpan.toFixed(1)}s`;
+  ctx.save(); ctx.shadowColor = 'rgba(255,255,255,0.85)'; ctx.shadowBlur = 6; ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - 1.75, 4, 3.5, H - 8);
+  ctx.beginPath(); ctx.arc(cx, 7, 5, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(cx, H - 7, 5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  $('#lblTrimStart').textContent = `${MUSIC_SRC.origTrimStart.toFixed(1)}s`; $('#lblTrimCut').textContent = MUSIC_SRC.activeIsExtended ? `✂️ ${clipSpan.toFixed(1)}s → ${MUSIC_SRC.activeTotalSec.toFixed(1)}s` : `✂️ ${clipSpan.toFixed(1)}s`;
   const dp = MUSIC_SRC.activeIsExtended ? clamp(MUSIC_SRC.playheadSec, 0, MUSIC_SRC.activeTotalSec) : clamp(MUSIC_SRC.playheadSec - MUSIC_SRC.origTrimStart, 0, clipSpan);
-  $('#lblTrimPlay').textContent = `▶ ${dp.toFixed(1)}s / ${(MUSIC_SRC.activeIsExtended ? MUSIC_SRC.activeTotalSec : clipSpan).toFixed(1)}s`;
-  $('#lblTrimEnd').textContent = `${MUSIC_SRC.origTrimEnd.toFixed(1)}s`;
+  $('#lblTrimPlay').textContent = `▶ ${dp.toFixed(1)}s / ${(MUSIC_SRC.activeIsExtended ? MUSIC_SRC.activeTotalSec : clipSpan).toFixed(1)}s`; $('#lblTrimEnd').textContent = `${MUSIC_SRC.origTrimEnd.toFixed(1)}s`;
 }
-
 function stopMusicPreview() { isMusicPreviewing = false; cancelAnimationFrame(musicPlayRaf); musicPreviewEl.pause(); $('#btnPreviewMusic').textContent = '▶'; drawMusicWaveform(); }
 async function startMusicPreviewAt(sec) {
   if (!APP_STATE.selectedMusicUrl || !APP_STATE.musicBuffer) return emitLog('ERR', 'Chưa có nhạc để nghe thử.');
   if (musicPreviewEl.src !== APP_STATE.selectedMusicUrl) musicPreviewEl.src = APP_STATE.selectedMusicUrl;
   const minT = MUSIC_SRC.activeIsExtended ? 0 : MUSIC_SRC.origTrimStart, maxT = MUSIC_SRC.activeIsExtended ? MUSIC_SRC.activeTotalSec : MUSIC_SRC.origTrimEnd;
-  MUSIC_SRC.playheadSec = clamp(sec, minT, Math.max(minT + 0.1, maxT - 0.05));
-  musicPreviewEl.currentTime = MUSIC_SRC.playheadSec; isMusicPreviewing = true; $('#btnPreviewMusic').textContent = '⏸';
+  MUSIC_SRC.playheadSec = clamp(sec, minT, Math.max(minT + 0.1, maxT - 0.05)); musicPreviewEl.currentTime = MUSIC_SRC.playheadSec; isMusicPreviewing = true; $('#btnPreviewMusic').textContent = '⏸';
   await musicPreviewEl.play().catch(() => {}); cancelAnimationFrame(musicPlayRaf);
-  const tick = () => {
-    if (!isMusicPreviewing) return;
-    MUSIC_SRC.playheadSec = musicPreviewEl.currentTime;
-    if (MUSIC_SRC.playheadSec >= maxT || musicPreviewEl.paused) { MUSIC_SRC.playheadSec = minT; stopMusicPreview(); return; }
-    drawMusicWaveform(); musicPlayRaf = requestAnimationFrame(tick);
-  };
+  const tick = () => { if (!isMusicPreviewing) return; MUSIC_SRC.playheadSec = musicPreviewEl.currentTime; if (MUSIC_SRC.playheadSec >= maxT || musicPreviewEl.paused) { MUSIC_SRC.playheadSec = minT; stopMusicPreview(); return; } drawMusicWaveform(); musicPlayRaf = requestAnimationFrame(tick); };
   musicPlayRaf = requestAnimationFrame(tick);
 }
-
 async function applyDecodedAudioBuffer(buf, title, presetOpts = null) {
-  MUSIC_SRC.origBuf = buf;
-  MUSIC_SRC.origTitle = title.replace(/\s*\[(?:✂️|🔁)[^\]]+\]$/, '').trim() || title;
-  MUSIC_SRC.origPeaks = computePeaks(buf, 120);
+  MUSIC_SRC.origBuf = buf; MUSIC_SRC.origTitle = title.replace(/\s*\[(?:✂️|🔁)[^\]]+\]$/, '').trim() || title; MUSIC_SRC.origPeaks = computePeaks(buf, 120);
   MUSIC_SRC.origTrimStart = presetOpts?.trimStartSec !== undefined ? clamp(presetOpts.trimStartSec, 0, Math.max(0, buf.duration - 0.5)) : 0;
   MUSIC_SRC.origTrimEnd = presetOpts?.trimEndSec !== undefined ? clamp(presetOpts.trimEndSec, MUSIC_SRC.origTrimStart + 0.5, buf.duration) : Number(buf.duration.toFixed(1));
   MUSIC_SRC.playheadSec = 0;
-
   if (presetOpts?.targetVal) {
     if (presetOpts.targetVal === 'custom') { $('#selTargetDuration').value = 'custom'; $('#inpCustomTargetSec').value = Math.round(presetOpts.targetSec || 30); $('#customTargetSecWrap').style.display = 'flex'; }
     else if (Array.from($('#selTargetDuration').options).some(o => o.value === String(presetOpts.targetVal))) { $('#selTargetDuration').value = String(presetOpts.targetVal); $('#customTargetSecWrap').style.display = 'none'; }
     else if (presetOpts.targetSec > 0) { $('#selTargetDuration').value = 'custom'; $('#inpCustomTargetSec').value = Math.round(presetOpts.targetSec); $('#customTargetSecWrap').style.display = 'flex'; }
   }
   if (presetOpts?.loopMode && Array.from($('#selLoopMode').options).some(o => o.value === presetOpts.loopMode)) $('#selLoopMode').value = presetOpts.loopMode;
-
-  $('#musicInfoLabel').textContent = `✅ ${title} (${buf.duration.toFixed(1)}s)`;
-  await rebuildActiveAudioFromSource(false);
+  $('#musicInfoLabel').textContent = `✅ ${title} (${buf.duration.toFixed(1)}s)`; await rebuildActiveAudioFromSource(false);
   emitLog('SKILL', `Đã nạp "${title}" (${MUSIC_SRC.activeTotalSec.toFixed(1)}s) — Kéo cây trắng để nghe thử!`);
 }
-
 async function loadAudioFromSocialUrl(rawUrl, preferredTitle = '', presetOpts = null) {
-  const info = await resolveMediaUrlSmart(rawUrl), title = preferredTitle || info.title;
-  let buf = null;
+  const info = await resolveMediaUrlSmart(rawUrl), title = preferredTitle || info.title; let buf = null;
   const musicMatchesVideo = info.audioUrl && info.durationSec > 0 && info.musicDurSec > 0 && Math.abs(info.musicDurSec - info.durationSec) <= 2;
   if (musicMatchesVideo) { try { buf = await decodeBlobToAudioBuffer(await fetchMediaBlobWithCorsFallback(info.audioUrl)); } catch {} }
-  if (!buf && info.videoUrl) {
-    try { buf = await decodeBlobToAudioBuffer(await fetchMediaBlobWithCorsFallback(info.videoUrl)); }
-    catch (e) { emitLog('CHAN', `Thử tách audio từ video không thành (${e.message}), dùng nguồn nhạc dự phòng...`); }
-  }
+  if (!buf && info.videoUrl) { try { buf = await decodeBlobToAudioBuffer(await fetchMediaBlobWithCorsFallback(info.videoUrl)); } catch (e) { emitLog('CHAN', `Thử tách audio từ video không thành (${e.message}), dùng nguồn nhạc dự phòng...`); } }
   if (!buf && info.audioUrl) {
     let rawBuf = await decodeBlobToAudioBuffer(await fetchMediaBlobWithCorsFallback(info.audioUrl));
     if (info.durationSec > 0 && rawBuf.duration > info.durationSec + 2.5) {
-      const ac = new (window.AudioContext || window.webkitAudioContext)();
-      rawBuf = sliceAudioBuffer(ac, rawBuf, info.durationSec); await ac.close().catch(() => {});
+      const ac = new (window.AudioContext || window.webkitAudioContext)(); rawBuf = sliceAudioBuffer(ac, rawBuf, info.durationSec); await ac.close().catch(() => {});
       emitLog('SKILL', `Đã cắt âm thanh khớp đúng ${info.durationSec}s của video!`);
     }
     buf = rawBuf;
   }
-  if (!buf) throw new Error('Không tìm thấy luồng âm thanh hợp lệ.');
-  await applyDecodedAudioBuffer(buf, title, presetOpts);
+  if (!buf) throw new Error('Không tìm thấy luồng âm thanh hợp lệ.'); await applyDecodedAudioBuffer(buf, title, presetOpts);
 }
-
-function setMusicCollapsed(hide) {
-  $$('#musicCard .music-body-el').forEach(el => el.classList.toggle('music-body-hidden', !!hide));
-  $('#musicCollapseBar').classList.toggle('show', !!hide);
-  $('#btnCollapseMusicTop').textContent = hide ? '▼ Hiện' : '▲ Ẩn';
-  updateMusicCollapseSummary();
-}
+function setMusicCollapsed(hide) { $$('#musicCard .music-body-el').forEach(el => el.classList.toggle('music-body-hidden', !!hide)); $('#musicCollapseBar').classList.toggle('show', !!hide); $('#btnCollapseMusicTop').textContent = hide ? '▼ Hiện' : '▲ Ẩn'; updateMusicCollapseSummary(); }
 function updateMusicCollapseSummary() {
-  if (MUSIC_SRC.origBuf) {
-    const cs = Math.max(0.2, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart).toFixed(1);
-    const ext = MUSIC_SRC.activeIsExtended ? ` → 🔁 ${MUSIC_SRC.activeTotalSec.toFixed(1)}s` : '';
-    $('#musicCollapseSummary').textContent = `✅ ${MUSIC_SRC.origTitle || 'Nhạc'} (${cs}s${ext})`;
-  } else $('#musicCollapseSummary').textContent = '🎵 Chưa chọn nhạc (Bấm Mở lại để chọn)';
+  if (MUSIC_SRC.origBuf) { const cs = Math.max(0.2, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart).toFixed(1), ext = MUSIC_SRC.activeIsExtended ? ` → 🔁 ${MUSIC_SRC.activeTotalSec.toFixed(1)}s` : ''; $('#musicCollapseSummary').textContent = `✅ ${MUSIC_SRC.origTitle || 'Nhạc'} (${cs}s${ext})`; }
+  else $('#musicCollapseSummary').textContent = '🎵 Chưa chọn nhạc (Bấm Mở lại để chọn)';
 }
-
 function renderSavedClips() {
-  const list = loadSavedClips(), box = $('#savedClipsList');
-  $('#savedClipCount').textContent = list.length;
+  const list = loadSavedClips(), box = $('#savedClipsList'); $('#savedClipCount').textContent = list.length;
   box.innerHTML = list.length ? '' : '<div class="muted">Chưa có đoạn thích nào — Chỉnh giây xong bấm "Lưu Đoạn Thích Này".</div>';
   list.forEach(clip => {
     const row = document.createElement('div'); row.className = 'list-item';
     row.innerHTML = `<div style="min-width:0;flex:1;"><div style="font-weight:700;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">⭐ ${esc(clip.title)}</div><div class="muted" style="font-size:11px;">${(clip.durSec || (clip.endSec - clip.startSec)).toFixed(1)}s (đã chỉnh)</div></div>
       <div style="display:flex;gap:4px;flex-shrink:0;"><button type="button" class="btn btn-sm btn-blue use-c">Dùng</button><button type="button" class="btn btn-sm btn-red del-c">✕</button></div>`;
-    row.querySelector('.use-c').onclick = async () => {
-      try {
-        const f = await readOpfsFile('music_clips', `${clip.id}.wav`);
-        $('#selTargetDuration').value = 'music'; $('#customTargetSecWrap').style.display = 'none';
-        await applyDecodedAudioBuffer(await decodeBlobToAudioBuffer(f), clip.title); startMusicPreviewAt(0);
-      } catch { emitLog('ERR', 'Không tìm thấy file đoạn nhạc trong máy.'); }
-    };
-    row.querySelector('.del-c').onclick = async () => {
-      if (!confirm(`Xóa đoạn thích "${clip.title}"?`)) return;
-      saveSavedClipsMeta(loadSavedClips().filter(x => x.id !== clip.id));
-      await removeOpfsFile('music_clips', `${clip.id}.wav`); renderSavedClips();
-    };
+    row.querySelector('.use-c').onclick = async () => { try { const f = await readOpfsFile('music_clips', `${clip.id}.wav`); $('#selTargetDuration').value = 'music'; $('#customTargetSecWrap').style.display = 'none'; await applyDecodedAudioBuffer(await decodeBlobToAudioBuffer(f), clip.title); startMusicPreviewAt(0); } catch { emitLog('ERR', 'Không tìm thấy file đoạn nhạc trong máy.'); } };
+    row.querySelector('.del-c').onclick = async () => { if (!confirm(`Xóa đoạn thích "${clip.title}"?`)) return; saveSavedClipsMeta(loadSavedClips().filter(x => x.id !== clip.id)); await removeOpfsFile('music_clips', `${clip.id}.wav`); renderSavedClips(); };
     box.appendChild(row);
   });
 }
 
 /* ============================================================================
-   AI 1-NHÁT + NGÓN TAY 👆 + PREVIEW + XUẤT 26MBPS MEDIABUNNY
+   AI 1-NHÁT (ĐÃ GỘP BỘ LUẬT 00_PRO_EDITOR_RULES + 80/20 TỪ KHÓA *...*)
    ============================================================================ */
+function sanitizeSubTags(text) {
+  return String(text || '')
+    .replace(/<color=[^>]+>(.*?)<\/color>/gi, '*$1*')
+    .replace(/<\/?[^>]+>/g, '')
+    .trim();
+}
+
+function parseColorSegments(rawText, defaultClr, accentClr = '#FFE600') {
+  const s = String(rawText || '');
+  const regex = /<color=(#[0-9a-fA-F]{3,8})>([\s\S]*?)<\/color>|\*([^*]+)\*/gi;
+  const out = []; let last = 0, m;
+  while ((m = regex.exec(s)) !== null) {
+    if (m.index > last) out.push({ text: s.slice(last, m.index), color: defaultClr });
+    if (m[1]) out.push({ text: m[2], color: m[1] });
+    else out.push({ text: m[3], color: accentClr });
+    last = regex.lastIndex;
+  }
+  if (last < s.length) out.push({ text: s.slice(last), color: defaultClr });
+  return out.length ? out : [{ text: s, color: defaultClr }];
+}
+
 async function callGeminiWithRotation(parts, expectJson = true) {
   const keys = APP_STATE.config.apiKeys; if (!keys.length) throw new Error('Chưa nhập Gemini API Key.');
   const body = { contents: [{ parts }], generationConfig: expectJson ? { responseMimeType: 'application/json' } : {} };
@@ -1274,18 +1190,16 @@ async function moveFingerTo(el, label, tap = true) {
 
 async function runAiDirectorAtoZ() {
   if (!APP_STATE.rawVideos.length) return emitLog('ERR', 'Chưa có Video Thô ở Tab 1.');
-  if (!APP_STATE.diagnostics.length || !APP_STATE.spriteDataUrl) {
-    await diagnoseRawVideos();
-  }
+  if (!APP_STATE.diagnostics.length || !APP_STATE.spriteDataUrl) await diagnoseRawVideos();
   await runWithGuard('🪄 AI Tự Động A → Z...', 14, async (progress) => {
     progress(30, 'AI lập kế hoạch 1-nhát...');
     const plan = await generateMasterEditPlan();
     $('#lockOverlay').classList.add('ghost-mode');
     await moveFingerTo($('[data-tab="tab4"]'), 'Sang Editor...'); switchTab('tab4');
     const titleInp = $('#inpCustomTitle'); await moveFingerTo(titleInp, 'Viết tiêu đề Hook...');
-    const chosenTitle = plan.titleOptions[0] || 'Khoảnh khắc đẹp nhất!';
+    const chosenTitle = sanitizeSubTags(plan.titleOptions[0] || 'Khoảnh khắc đẹp nhất!');
     titleInp.value = ''; for (const ch of chosenTitle) { if (APP_STATE.abortFlag) break; titleInp.value += ch; await new Promise(r => setTimeout(r, 22)); }
-    APP_STATE.customTitle = chosenTitle; APP_STATE.titleOptions = plan.titleOptions;
+    APP_STATE.customTitle = chosenTitle; APP_STATE.titleOptions = (plan.titleOptions || []).map(sanitizeSubTags);
     APP_STATE.edl = plan.edl; APP_STATE.gapReports = plan.gapReports || [];
     renderTitleProposals(); renderEdlTable(); renderGapReports();
     await prepareTimelinePreview();
@@ -1305,35 +1219,51 @@ async function generateMasterEditPlan() {
   const targetSec = APP_STATE.musicBuffer ? getChosenTargetSec() : (Number($('#selTargetDuration').value === 'custom' ? $('#inpCustomTargetSec').value : $('#selTargetDuration').value) || 30);
   const bestRaw = [...APP_STATE.rawVideos].sort((a, b) => (b.durationMs || 0) - (a.durationMs || 0))[0];
   const fallback = () => {
-    const hookDur = Math.min(3500, bestRaw.durationMs || 3500);
-    const edl = [{ sceneId: 'Cảnh 1 (HOOK)', fileId: bestRaw.id, fileName: bestRaw.name, inMs: Math.max(0, (bestRaw.durationMs || 4000) - hookDur), outMs: bestRaw.durationMs || 3500, isHookPreview: true, subtitle: `Khoan lướt! ${topic} xem ngay 👇` }];
+    const hookDur = Math.min(2800, bestRaw.durationMs || 2800);
+    const edl = [{ sceneId: 'Cảnh 1 (HOOK)', fileId: bestRaw.id, fileName: bestRaw.name, inMs: Math.max(0, (bestRaw.durationMs || 4000) - hookDur), outMs: bestRaw.durationMs || 2800, isHookPreview: true, subtitle: `Khoan lướt! *${topic}* xem ngay` }];
     const perClip = Math.round((targetSec * 1000) / Math.max(1, APP_STATE.rawVideos.length));
-    APP_STATE.rawVideos.forEach((v, i) => { edl.push({ sceneId: `Cảnh ${i + 2}`, fileId: v.id, fileName: v.name, inMs: 0, outMs: Math.min(v.durationMs || 6000, Math.max(1500, perClip)), isHookPreview: false, subtitle: `${topic} — phần ${i + 1}` }); });
-    return { titleOptions: [`Bí mật ${topic} ít ai biết!`, `${topic} chuẩn đẹp ✨`], edl, skillsToMount: APP_STATE.skillsCatalog.slice(0, 1).map(s => s.id), gapReports: [] };
+    APP_STATE.rawVideos.forEach((v, i) => { edl.push({ sceneId: `Cảnh ${i + 2}`, fileId: v.id, fileName: v.name, inMs: 0, outMs: Math.min(v.durationMs || 6000, Math.max(1500, perClip)), isHookPreview: false, subtitle: `${topic} — phần *${i + 1}*` }); });
+    return { titleOptions: [`Bí mật ${topic} ít ai biết!`, `${topic} chuẩn đẹp`], edl, skillsToMount: [], gapReports: [] };
   };
   if (!APP_STATE.config.apiKeys.length) return fallback();
   try {
     const avail = APP_STATE.skillsCatalog.map(s => `${s.id}(${s.name})`).join(', ');
     const rulesTxt = APP_STATE.customRules.slice(-10).join('\n');
     const prompt = `Editor 9:16 chuyên nghiệp. Chế độ: ${APP_STATE.mode}. Chủ đề: "${topic}". Thời lượng: ${targetSec.toFixed(1)}s.
-Luật đã nạp: ${rulesTxt || 'Chuẩn TikTok/FB'}.
+LUẬT BẮT BUỘC:
+1) 0.5s ĐẦU SỐNG CÒN: Đưa cảnh sáng đẹp & chuyển động nhất (né cảnh mờ/tối trong chẩn đoán) lên Cảnh 1 (2-3s). CẤM chào "Xin chào mọi người...". Tiêu đề Hook ngắn 4-7 từ.
+2) NHỊP CẮT GIỮ CHÂN: Mỗi cảnh dài 1.2s-3.5s (không đứng yên quá 3.5s). Luân phiên góc quay Macro / 45deg / Toàn cảnh, không lặp 2 góc liền kề.
+3) VÙNG AN TOÀN KÉP: X:120..900, Y:270..1240 (chừa 35% đáy cho TikTok & FB Reels).
+4) GU CHỮ 80/20: Phụ đề 1-2 dòng ngắn (3-6 từ). Bọc 1-2 từ khóa đắt nhất bằng dấu sao *từ khóa* để tô màu nhấn! TUYỆT ĐỐI KHÔNG dùng thẻ HTML như <color=...>.
+5) KẾT GỌN: Cảnh cuối đặt 1 câu hỏi ngắn kéo comment, CẤM chào tạm biệt "Bye bye".
+Luật thêm: ${rulesTxt || 'Chuẩn TikTok/FB'}
 Video thô: ${JSON.stringify(APP_STATE.diagnostics)}. Skill có: [${avail}].
-SafeBox: X:120..900, Y:270..1240. Đưa đoạn đẹp nhất 3-4s lên Cảnh 1 (HOOK). Trả JSON:
-{"titleOptions":["Tiêu đề 1","Tiêu đề 2"],"edl":[{"sceneId":"Cảnh 1 (HOOK)","fileId":"V01","inMs":0,"outMs":3500,"isHookPreview":true,"subtitle":"..."}],"skillsToMount":[],"gapReports":[]}`;
+Trả JSON: {"titleOptions":["Tiêu đề 1","Tiêu đề 2"],"edl":[{"sceneId":"Cảnh 1 (HOOK)","fileId":"V01","inMs":0,"outMs":2800,"isHookPreview":true,"subtitle":"Ly *trà sữa* chuẩn vị"}],"skillsToMount":[],"gapReports":[]}`;
     const parts = [{ text: prompt }];
     if (APP_STATE.spriteDataUrl) parts.push({ inline_data: { mime_type: 'image/jpeg', data: APP_STATE.spriteDataUrl.split(',')[1] } });
     const parsed = JSON.parse(await callGeminiWithRotation(parts, true));
     const edl = (parsed.edl || []).map((r, i) => {
       const rv = APP_STATE.rawVideos.find(x => x.id === r.fileId) || bestRaw;
       const inMs = clamp(Number(r.inMs || 0), 0, Math.max(0, rv.durationMs - 500));
-      const outMs = clamp(Number(r.outMs || inMs + 3500), inMs + 500, rv.durationMs);
-      return { sceneId: r.sceneId || `Cảnh ${i + 1}`, fileId: rv.id, fileName: rv.name, inMs, outMs, isHookPreview: !!r.isHookPreview, subtitle: r.subtitle || '' };
+      const outMs = clamp(Number(r.outMs || inMs + 2800), inMs + 500, rv.durationMs);
+      return { sceneId: r.sceneId || `Cảnh ${i + 1}`, fileId: rv.id, fileName: rv.name, inMs, outMs, isHookPreview: !!r.isHookPreview, subtitle: sanitizeSubTags(r.subtitle || '') };
     });
-    return edl.length ? { titleOptions: parsed.titleOptions || fallback().titleOptions, edl, skillsToMount: parsed.skillsToMount || [], gapReports: parsed.gapReports || [] } : fallback();
+    return edl.length ? { titleOptions: (parsed.titleOptions || fallback().titleOptions).map(sanitizeSubTags), edl, skillsToMount: parsed.skillsToMount || [], gapReports: parsed.gapReports || [] } : fallback();
   } catch { return fallback(); }
 }
 
-const TL = { playing: false, currentMs: 0, lastTickTs: 0, rafId: null, videoPool: new Map(), activeSceneIdx: -1, isSeeking: false, musicEl: null };
+/* ============================================================================
+   TIMELINE PREVIEW (FIX SAFARI ĐEN KHUNG 0.0s + LẬT GƯƠNG + TỐC ĐỘ 0.5x)
+   ============================================================================ */
+const TL = { playing: false, currentMs: 0, lastTickTs: 0, rafId: null, videoPool: new Map(), activeSceneIdx: -1, isSeeking: false, musicEl: null, hostEl: null };
+function ensureTlHost() {
+  if (!TL.hostEl) {
+    TL.hostEl = document.createElement('div');
+    TL.hostEl.style.cssText = 'position:fixed;left:-9999px;top:0;width:16px;height:16px;opacity:0.01;pointer-events:none;overflow:hidden;';
+    document.body.appendChild(TL.hostEl);
+  }
+  return TL.hostEl;
+}
 function getTotalTimelineMs() { return APP_STATE.edl.reduce((a, s) => a + Math.max(0, s.outMs - s.inMs), 0); }
 function getSceneTimelineStartMs(idx) { let sum = 0; for (let i = 0; i < idx; i++) sum += Math.max(0, APP_STATE.edl[i].outMs - APP_STATE.edl[i].inMs); return sum; }
 function findSceneAtMs(ms) {
@@ -1346,13 +1276,22 @@ function findSceneAtMs(ms) {
   return null;
 }
 async function prepareTimelinePreview() {
+  const host = ensureTlHost();
   for (const v of APP_STATE.rawVideos) {
     if (!TL.videoPool.has(v.id)) {
-      const el = document.createElement('video'); el.playsInline = true; el.preload = 'auto'; el.muted = true; el.src = v.url;
-      TL.videoPool.set(v.id, el); await new Promise(r => { el.onloadeddata = r; el.onerror = r; setTimeout(r, 800); });
+      const el = document.createElement('video');
+      el.playsInline = true; el.muted = true; el.preload = 'auto';
+      el.setAttribute('playsinline', ''); el.setAttribute('muted', '');
+      el.src = v.url;
+      host.appendChild(el);
+      el.load();
+      TL.videoPool.set(v.id, el);
+      await new Promise(r => { el.onloadeddata = r; el.onerror = r; setTimeout(r, 2200); });
+      try { await el.play(); el.pause(); } catch {}
     }
   }
-  $('#timelineScrubber').max = Math.max(100, getTotalTimelineMs()); $('#previewHint').style.display = APP_STATE.edl.length ? 'none' : 'flex';
+  $('#timelineScrubber').max = Math.max(100, getTotalTimelineMs());
+  $('#previewHint').style.display = APP_STATE.edl.length ? 'none' : 'flex';
   await seekTimelineMs(0);
 }
 async function seekTimelineMs(ms) {
@@ -1360,10 +1299,12 @@ async function seekTimelineMs(ms) {
   const hit = findSceneAtMs(TL.currentMs); if (!hit) return;
   const vid = TL.videoPool.get(hit.scene.fileId);
   if (vid) {
-    const sec = (hit.scene.inMs + hit.offsetMs) / 1000;
-    if (Math.abs(vid.currentTime - sec) > 0.06) {
+    const speed = Number(hit.scene.speed) || 1;
+    const sec = clamp((hit.scene.inMs + hit.offsetMs * speed) / 1000, 0.02, Math.max(0.05, (vid.duration || 60) - 0.03));
+    if (Math.abs(vid.currentTime - sec) > 0.05 || vid.readyState < 2) {
       TL.isSeeking = true; vid.currentTime = sec;
-      await new Promise(r => { const d = () => { vid.removeEventListener('seeked', d); TL.isSeeking = false; r(); }; vid.addEventListener('seeked', d); setTimeout(d, 250); });
+      await new Promise(r => { const d = () => { vid.removeEventListener('seeked', d); TL.isSeeking = false; r(); }; vid.addEventListener('seeked', d); setTimeout(d, 1200); });
+      await new Promise(r => requestAnimationFrame(() => r()));
     }
   }
   TL.activeSceneIdx = hit.idx; updateHud(hit.scene);
@@ -1385,11 +1326,14 @@ function renderFrameToCanvas(cvs, hit, drawSafeOverlay = false, tMs = 0, useExpo
   const ready = src && (src instanceof HTMLCanvasElement ? src.width > 0 : src.readyState >= 2);
   if (ready) {
     const vw = src.videoWidth || src.width || 1080, vh = src.videoHeight || src.height || 1920;
+    ctx.save();
+    if (hit.scene.flipH) { ctx.translate(W, 0); ctx.scale(-1, 1); }
     if (vw > vh) {
       ctx.save(); ctx.filter = `blur(${Math.round(28 * scale)}px) brightness(0.45)`;
       const bs = Math.max(W / vw, H / vh); ctx.drawImage(src, (W - vw * bs) / 2, (H - vh * bs) / 2, vw * bs, vh * bs); ctx.restore();
     }
     const fs = Math.min(W / vw, H / vh); ctx.drawImage(src, (W - vw * fs) / 2, (H - vh * fs) / 2, vw * fs, vh * fs);
+    ctx.restore();
   }
   const bubbles = Array.from(APP_STATE.mountedBubbles.values()).sort((a, b) => (GPU_STAGE_ORDER[a.meta.gpuStage] || 5) - (GPU_STAGE_ORDER[b.meta.gpuStage] || 5));
   for (const b of bubbles) { for (const fn of b.gpuPasses) { try { fn(ctx, { width: W, height: H, scale, timelineMs: tMs, scene: hit.scene, offsetMs: hit.offsetMs, safeBox: DUAL_SAFE_BOX }); } catch {} } }
@@ -1406,19 +1350,46 @@ function renderFrameToCanvas(cvs, hit, drawSafeOverlay = false, tMs = 0, useExpo
 }
 
 function drawClampedText(ctx, text, W, scale, baseY, startPx, fillClr, strokeClr, isHookBox) {
-  ctx.save(); const maxW = DUAL_SAFE_BOX.maxWidth * scale, cx = ((DUAL_SAFE_BOX.xMin + DUAL_SAFE_BOX.xMax) / 2) * scale;
+  ctx.save();
+  const maxW = DUAL_SAFE_BOX.maxWidth * scale, cx = ((DUAL_SAFE_BOX.xMin + DUAL_SAFE_BOX.xMax) / 2) * scale;
+  const segs = parseColorSegments(text, fillClr, '#FFE600');
+  const words = [];
+  segs.forEach(sg => {
+    sg.text.split(/(\s+)/).forEach(part => {
+      if (!part) return;
+      if (/^\s+$/.test(part)) words.push({ w: ' ', color: sg.color, space: true });
+      else words.push({ w: part, color: sg.color, space: false });
+    });
+  });
+
   let fontPx = startPx, lines = [];
-  for (let t = 0; t < 5; t++) {
-    ctx.font = `900 ${Math.round(fontPx)}px "Montserrat","Be Vietnam Pro",sans-serif`; lines = []; let ln = '';
-    for (const w of text.split(/\s+/)) { const test = ln ? ln + ' ' + w : w; if (ctx.measureText(test).width > maxW && ln) { lines.push(ln); ln = w; } else ln = test; }
-    if (ln) lines.push(ln); if (lines.length <= 2) break; fontPx *= 0.86;
+  for (let t = 0; t < 6; t++) {
+    ctx.font = `900 ${Math.round(fontPx)}px "Montserrat","Be Vietnam Pro",sans-serif`;
+    lines = []; let cur = [], curW = 0;
+    for (const item of words) {
+      if (item.space && !cur.length) continue;
+      const iw = ctx.measureText(item.w).width;
+      if (!item.space && curW + iw > maxW && cur.length) {
+        if (cur[cur.length - 1]?.space) cur.pop();
+        lines.push(cur); cur = [item]; curW = iw;
+      } else { cur.push(item); curW += iw; }
+    }
+    if (cur.length) { if (cur[cur.length - 1]?.space) cur.pop(); lines.push(cur); }
+    if (lines.length <= 2) break; fontPx *= 0.86;
   }
-  ctx.textAlign = 'center'; const lh = fontPx * 1.24;
-  lines.slice(0, 3).forEach((ln, i) => {
+
+  ctx.textAlign = 'left'; const lh = fontPx * 1.24;
+  lines.slice(0, 3).forEach((lineItems, i) => {
+    const lineStr = lineItems.map(x => x.w).join('');
+    const lineW = ctx.measureText(lineStr).width;
     const y = clamp(baseY + i * lh, DUAL_SAFE_BOX.yMin * scale + 30 * scale, DUAL_SAFE_BOX.yMax * scale - 20 * scale);
-    if (isHookBox) { const tw = Math.min(maxW, ctx.measureText(ln).width + 24 * scale); ctx.fillStyle = 'rgba(15,23,42,0.82)'; ctx.fillRect(cx - tw / 2, y - fontPx * 0.85, tw, fontPx * 1.12); }
-    ctx.lineWidth = Math.max(3, fontPx * 0.16); ctx.strokeStyle = strokeClr; ctx.strokeText(ln, cx, y);
-    ctx.fillStyle = fillClr; ctx.fillText(ln, cx, y);
+    if (isHookBox) { const tw = Math.min(maxW, lineW + 24 * scale); ctx.fillStyle = 'rgba(15,23,42,0.82)'; ctx.fillRect(cx - tw / 2, y - fontPx * 0.85, tw, fontPx * 1.12); }
+    let x = clamp(cx - lineW / 2, DUAL_SAFE_BOX.xMin * scale, DUAL_SAFE_BOX.xMax * scale - lineW);
+    ctx.lineWidth = Math.max(3, fontPx * 0.16); ctx.strokeStyle = strokeClr;
+    for (const item of lineItems) {
+      if (!item.space) { ctx.strokeText(item.w, x, y); ctx.fillStyle = item.color; ctx.fillText(item.w, x, y); }
+      x += ctx.measureText(item.w).width;
+    }
   });
   ctx.restore();
 }
@@ -1434,7 +1405,7 @@ async function toggleTimelinePlay(forceStop = false) {
   TL.playing = true; TL.lastTickTs = performance.now(); $('#btnPlayTimeline').textContent = '⏸ Dừng';
   stopMusicPreview();
   if (APP_STATE.selectedMusicUrl) {
-    if (!TL.musicEl) { TL.musicEl = new Audio(); }
+    if (!TL.musicEl) TL.musicEl = new Audio();
     TL.musicEl.loop = $('#selLoopMode').value !== 'fade_out';
     if (TL.musicEl.src !== APP_STATE.selectedMusicUrl) TL.musicEl.src = APP_STATE.selectedMusicUrl;
     TL.musicEl.volume = 0.25; TL.musicEl.currentTime = APP_STATE.trimStartSec; TL.musicEl.play().catch(() => {});
@@ -1446,12 +1417,12 @@ async function toggleTimelinePlay(forceStop = false) {
     if (TL.currentMs >= getTotalTimelineMs()) { TL.currentMs = getTotalTimelineMs(); drawTimelineFrame(); toggleTimelinePlay(true); return; }
     const hit = findSceneAtMs(TL.currentMs);
     if (hit) {
-      const vid = TL.videoPool.get(hit.scene.fileId);
+      const vid = TL.videoPool.get(hit.scene.fileId), spd = Number(hit.scene.speed) || 1;
       if (hit.idx !== TL.activeSceneIdx) {
         for (const [fid, el] of TL.videoPool) if (fid !== hit.scene.fileId) el.pause();
         TL.activeSceneIdx = hit.idx;
-        if (vid) { TL.isSeeking = true; vid.currentTime = (hit.scene.inMs + hit.offsetMs) / 1000; vid.onseeked = () => { TL.isSeeking = false; }; vid.play().catch(() => {}); }
-      } else if (vid && vid.paused && !TL.isSeeking) vid.play().catch(() => {});
+        if (vid) { vid.playbackRate = spd; TL.isSeeking = true; vid.currentTime = (hit.scene.inMs + hit.offsetMs * spd) / 1000; vid.onseeked = () => { TL.isSeeking = false; }; vid.play().catch(() => {}); }
+      } else if (vid && vid.paused && !TL.isSeeking) { vid.playbackRate = spd; vid.play().catch(() => {}); }
       updateHud(hit.scene); drawTimelineFrame();
     }
     TL.rafId = requestAnimationFrame(loop);
@@ -1499,8 +1470,8 @@ async function startExport1080p() {
       let doneF = 0;
       for (let sIdx = 0; sIdx < APP_STATE.edl.length; sIdx++) {
         const list = bins[sIdx]; if (!list.length) continue;
-        const sc = APP_STATE.edl[sIdx], rv = APP_STATE.rawVideos.find(v => v.id === sc.fileId), sink = sinkMap.get(sc.fileId);
-        const tArr = list.map(item => clamp((sc.inMs + item.hit.offsetMs) / 1000, 0.02, Math.max(0.03, (rv?.durationMs || 5000) / 1000 - 0.03)));
+        const sc = APP_STATE.edl[sIdx], rv = APP_STATE.rawVideos.find(v => v.id === sc.fileId), sink = sinkMap.get(sc.fileId), spd = Number(sc.speed) || 1;
+        const tArr = list.map(item => clamp((sc.inMs + item.hit.offsetMs * spd) / 1000, 0.02, Math.max(0.03, (rv?.durationMs || 5000) / 1000 - 0.03)));
         const iter = sink?.samplesAtTimestamps ? sink.samplesAtTimestamps(tArr)[Symbol.asyncIterator]() : null;
         try {
           for (let k = 0; k < list.length; k++) {
@@ -1556,7 +1527,7 @@ async function buildOfflineMixedAudio(durSec) {
 }
 
 /* ============================================================================
-   KHO BẢN VÁ: 1 SKILL MẪU + ĐỒNG BỘ + LẮP TẤT CẢ + PHÂN BIỆT SKILL VS LUẬT
+   KHO BẢN VÁ: 1 SKILL MẪU + LƯU TẠM BỘ NHỚ MÁY + TỰ LẮP LẠI KHI REFRESH
    ============================================================================ */
 function installOneStarterSkill() {
   APP_STATE.skillsCatalog = [{
@@ -1622,6 +1593,7 @@ async function mountBubbleSkill(sk, targetScene = 'Toàn bài') {
     if (typeof mod.mount === 'function') await mod.mount(bCtx);
     APP_STATE.mountedBubbles.set(sk.id, bData);
     $('#mountedCountBadge').textContent = `Đang lắp: ${APP_STATE.mountedBubbles.size}`;
+    saveMountedIdsLocal();
     renderSkillVault();
     if (!TL.playing) drawTimelineFrame();
     emitLog('SKILL', `Đã lắp bản vá [${sk.name}].`);
@@ -1632,6 +1604,7 @@ function popBubbleSkill(id) {
   b.controller.abort(); b.registeredControlIds.forEach(unregisterHubControl); b.card.remove();
   APP_STATE.mountedBubbles.delete(id);
   $('#mountedCountBadge').textContent = `Đang lắp: ${APP_STATE.mountedBubbles.size}`;
+  saveMountedIdsLocal();
   renderSkillVault();
   if (!TL.playing) drawTimelineFrame();
 }
@@ -1693,8 +1666,9 @@ async function syncFromSheet() {
       if (kd.data?.teachingRules) APP_STATE.customRules = kd.data.teachingRules;
     } catch {}
     APP_STATE.musicList = data.music || []; APP_STATE.samplesVault = data.samples || [];
+    await saveSkillsCacheLocal();
     renderSkillVault(); renderRulesVault(); renderSkillSuggestions(); renderMusicList(); renderSavedSamples();
-    $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">✅ Đồng bộ xong: ${APP_STATE.skillsCatalog.length} Bản vá, ${APP_STATE.customRules.length} Luật, ${APP_STATE.musicList.length} Nhạc!</span>`;
+    $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">✅ Đồng bộ & lưu máy xong: ${APP_STATE.skillsCatalog.length} Bản vá, ${APP_STATE.customRules.length} Luật!</span>`;
     emitLog('SHEET', `Đồng bộ xong: ${APP_STATE.skillsCatalog.length} Skill, ${APP_STATE.customRules.length} Luật, ${APP_STATE.musicList.length} Nhạc, ${APP_STATE.samplesVault.length} Mẫu.`);
   } catch (e) { emitLog('ERR', e.message); }
 }
@@ -1704,10 +1678,21 @@ function renderSkillVault() {
   for (const s of APP_STATE.skillsCatalog) {
     const isMounted = APP_STATE.mountedBubbles.has(s.id);
     const d = document.createElement('div'); d.className = 'list-item';
-    d.innerHTML = `<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b>${esc(s.name)}</b> <span class="stage-pill">${esc(s.gpuStage)}</span></span><button type="button" class="btn btn-sm ${isMounted ? 'btn-green' : 'btn-blue'}">${isMounted ? '✅ Đang chạy' : '+ Lắp'}</button>`;
-    d.querySelector('button').onclick = async () => {
+    d.innerHTML = `<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b>${esc(s.name)}</b> <span class="stage-pill">${esc(s.gpuStage)}</span></span>
+      <div style="display:flex;gap:4px;flex-shrink:0;">
+        <button type="button" class="btn btn-sm ${isMounted ? 'btn-green' : 'btn-blue'} sk-m">${isMounted ? '✅ Đang chạy' : '+ Lắp'}</button>
+        ${s.id !== 'starter_hook_sub_v1' ? '<button type="button" class="btn btn-sm btn-red sk-d">✕</button>' : ''}
+      </div>`;
+    d.querySelector('.sk-m').onclick = async () => {
       if (APP_STATE.mountedBubbles.has(s.id)) { switchTab('tab4'); return; }
       switchTab('tab4'); await mountBubbleSkill(s, 'Cảnh 1');
+    };
+    const delBtn = d.querySelector('.sk-d');
+    if (delBtn) delBtn.onclick = async () => {
+      if (!confirm(`Xóa bản vá "${s.name}" khỏi bộ nhớ máy?`)) return;
+      if (APP_STATE.mountedBubbles.has(s.id)) popBubbleSkill(s.id);
+      APP_STATE.skillsCatalog = APP_STATE.skillsCatalog.filter(x => x.id !== s.id);
+      await saveSkillsCacheLocal(); renderSkillVault(); renderSkillSuggestions();
     };
     b.appendChild(d);
   }
@@ -1744,29 +1729,20 @@ function renderMusicList() {
     const durTxt = m.durationMs ? ` (${(m.durationMs / 1000).toFixed(1)}s)` : '';
     const d = document.createElement('div'); d.className = 'list-item';
     d.innerHTML = `<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎵 ${esc(m.title)}${durTxt}</span>
-      <div style="display:flex;gap:4px;flex-shrink:0;">
-        <button type="button" class="btn btn-sm btn-blue use-m">Dùng</button>
-        <button type="button" class="btn btn-sm btn-red del-m">✕</button>
-      </div>`;
+      <div style="display:flex;gap:4px;flex-shrink:0;"><button type="button" class="btn btn-sm btn-blue use-m">Dùng</button><button type="button" class="btn btn-sm btn-red del-m">✕</button></div>`;
     d.querySelector('.use-m').onclick = async () => {
       try {
-        const editMeta = getMusicEditMeta(m);
-        let opfsFile = null;
+        const editMeta = getMusicEditMeta(m); let opfsFile = null;
         if (m.id) try { opfsFile = await readOpfsFile('music_vault_edited', `${m.id}.wav`); } catch {}
         if (!opfsFile && editMeta?.id) try { opfsFile = await readOpfsFile('music_vault_edited', `${editMeta.id}.wav`); } catch {}
         if (opfsFile) {
           $('#selTargetDuration').value = 'music'; $('#customTargetSecWrap').style.display = 'none';
-          const buf = await decodeBlobToAudioBuffer(opfsFile);
-          await applyDecodedAudioBuffer(buf, m.title);
-          emitLog('OPFS', `✅ Đã nạp ĐÚNG bản nhạc đã chỉnh "${m.title}" (${buf.duration.toFixed(1)}s)!`);
-          return;
+          const buf = await decodeBlobToAudioBuffer(opfsFile); await applyDecodedAudioBuffer(buf, m.title);
+          emitLog('OPFS', `✅ Đã nạp ĐÚNG bản nhạc đã chỉnh "${m.title}" (${buf.duration.toFixed(1)}s)!`); return;
         }
         if (!m.tiktokUrl) return emitLog('ERR', 'Bài này chưa có link nguồn và chưa có bản lưu trên máy.');
         let preset = editMeta || null;
-        if (!preset && (m.bestStartMs > 0 || m.durationMs > 0)) {
-          const s = (m.bestStartMs || 0) / 1000, t = (m.durationMs || 0) / 1000;
-          preset = { trimStartSec: s, trimEndSec: s + t, targetVal: 'custom', targetSec: t, loopMode: 'crossfade_05' };
-        }
+        if (!preset && (m.bestStartMs > 0 || m.durationMs > 0)) { const s = (m.bestStartMs || 0) / 1000, t = (m.durationMs || 0) / 1000; preset = { trimStartSec: s, trimEndSec: s + t, targetVal: 'custom', targetSec: t, loopMode: 'crossfade_05' }; }
         await loadAudioFromSocialUrl(m.tiktokUrl, m.title, preset);
       } catch (e) { emitLog('ERR', e.message); }
     };
@@ -1774,8 +1750,7 @@ function renderMusicList() {
       if (!confirm(`Xóa "${m.title}" khỏi Kho Nhạc Tủ?`)) return;
       const dedupeKey = `${(m.title || '').trim().toLowerCase()}|${(m.tiktokUrl || '').trim()}|${m.bestStartMs || 0}|${m.durationMs || 0}`;
       if (m.id) { addDeletedMusicId(m.id); await removeOpfsFile('music_vault_edited', `${m.id}.wav`); }
-      addDeletedMusicId(dedupeKey);
-      APP_STATE.musicList = APP_STATE.musicList.filter(x => x !== m && x.id !== m.id);
+      addDeletedMusicId(dedupeKey); APP_STATE.musicList = APP_STATE.musicList.filter(x => x !== m && x.id !== m.id);
       renderMusicList(); emitLog('SHEET', `Đã xóa "${m.title}" khỏi tủ nhạc.`);
       if (APP_STATE.config.gasUrl) callAppsScript({ action: 'delete_music', id: m.id, tiktokUrl: m.tiktokUrl, title: m.title }).catch(() => {});
     };
@@ -1821,6 +1796,7 @@ function renderEdlTable() {
   const tb = $('#edlTableBody'); if (!APP_STATE.edl.length) { tb.innerHTML = '<tr><td colspan="3" class="muted">Chưa có Cảnh Thô.</td></tr>'; return; }
   tb.innerHTML = '';
   APP_STATE.edl.forEach((r, idx) => {
+    r.subtitle = sanitizeSubTags(r.subtitle);
     const tr = document.createElement('tr');
     tr.innerHTML = `<td style="cursor:pointer;color:#93c5fd;"><b>${esc(r.sceneId)}</b></td><td>${esc(r.fileName)}<br><span class="muted">${(r.inMs/1000).toFixed(2)}s→${(r.outMs/1000).toFixed(2)}s</span></td><td><div contenteditable="true" style="outline:none;border-bottom:1px dashed #334155;">${esc(r.subtitle)}</div></td>`;
     tr.firstElementChild.onclick = () => seekTimelineMs(getSceneTimelineStartMs(idx));
@@ -1849,7 +1825,9 @@ function syncConfigFromInputs() {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-  await initOpfs(); loadSavedConfig(); installOneStarterSkill(); renderSavedClips(); renderMusicList();
+  await initOpfs(); loadSavedConfig(); installOneStarterSkill();
+  await restoreSkillsCacheLocal();
+  renderSavedClips(); renderMusicList();
   $$('[data-ai-id]').forEach(el => registerHubControl(el.dataset.aiId, el.dataset.aiDesc || el.textContent.trim(), el));
   const hasWebGPU = 'gpu' in navigator && !!(await navigator.gpu.requestAdapter().catch(() => null));
   $('#hwStrip').innerHTML = [
@@ -1859,6 +1837,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   ].join('');
 
   await restoreProjectCheckpoint();
+  await autoRemountSavedSkills();
 
   $('#btnSettings').onclick = () => { $('#settingsDrawer').classList.toggle('open'); $('#btnSettings').classList.toggle('active'); };
   $('#btnAiLive').onclick = async () => {
@@ -1866,11 +1845,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     catch { emitLog('ERR', 'Chưa tìm thấy file lamvideo/keo-assistant.js.'); }
   };
   $('#btnNewProject').onclick = async () => {
-    if (!confirm('Xóa dự án tạm để làm bài mới?')) return;
+    if (!confirm('Xóa dự án tạm để làm bài mới? (Vẫn giữ nguyên Bản Vá đã lưu)')) return;
     await toggleTimelinePlay(true); stopMusicPreview();
     APP_STATE.rawVideos = []; APP_STATE.diagnostics = []; APP_STATE.edl = []; APP_STATE.gapReports = []; APP_STATE.spriteDataUrl = '';
-    TL.videoPool.clear(); Array.from(APP_STATE.mountedBubbles.keys()).forEach(popBubbleSkill);
-    if (opfsRoot) { try { await opfsRoot.removeEntry('raw', { recursive: true }); } catch {} try { await opfsRoot.removeEntry('state', { recursive: true }); } catch {} await updateOpfsUsage(); }
+    TL.videoPool.clear();
+    if (opfsRoot) { try { await opfsRoot.removeEntry('raw', { recursive: true }); } catch {} await removeOpfsFile('state', 'checkpoint.json'); await updateOpfsUsage(); }
     $('#spritePreviewImg').style.display = 'none';
     renderRawVideos(); renderDiagnostics(); renderEdlTable(); renderGapReports();
   };
@@ -1895,92 +1874,54 @@ window.addEventListener('DOMContentLoaded', async () => {
   $('#btnDiagnoseRaw').onclick = diagnoseRawVideos;
   $('#btnRunAiAtoZ').onclick = runAiDirectorAtoZ;
 
-  // Tab 2: Lấy nhạc TikTok chuẩn 12s + Trimmer cây trắng + Lặp mượt + Lưu đúng đoạn + Ẩn
   $('#btnFetchMusicLink').onclick = async () => {
     const url = $('#inpMusicUrl').value.trim(); if (!url) return emitLog('ERR', 'Chưa dán link.');
     $('#btnFetchMusicLink').disabled = true; $('#btnFetchMusicLink').textContent = '⏳...';
-    try {
-      $('#selTargetDuration').value = 'music'; $('#customTargetSecWrap').style.display = 'none';
-      await loadAudioFromSocialUrl(url);
-    } catch (e) { emitLog('ERR', 'Lỗi lấy âm thanh: ' + e.message); }
+    try { $('#selTargetDuration').value = 'music'; $('#customTargetSecWrap').style.display = 'none'; await loadAudioFromSocialUrl(url); }
+    catch (e) { emitLog('ERR', 'Lỗi lấy âm thanh: ' + e.message); }
     finally { $('#btnFetchMusicLink').disabled = false; $('#btnFetchMusicLink').textContent = '⚡ Lấy Nhạc'; }
   };
-
   $('#btnSaveMusicSheet').onclick = async () => {
     if (savingMusicSheetLock) return;
     if (!APP_STATE.musicBuffer || !MUSIC_SRC.origBuf) return emitLog('ERR', 'Chưa có âm thanh để lưu.');
     const url = $('#inpMusicUrl').value.trim(), clipSpan = Math.max(0.2, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart);
     const isTrimmed = MUSIC_SRC.origTrimStart > 0.15 || MUSIC_SRC.origTrimEnd < MUSIC_SRC.origBuf.duration - 0.15;
     const baseTitle = (MUSIC_SRC.origTitle || 'Nhạc đã chỉnh').replace(/\s*\[(?:✂️|🔁)[^\]]+\]$/, '').trim();
-    let tag = '';
-    if (MUSIC_SRC.activeIsExtended) tag = ` [🔁${clipSpan.toFixed(1)}→${MUSIC_SRC.activeTotalSec.toFixed(0)}s]`;
-    else if (isTrimmed) tag = ` [✂️${MUSIC_SRC.origTrimStart.toFixed(1)}-${MUSIC_SRC.origTrimEnd.toFixed(1)}s]`;
+    let tag = ''; if (MUSIC_SRC.activeIsExtended) tag = ` [🔁${clipSpan.toFixed(1)}→${MUSIC_SRC.activeTotalSec.toFixed(0)}s]`; else if (isTrimmed) tag = ` [✂️${MUSIC_SRC.origTrimStart.toFixed(1)}-${MUSIC_SRC.origTrimEnd.toFixed(1)}s]`;
     const editedTitle = `${baseTitle}${tag}`, musId = 'mus_' + Date.now();
     const editMeta = { id: musId, title: editedTitle, tiktokUrl: url, trimStartSec: MUSIC_SRC.origTrimStart, trimEndSec: MUSIC_SRC.origTrimEnd, targetVal: $('#selTargetDuration').value, targetSec: getChosenTargetSec(), loopMode: $('#selLoopMode').value, editedDurSec: MUSIC_SRC.activeTotalSec };
-
     savingMusicSheetLock = true; $('#btnSaveMusicSheet').disabled = true;
     try {
       await writeOpfsFile('music_vault_edited', `${musId}.wav`, audioBufferToWavBlob(APP_STATE.musicBuffer, APP_STATE.trimStartSec, APP_STATE.trimEndSec));
       saveMusicEditMeta(musId, editedTitle, editMeta);
       const item = { id: musId, title: editedTitle, tiktokUrl: url, bestStartMs: Math.round(MUSIC_SRC.origTrimStart * 1000), durationMs: Math.round(MUSIC_SRC.activeTotalSec * 1000) };
-      if (APP_STATE.config.gasUrl) {
-        const r = await callAppsScript({ action: 'upsert_music', music: item });
-        APP_STATE.musicList = r.music || [item, ...APP_STATE.musicList];
-        emitLog('SHEET', `✅ Đã lưu ĐÚNG đoạn đã chỉnh "${editedTitle}" (${MUSIC_SRC.activeTotalSec.toFixed(1)}s) lên Kho 100 & OPFS!`);
-      } else {
-        APP_STATE.musicList = [item, ...APP_STATE.musicList];
-        emitLog('OPFS', `✅ Đã lưu ĐÚNG đoạn đã chỉnh "${editedTitle}" (${MUSIC_SRC.activeTotalSec.toFixed(1)}s) trên máy!`);
-      }
+      if (APP_STATE.config.gasUrl) { const r = await callAppsScript({ action: 'upsert_music', music: item }); APP_STATE.musicList = r.music || [item, ...APP_STATE.musicList]; emitLog('SHEET', `✅ Đã lưu ĐÚNG đoạn đã chỉnh "${editedTitle}" (${MUSIC_SRC.activeTotalSec.toFixed(1)}s) lên Kho 100 & OPFS!`); }
+      else { APP_STATE.musicList = [item, ...APP_STATE.musicList]; emitLog('OPFS', `✅ Đã lưu ĐÚNG đoạn đã chỉnh "${editedTitle}" (${MUSIC_SRC.activeTotalSec.toFixed(1)}s) trên máy!`); }
       renderMusicList();
     } catch (e) { emitLog('ERR', e.message); }
     finally { savingMusicSheetLock = false; $('#btnSaveMusicSheet').disabled = false; }
   };
-
-  $('#inpMusicFile').onchange = async (e) => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try {
-      $('#selTargetDuration').value = 'music'; $('#customTargetSecWrap').style.display = 'none';
-      await applyDecodedAudioBuffer(await decodeBlobToAudioBuffer(f), f.name);
-    } catch (err) { emitLog('ERR', `Không giải mã được âm thanh (${err.message}).`); }
-  };
-
-  $('#btnPreviewMusic').onclick = () => {
-    if (isMusicPreviewing) stopMusicPreview();
-    else {
-      const minT = MUSIC_SRC.activeIsExtended ? 0 : MUSIC_SRC.origTrimStart, maxT = MUSIC_SRC.activeIsExtended ? MUSIC_SRC.activeTotalSec : MUSIC_SRC.origTrimEnd;
-      startMusicPreviewAt((MUSIC_SRC.playheadSec >= minT && MUSIC_SRC.playheadSec < maxT - 0.1) ? MUSIC_SRC.playheadSec : minT);
-    }
-  };
-
+  $('#inpMusicFile').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { $('#selTargetDuration').value = 'music'; $('#customTargetSecWrap').style.display = 'none'; await applyDecodedAudioBuffer(await decodeBlobToAudioBuffer(f), f.name); } catch (err) { emitLog('ERR', `Không giải mã được âm thanh (${err.message}).`); } };
+  $('#btnPreviewMusic').onclick = () => { if (isMusicPreviewing) stopMusicPreview(); else { const minT = MUSIC_SRC.activeIsExtended ? 0 : MUSIC_SRC.origTrimStart, maxT = MUSIC_SRC.activeIsExtended ? MUSIC_SRC.activeTotalSec : MUSIC_SRC.origTrimEnd; startMusicPreviewAt((MUSIC_SRC.playheadSec >= minT && MUSIC_SRC.playheadSec < maxT - 0.1) ? MUSIC_SRC.playheadSec : minT); } };
   $('#btnBestDrop').onclick = async () => {
     if (!MUSIC_SRC.origBuf) return;
     const d = MUSIC_SRC.origBuf.duration, pks = MUSIC_SRC.origPeaks, winDur = Math.min(d, 20);
     if (pks.length && d > 6) {
-      const winBins = Math.max(1, Math.round((winDur / d) * pks.length));
-      let bestI = 0, bestSum = -1;
+      const winBins = Math.max(1, Math.round((winDur / d) * pks.length)); let bestI = 0, bestSum = -1;
       for (let i = 0; i <= pks.length - winBins; i++) { let s = 0; for (let j = i; j < i + winBins; j++) s += pks[j]; if (s > bestSum) { bestSum = s; bestI = i; } }
-      MUSIC_SRC.origTrimStart = Number(((bestI / pks.length) * d).toFixed(1));
-      MUSIC_SRC.origTrimEnd = Number(Math.min(d, MUSIC_SRC.origTrimStart + winDur).toFixed(1));
+      MUSIC_SRC.origTrimStart = Number(((bestI / pks.length) * d).toFixed(1)); MUSIC_SRC.origTrimEnd = Number(Math.min(d, MUSIC_SRC.origTrimStart + winDur).toFixed(1));
     } else { MUSIC_SRC.origTrimStart = 0; MUSIC_SRC.origTrimEnd = Number(d.toFixed(1)); }
     MUSIC_SRC.playheadSec = MUSIC_SRC.activeIsExtended ? 0 : MUSIC_SRC.origTrimStart;
     await rebuildActiveAudioFromSource(false); startMusicPreviewAt(MUSIC_SRC.playheadSec);
   };
-
   const wc = $('#waveCanvas'); let wDrag = '', wX = 0, wT0 = 0, wT1 = 0;
   const clientXToSec = (cx) => { const r = wc.getBoundingClientRect(), d = Math.max(0.1, MUSIC_SRC.origBuf?.duration || 1); return clamp(((cx - r.left) / Math.max(1, r.width)) * d, 0, d); };
   wc.addEventListener('pointerdown', (e) => {
     if (!MUSIC_SRC.origBuf) return;
     const r = wc.getBoundingClientRect(), d = Math.max(0.1, MUSIC_SRC.origBuf.duration), x = ((e.clientX - r.left) / Math.max(1, r.width)) * wc.width;
     const xS = (MUSIC_SRC.origTrimStart / d) * wc.width, xE = (MUSIC_SRC.origTrimEnd / d) * wc.width;
-    if (Math.abs(x - xS) <= 26) { wDrag = 'start'; stopMusicPreview(); }
-    else if (Math.abs(x - xE) <= 26) { wDrag = 'end'; stopMusicPreview(); }
-    else {
-      wDrag = 'playhead';
-      const tw = clamp(clientXToSec(e.clientX), MUSIC_SRC.origTrimStart, MUSIC_SRC.origTrimEnd);
-      MUSIC_SRC.playheadSec = MUSIC_SRC.activeIsExtended ? (tw - MUSIC_SRC.origTrimStart) : tw;
-      if (isMusicPreviewing) musicPreviewEl.currentTime = MUSIC_SRC.playheadSec;
-      drawMusicWaveform();
-    }
+    if (Math.abs(x - xS) <= 26) { wDrag = 'start'; stopMusicPreview(); } else if (Math.abs(x - xE) <= 26) { wDrag = 'end'; stopMusicPreview(); }
+    else { wDrag = 'playhead'; const tw = clamp(clientXToSec(e.clientX), MUSIC_SRC.origTrimStart, MUSIC_SRC.origTrimEnd); MUSIC_SRC.playheadSec = MUSIC_SRC.activeIsExtended ? (tw - MUSIC_SRC.origTrimStart) : tw; if (isMusicPreviewing) musicPreviewEl.currentTime = MUSIC_SRC.playheadSec; drawMusicWaveform(); }
     wX = e.clientX; wT0 = MUSIC_SRC.origTrimStart; wT1 = MUSIC_SRC.origTrimEnd; wc.setPointerCapture?.(e.pointerId);
   });
   wc.addEventListener('pointermove', (e) => {
@@ -1988,20 +1929,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     const r = wc.getBoundingClientRect(), d = MUSIC_SRC.origBuf.duration, dt = ((e.clientX - wX) / Math.max(1, r.width)) * d;
     if (wDrag === 'start') { MUSIC_SRC.origTrimStart = Number(clamp(wT0 + dt, 0, MUSIC_SRC.origTrimEnd - 0.5).toFixed(1)); if (!MUSIC_SRC.activeIsExtended && MUSIC_SRC.playheadSec < MUSIC_SRC.origTrimStart) MUSIC_SRC.playheadSec = MUSIC_SRC.origTrimStart; }
     else if (wDrag === 'end') { MUSIC_SRC.origTrimEnd = Number(clamp(wT1 + dt, MUSIC_SRC.origTrimStart + 0.5, d).toFixed(1)); if (!MUSIC_SRC.activeIsExtended && MUSIC_SRC.playheadSec > MUSIC_SRC.origTrimEnd) MUSIC_SRC.playheadSec = MUSIC_SRC.origTrimEnd; }
-    else if (wDrag === 'playhead') {
-      const tw = clamp(clientXToSec(e.clientX), MUSIC_SRC.origTrimStart, MUSIC_SRC.origTrimEnd);
-      MUSIC_SRC.playheadSec = Number((MUSIC_SRC.activeIsExtended ? (tw - MUSIC_SRC.origTrimStart) : tw).toFixed(2));
-      if (isMusicPreviewing) musicPreviewEl.currentTime = MUSIC_SRC.playheadSec;
-    }
+    else if (wDrag === 'playhead') { const tw = clamp(clientXToSec(e.clientX), MUSIC_SRC.origTrimStart, MUSIC_SRC.origTrimEnd); MUSIC_SRC.playheadSec = Number((MUSIC_SRC.activeIsExtended ? (tw - MUSIC_SRC.origTrimStart) : tw).toFixed(2)); if (isMusicPreviewing) musicPreviewEl.currentTime = MUSIC_SRC.playheadSec; }
     drawMusicWaveform(); updateMusicCollapseSummary();
   });
-  const endWaveDrag = async () => {
-    const m = wDrag; wDrag = '';
-    if ((m === 'start' || m === 'end') && MUSIC_SRC.origBuf) await rebuildActiveAudioFromSource(false);
-    else if (m === 'playhead' && !isMusicPreviewing && MUSIC_SRC.origBuf) startMusicPreviewAt(MUSIC_SRC.playheadSec);
-  };
-  wc.addEventListener('pointerup', endWaveDrag);
-  wc.addEventListener('pointercancel', endWaveDrag);
+  const endWaveDrag = async () => { const m = wDrag; wDrag = ''; if ((m === 'start' || m === 'end') && MUSIC_SRC.origBuf) await rebuildActiveAudioFromSource(false); else if (m === 'playhead' && !isMusicPreviewing && MUSIC_SRC.origBuf) startMusicPreviewAt(MUSIC_SRC.playheadSec); };
+  wc.addEventListener('pointerup', endWaveDrag); wc.addEventListener('pointercancel', endWaveDrag);
 
   async function applyQuickMusicRange(sec) {
     if (!MUSIC_SRC.origBuf) return;
@@ -2011,48 +1943,33 @@ window.addEventListener('DOMContentLoaded', async () => {
     MUSIC_SRC.playheadSec = MUSIC_SRC.activeIsExtended ? 0 : MUSIC_SRC.origTrimStart;
     await rebuildActiveAudioFromSource(false); startMusicPreviewAt(MUSIC_SRC.playheadSec);
   }
-  $('#btnQuick15s').onclick = () => applyQuickMusicRange(15);
-  $('#btnQuick30s').onclick = () => applyQuickMusicRange(30);
-  $('#btnQuickFull').onclick = () => applyQuickMusicRange(9999);
+  $('#btnQuick15s').onclick = () => applyQuickMusicRange(15); $('#btnQuick30s').onclick = () => applyQuickMusicRange(30); $('#btnQuickFull').onclick = () => applyQuickMusicRange(9999);
   $('#btnQuickLast4s').onclick = () => { if (!MUSIC_SRC.origBuf) return; const minT = MUSIC_SRC.activeIsExtended ? 0 : MUSIC_SRC.origTrimStart, maxT = MUSIC_SRC.activeIsExtended ? MUSIC_SRC.activeTotalSec : MUSIC_SRC.origTrimEnd; startMusicPreviewAt(Math.max(minT, maxT - 4)); };
   $('#btnQuickTestSeam').onclick = () => { if (!MUSIC_SRC.origBuf || !MUSIC_SRC.activeIsExtended) return; const cs = Math.max(0.5, MUSIC_SRC.origTrimEnd - MUSIC_SRC.origTrimStart); startMusicPreviewAt(Math.max(0, cs - 2.5)); };
-
-  $('#selTargetDuration').onchange = async () => {
-    $('#customTargetSecWrap').style.display = $('#selTargetDuration').value === 'custom' ? 'flex' : 'none';
-    if ($('#selTargetDuration').value !== 'custom' && MUSIC_SRC.origBuf) { stopMusicPreview(); await rebuildActiveAudioFromSource(true); }
-  };
+  $('#selTargetDuration').onchange = async () => { $('#customTargetSecWrap').style.display = $('#selTargetDuration').value === 'custom' ? 'flex' : 'none'; if ($('#selTargetDuration').value !== 'custom' && MUSIC_SRC.origBuf) { stopMusicPreview(); await rebuildActiveAudioFromSource(true); } };
   $('#selLoopMode').onchange = async () => { if (MUSIC_SRC.origBuf && MUSIC_SRC.activeIsExtended) { stopMusicPreview(); await rebuildActiveAudioFromSource(true); } };
   $('#btnApplyTargetDuration').onclick = async () => { if (!MUSIC_SRC.origBuf) return emitLog('ERR', 'Hãy nạp nhạc trước rồi áp dụng thời lượng!'); stopMusicPreview(); await rebuildActiveAudioFromSource(true); };
-
   $('#btnSaveFavoriteClip').onclick = async () => {
     if (!APP_STATE.musicBuffer || !MUSIC_SRC.origBuf) return emitLog('ERR', 'Chưa có âm thanh để lưu đoạn.');
     const def = MUSIC_SRC.activeIsExtended ? `${MUSIC_SRC.origTitle || 'Đoạn nhạc'} (${MUSIC_SRC.activeTotalSec.toFixed(1)}s đã nối)` : `${MUSIC_SRC.origTitle || 'Đoạn nhạc'} (${MUSIC_SRC.origTrimStart.toFixed(1)}s-${MUSIC_SRC.origTrimEnd.toFixed(1)}s)`;
-    const name = prompt('Đặt tên cho đoạn nhạc thích:', def); if (!name?.trim()) return;
-    const id = 'clip_' + Date.now();
+    const name = prompt('Đặt tên cho đoạn nhạc thích:', def); if (!name?.trim()) return; const id = 'clip_' + Date.now();
     await writeOpfsFile('music_clips', `${id}.wav`, audioBufferToWavBlob(APP_STATE.musicBuffer, APP_STATE.trimStartSec, APP_STATE.trimEndSec));
     const list = loadSavedClips(); list.unshift({ id, title: name.trim(), startSec: APP_STATE.trimStartSec, endSec: APP_STATE.trimEndSec, durSec: MUSIC_SRC.activeTotalSec });
-    saveSavedClipsMeta(list); renderSavedClips();
-    emitLog('OPFS', `✅ Đã lưu ĐÚNG đoạn đã chỉnh "${name.trim()}" (${MUSIC_SRC.activeTotalSec.toFixed(1)}s) vào máy!`);
+    saveSavedClipsMeta(list); renderSavedClips(); emitLog('OPFS', `✅ Đã lưu ĐÚNG đoạn đã chỉnh "${name.trim()}" (${MUSIC_SRC.activeTotalSec.toFixed(1)}s) vào máy!`);
   };
-
   $('#btnDoneHideMusic').onclick = () => { stopMusicPreview(); setMusicCollapsed(true); };
   $('#btnCollapseMusicTop').onclick = () => setMusicCollapsed(!$('#musicCollapseBar').classList.contains('show'));
   $('#btnExpandMusic').onclick = () => setMusicCollapsed(false);
   $('#btnToggleMusicVault').onclick = () => { const b = $('#musicVaultBody'); b.style.display = b.style.display === 'none' ? 'flex' : 'none'; };
 
-  // Tab 2: Video Mẫu (3s liên tục chống đen khung Safari)
   $('#inpSampleFile').onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     await runWithGuard('🎯 Cắt ảnh Video Mẫu (3s liên tục)...', 6, async (progress) => {
-      APP_STATE.sampleFile = f;
-      await writeOpfsFile('sample', 'sample_ref.mp4', f);
-      progress(40, 'Đang giải mã khung hình 3s...');
-      const sp = await extractSpriteSheetFromFile(f, 3);
-      APP_STATE.sampleSpriteDataUrl = sp.dataUrl;
-      APP_STATE._sampleDurSec = sp.durationSec; APP_STATE._sampleFrameCnt = sp.frameCount;
+      APP_STATE.sampleFile = f; await writeOpfsFile('sample', 'sample_ref.mp4', f);
+      progress(40, 'Đang giải mã khung hình 3s...'); const sp = await extractSpriteSheetFromFile(f, 3);
+      APP_STATE.sampleSpriteDataUrl = sp.dataUrl; APP_STATE._sampleDurSec = sp.durationSec; APP_STATE._sampleFrameCnt = sp.frameCount;
       $('#sampleSpriteImg').src = sp.dataUrl; $('#sampleSpriteImg').style.display = 'block';
-      emitLog('OPFS', `✅ Đã nạp Video Mẫu "${f.name}" (${sp.durationSec.toFixed(1)}s) & cắt ${sp.frameCount} ảnh mỗi 3s [${sp.engine}]!`);
-      progress(100, 'Xong!');
+      emitLog('OPFS', `✅ Đã nạp Video Mẫu "${f.name}" (${sp.durationSec.toFixed(1)}s) & cắt ${sp.frameCount} ảnh mỗi 3s [${sp.engine}]!`); progress(100, 'Xong!');
     });
   };
   $('#btnAnalyzeSample').onclick = async () => {
@@ -2060,43 +1977,27 @@ window.addEventListener('DOMContentLoaded', async () => {
     try {
       if (!APP_STATE.sampleSpriteDataUrl && tkUrl) {
         await runWithGuard('🎯 Tải & cắt ảnh Video Mẫu (3s liên tục)...', 8, async (progress) => {
-          emitLog('SHEET', 'Đang tải Video Mẫu từ link TikTok...');
-          const info = await resolveMediaUrlSmart(tkUrl);
-          const blob = await fetchMediaBlobWithCorsFallback(info.videoUrl || info.audioUrl);
-          APP_STATE.sampleFile = blob; await writeOpfsFile('sample', 'sample_ref.mp4', blob);
-          progress(50, 'Đang cắt ảnh mỗi 3s...');
-          const sp = await extractSpriteSheetFromFile(blob, 3);
-          APP_STATE.sampleSpriteDataUrl = sp.dataUrl;
-          APP_STATE._sampleDurSec = sp.durationSec; APP_STATE._sampleFrameCnt = sp.frameCount;
-          $('#sampleSpriteImg').src = sp.dataUrl; $('#sampleSpriteImg').style.display = 'block';
-          progress(100, 'Xong!');
+          emitLog('SHEET', 'Đang tải Video Mẫu từ link TikTok...'); const info = await resolveMediaUrlSmart(tkUrl);
+          const blob = await fetchMediaBlobWithCorsFallback(info.videoUrl || info.audioUrl); APP_STATE.sampleFile = blob; await writeOpfsFile('sample', 'sample_ref.mp4', blob);
+          progress(50, 'Đang cắt ảnh mỗi 3s...'); const sp = await extractSpriteSheetFromFile(blob, 3);
+          APP_STATE.sampleSpriteDataUrl = sp.dataUrl; APP_STATE._sampleDurSec = sp.durationSec; APP_STATE._sampleFrameCnt = sp.frameCount;
+          $('#sampleSpriteImg').src = sp.dataUrl; $('#sampleSpriteImg').style.display = 'block'; progress(100, 'Xong!');
         });
       }
       if (!APP_STATE.sampleSpriteDataUrl) return emitLog('ERR', 'Hãy chọn file .mp4/.mov hoặc dán link TikTok mẫu trước!');
-
       const durInfo = APP_STATE._sampleDurSec ? `${APP_STATE._sampleDurSec.toFixed(1)}s (${APP_STATE._sampleFrameCnt} ảnh mỗi 3s liên tục)` : 'cắt mỗi 3s liên tục';
       let bpText = `📌 Công thức mẫu (${durInfo}): Nhịp cắt ~1.8s/cảnh, Hook nổi đầu video, phụ đề gọn trong SafeBox.`;
       if (APP_STATE.config.apiKeys.length) {
         emitLog('AI', `Đang gửi lưới ${APP_STATE._sampleFrameCnt || ''} ảnh 3s Video Mẫu sang Gemini phân tích...`);
-        const raw = await callGeminiWithRotation([
-          { text: `Phân tích tấm ảnh lưới Video Mẫu 9:16 (${durInfo}): nội dung từng đoạn, nhịp cắt, kiểu Hook (chữ cong/thẳng/giấy xé), màu chữ, vị trí phụ đề, hiệu ứng chuyển cảnh. Trả JSON: {"summary":"...","hookStyle":"...","missingSkill":"..."}` },
-          { inline_data: { mime_type: 'image/jpeg', data: APP_STATE.sampleSpriteDataUrl.split(',')[1] } }
-        ], true);
-        const p = JSON.parse(raw);
-        APP_STATE.sampleBlueprint = p;
-        bpText = `✅ AI Đã học mẫu (${durInfo}): ${p.summary || ''} | Hook: ${p.hookStyle || ''}${p.missingSkill ? ' | ⚠️ Thiếu skill: ' + p.missingSkill : ''}`;
+        const raw = await callGeminiWithRotation([{ text: `Phân tích tấm ảnh lưới Video Mẫu 9:16 (${durInfo}): nội dung từng đoạn, nhịp cắt, kiểu Hook (chữ cong/thẳng/giấy xé), màu chữ, vị trí phụ đề, hiệu ứng chuyển cảnh. Trả JSON: {"summary":"...","hookStyle":"...","missingSkill":"..."}` }, { inline_data: { mime_type: 'image/jpeg', data: APP_STATE.sampleSpriteDataUrl.split(',')[1] } }], true);
+        const p = JSON.parse(raw); APP_STATE.sampleBlueprint = p; bpText = `✅ AI Đã học mẫu (${durInfo}): ${p.summary || ''} | Hook: ${p.hookStyle || ''}${p.missingSkill ? ' | ⚠️ Thiếu skill: ' + p.missingSkill : ''}`;
       } else APP_STATE.sampleBlueprint = { summary: bpText, paceSec: 1.8 };
-      $('#sampleInspectOut').style.display = 'block'; $('#sampleInspectOut').textContent = bpText;
-      emitLog('AI', bpText);
+      $('#sampleInspectOut').style.display = 'block'; $('#sampleInspectOut').textContent = bpText; emitLog('AI', bpText);
     } catch (e) { emitLog('ERR', 'Lỗi phân tích Video Mẫu: ' + e.message); }
   };
 
-  // Tab 3: Đồng bộ + Lắp tất cả + Nạp file .txt/.js
   $('#btnSyncTab3').onclick = async () => {
-    if (!APP_STATE.config.gasUrl) {
-      $('#sheetUploadStatus').innerHTML = `<span style="color:#fca5a5;">⚠️ Bạn CHƯA dán Link Apps Script (.../exec) ở mục ⚙️ API Key & Kho!</span>`;
-      $('#settingsDrawer').classList.add('open'); $('#btnSettings').classList.add('active'); return;
-    }
+    if (!APP_STATE.config.gasUrl) { $('#sheetUploadStatus').innerHTML = `<span style="color:#fca5a5;">⚠️ Bạn CHƯA dán Link Apps Script (.../exec) ở mục ⚙️ API Key & Kho!</span>`; $('#settingsDrawer').classList.add('open'); $('#btnSettings').classList.add('active'); return; }
     $('#btnSyncTab3').disabled = true; $('#btnSyncTab3').textContent = '⏳ Đang đồng bộ...';
     try { await syncFromSheet(); } finally { $('#btnSyncTab3').disabled = false; $('#btnSyncTab3').textContent = '🔄 Đồng Bộ Sheet'; }
   };
@@ -2116,47 +2017,39 @@ window.addEventListener('DOMContentLoaded', async () => {
     const text = (await f.text()).trim(); e.target.value = '';
     const isSkillCode = /export\s+(async\s+)?function\s+mount\s*\(/.test(text) || /BUBBLE_META/.test(text);
 
-    if (!APP_STATE.config.gasUrl) {
-      $('#sheetUploadStatus').innerHTML = `<span style="color:#fca5a5;">⚠️ Bạn CHƯA dán Link Apps Script (.../exec) ở mục ⚙️ API Key & Kho → Mới nạp trên máy, CHƯA ghi lên Sheet!</span>`;
-      emitLog('ERR', 'Chưa có Link Apps Script (.../exec) nên không thể tự lưu lên Google Sheet!');
-    }
-
     if (isSkillCode) {
       let meta = { id: f.name.replace(/\.(txt|js)$/i, ''), name: f.name, gpuStage: 'overlay_text', keywords: f.name };
       try { const m = text.match(/export\s+const\s+BUBBLE_META\s*=\s*(\{[\s\S]*?\})/); if (m) meta = { ...meta, ...Function(`"use strict";return (${m[1]})`)() }; } catch {}
       const sk = { ...meta, code: text };
       APP_STATE.skillsCatalog = APP_STATE.skillsCatalog.filter(x => x.id !== sk.id); APP_STATE.skillsCatalog.push(sk);
-      renderSkillVault(); renderSkillSuggestions();
+      await saveSkillsCacheLocal(); renderSkillVault(); renderSkillSuggestions();
       if (APP_STATE.config.gasUrl) {
         try {
           const b64 = await compressGzipB64(text), sha = await sha256Hex(text), chunks = splitChunks45k(b64);
           const res = await callAppsScript({ action: 'upsert_skill', skill: { ...sk, sha256: sha, encoding: 'gzip+b64', chunks } });
           if (res.sheetUrl && !$('#inpSheetUrl').value.trim()) { $('#inpSheetUrl').value = res.sheetUrl; syncConfigFromInputs(); }
-          $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">✅ Đã lưu Skill [${esc(sk.id)}] lên Tab Skills_33 (Dòng ${res.row}) của Sheet!</span>`;
-          emitLog('SHEET', `✅ Đã ghi Skill [${sk.id}] lên Google Sheet Tab Skills_33 (Dòng ${res.row}).`);
-        } catch (err) {
-          $('#sheetUploadStatus').innerHTML = `<span style="color:#fca5a5;">❌ Lỗi ghi Sheet: ${esc(err.message)}</span>`;
-          emitLog('ERR', 'Lỗi lưu Skill lên Sheet: ' + err.message);
-        }
+          $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">✅ Đã lưu Skill [${esc(sk.id)}] vào bộ nhớ máy & Sheet Skills_33 (Dòng ${res.row})!</span>`;
+          emitLog('SHEET', `✅ Đã ghi Skill [${sk.id}] lên bộ nhớ máy & Sheet Skills_33.`);
+        } catch (err) { $('#sheetUploadStatus').innerHTML = `<span style="color:#fde047;">💾 Đã lưu tạm trên máy! (Lỗi Sheet: ${esc(err.message)})</span>`; emitLog('ERR', 'Lỗi lưu Skill lên Sheet: ' + err.message); }
+      } else {
+        $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">💾 Đã lưu Skill [${esc(sk.id)}] vào bộ nhớ máy (Refresh không mất)!</span>`;
       }
     } else {
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length >= 4);
       lines.forEach(l => { if (!APP_STATE.customRules.includes(l)) APP_STATE.customRules.push(l); });
-      renderRulesVault();
+      await saveSkillsCacheLocal(); renderRulesVault();
       if (APP_STATE.config.gasUrl) {
         try {
           await callAppsScript({ action: 'keoOp', op: 'addRules', payload: { rules: lines } });
-          $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">✅ Đã nhận diện file Luật .txt và lưu ${lines.length} điều lên Tab KeoTroLy của Sheet!</span>`;
-          emitLog('SHEET', `✅ Đã lưu ${lines.length} Luật Gu từ file "${f.name}" lên Tab KeoTroLy của Sheet!`);
-        } catch (err) {
-          $('#sheetUploadStatus').innerHTML = `<span style="color:#fca5a5;">❌ Lỗi lưu Luật lên Sheet: ${esc(err.message)}</span>`;
-          emitLog('ERR', 'Lỗi lưu Luật lên Sheet: ' + err.message);
-        }
+          $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">✅ Đã lưu ${lines.length} Luật Gu vào bộ nhớ máy & Tab KeoTroLy!</span>`;
+          emitLog('SHEET', `✅ Đã lưu ${lines.length} Luật Gu lên bộ nhớ máy & Tab KeoTroLy!`);
+        } catch (err) { $('#sheetUploadStatus').innerHTML = `<span style="color:#fde047;">💾 Đã lưu Luật tạm trên máy!</span>`; emitLog('ERR', 'Lỗi lưu Luật lên Sheet: ' + err.message); }
+      } else {
+        $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">💾 Đã lưu ${lines.length} Luật Gu vào bộ nhớ máy!</span>`;
       }
     }
   };
 
-  // Tab 4 & Tab 5
   $('#btnToggleSafeGrid').onclick = () => { APP_STATE.showSafeGrid = !APP_STATE.showSafeGrid; drawTimelineFrame(); };
   $('#btnTogglePreviewSize').onclick = () => { $('#previewStage').classList.toggle('minimized'); };
   $('#btnPlayTimeline').onclick = () => toggleTimelinePlay(false);
@@ -2164,10 +2057,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   $('#timelineScrubber').oninput = (e) => seekTimelineMs(Number(e.target.value));
   $('#inpSearchSkill').oninput = renderSkillSuggestions;
   $('#inpCustomTitle').oninput = (e) => { APP_STATE.customTitle = e.target.value; drawTimelineFrame(); };
-  $('#btnBackPreview').onclick = () => {
-    const p = APP_STATE.previewHistory.pop(); if (!p) return;
-    APP_STATE.customTitle = p.customTitle; $('#inpCustomTitle').value = p.customTitle; APP_STATE.edl = p.edl; renderEdlTable(); drawTimelineFrame();
-  };
+  $('#btnBackPreview').onclick = () => { const p = APP_STATE.previewHistory.pop(); if (!p) return; APP_STATE.customTitle = p.customTitle; $('#inpCustomTitle').value = p.customTitle; APP_STATE.edl = p.edl; renderEdlTable(); drawTimelineFrame(); };
   $('#btnAiRewriteSubs').onclick = () => {
     if (!APP_STATE.edl.length) return;
     APP_STATE.subtitleHistory.push(APP_STATE.edl.map(r => r.subtitle));
