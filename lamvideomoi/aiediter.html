@@ -368,7 +368,7 @@
       </div>
     </section>
 
-    <!-- TAB 3: TỰ LƯU BỘ NHỚ MÁY + TỰ LẮP LẠI KHI REFRESH -->
+    <!-- TAB 3 -->
     <section class="tab-pane" id="tab3">
       <div class="card">
         <div class="card-hdr">
@@ -379,7 +379,7 @@
           <button type="button" class="btn btn-sm btn-green" id="btnSyncTab3" style="flex:1;">🔄 Đồng Bộ Sheet</button>
           <button type="button" class="btn btn-sm btn-purple" id="btnMountAllSkills" style="flex:1;">⚡ Lắp Tất Cả Bản Vá</button>
         </div>
-        <div id="sheetUploadStatus" class="muted">💾 Bản vá được tự lưu tạm vào bộ nhớ máy — Refresh trang sẽ tự khôi phục &amp; lắp lại ngay!</div>
+        <div id="sheetUploadStatus" class="muted">💾 Bản vá được tự lưu tạm vào bộ nhớ máy — Refresh trang sẽ tự đồng bộ &amp; lắp lại ngay!</div>
         <div id="skillVaultList" style="display:flex;flex-direction:column;gap:5px;"></div>
         <div style="font-weight:700;font-size:12px;margin-top:4px;">📜 Luật Gu đã nạp (<span id="rulesCountBadge">0</span>):</div>
         <div id="rulesVaultList" style="display:flex;flex-direction:column;gap:4px;"></div>
@@ -524,7 +524,7 @@ const APP_STATE = {
   samplesVault: [], sampleFile: null, sampleSpriteDataUrl: '', sampleBlueprint: null,
   edl: [], titleOptions: [], customTitle: '', subtitleHistory: [], previewHistory: [], gapReports: [],
   skillsCatalog: [], customRules: [], mountedBubbles: new Map(),
-  musicList: [], selectedMusicUrl: null, musicTitle: '', musicBuffer: null, musicPeaks: [], trimStartSec: 0, trimEndSec: 0,
+  musicList: [], savedClipsList: [], selectedMusicUrl: null, musicTitle: '', musicBuffer: null, musicPeaks: [], trimStartSec: 0, trimEndSec: 0,
   showSafeGrid: false, lastExportBlob: null, lastExportName: 'lamvideomoi_1080p.mp4',
   logs: [], logFilter: 'ALL', abortFlag: false, wakeLock: null
 };
@@ -623,7 +623,32 @@ async function updateOpfsUsage() {
   $('#opfsUsageLabel').textContent = `${((est.usage || 0) / 1048576).toFixed(1)} MB`;
 }
 
-// TỰ LƯU & KHÔI PHỤC BẢN VÁ + LUẬT GU VÀO BỘ NHỚ MÁY (OPFS + localStorage)
+// LƯU KHO ĐOẠN NHẠC THÍCH VÀO OPFS (KHÔNG BỊ GIỚI HẠN 5MB LOCALSTORAGE TRÊN SAFARI!)
+async function loadSavedClipsOpfs() {
+  let opfsArr = [];
+  try {
+    const f = await readOpfsFile('state', 'saved_clips.json');
+    const parsed = JSON.parse(await f.text());
+    if (Array.isArray(parsed)) opfsArr = parsed;
+  } catch {}
+  let lsArr = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SAVED_CLIPS_KEY) || '[]');
+    if (Array.isArray(parsed)) lsArr = parsed;
+  } catch {}
+  const seen = new Set(), merged = [];
+  [...opfsArr, ...lsArr].forEach(c => {
+    if (c && c.id && !seen.has(c.id)) { seen.add(c.id); merged.push(c); }
+  });
+  APP_STATE.savedClipsList = merged;
+  return merged;
+}
+async function saveSavedClipsOpfs(list) {
+  APP_STATE.savedClipsList = list;
+  await writeOpfsFile('state', 'saved_clips.json', JSON.stringify(list));
+  try { localStorage.setItem(SAVED_CLIPS_KEY, JSON.stringify(list.slice(0, 30))); } catch {}
+}
+
 async function saveSkillsCacheLocal() {
   try {
     await writeOpfsFile('state', 'skills_cache.json', JSON.stringify({
@@ -702,9 +727,6 @@ async function restoreProjectCheckpoint() {
   } catch { emitLog('OPFS', 'Ngôi Nhà Trống sẵn sàng!'); }
 }
 
-/* ============================================================================
-   GIẢI MÃ LINK TIKTOK / FACEBOOK
-   ============================================================================ */
 async function resolveMediaUrlSmart(rawUrl) {
   const url = String(rawUrl || '').trim();
   if (!url) throw new Error('Chưa nhập link TikTok/Facebook.');
@@ -738,9 +760,6 @@ async function fetchMediaBlobWithCorsFallback(mediaUrl) {
   throw new Error('Trình duyệt bị chặn tải file từ CDN (cần dán link Apps Script để tải hộ).');
 }
 
-/* ============================================================================
-   TAB 1 & TAB 2: CẮT ẢNH 3s LIÊN TỤC CHỐNG ĐEN SAFARI + XÓA VIDEO THÔ
-   ============================================================================ */
 async function handleRawVideoUpload(files) {
   for (const file of files) {
     const idx = APP_STATE.rawVideos.length + 1, id = `V${String(idx).padStart(2, '0')}`;
@@ -945,15 +964,10 @@ function renderDiagnostics() {
   });
 }
 
-/* ============================================================================
-   NHẠC NỀN IPHONE TRIMMER
-   ============================================================================ */
 const musicPreviewEl = new Audio(); musicPreviewEl.playsInline = true;
 let musicPlayRaf = null, isMusicPreviewing = false, savingMusicSheetLock = false;
 function getDeletedMusicIds() { try { return new Set(JSON.parse(localStorage.getItem(DELETED_MUSIC_KEY) || '[]')); } catch { return new Set(); } }
 function addDeletedMusicId(k) { const s = getDeletedMusicIds(); s.add(String(k)); try { localStorage.setItem(DELETED_MUSIC_KEY, JSON.stringify(Array.from(s))); } catch {} }
-function loadSavedClips() { try { return JSON.parse(localStorage.getItem(SAVED_CLIPS_KEY) || '[]'); } catch { return []; } }
-function saveSavedClipsMeta(list) { try { localStorage.setItem(SAVED_CLIPS_KEY, JSON.stringify(list)); } catch {} }
 function loadMusicEditsMap() { try { return JSON.parse(localStorage.getItem(MUSIC_EDITS_KEY) || '{}'); } catch { return {}; } }
 function saveMusicEditMeta(id, title, meta) { const m = loadMusicEditsMap(); if (id) m['id:' + id] = meta; if (title) m['t:' + title.trim()] = meta; try { localStorage.setItem(MUSIC_EDITS_KEY, JSON.stringify(m)); } catch {} }
 function getMusicEditMeta(m) { const map = loadMusicEditsMap(); return (m.id && map['id:' + m.id]) || (m.title && map['t:' + m.title.trim()]) || null; }
@@ -1127,21 +1141,24 @@ function updateMusicCollapseSummary() {
   else $('#musicCollapseSummary').textContent = '🎵 Chưa chọn nhạc (Bấm Mở lại để chọn)';
 }
 function renderSavedClips() {
-  const list = loadSavedClips(), box = $('#savedClipsList'); $('#savedClipCount').textContent = list.length;
+  const list = APP_STATE.savedClipsList || [], box = $('#savedClipsList');
+  $('#savedClipCount').textContent = list.length;
   box.innerHTML = list.length ? '' : '<div class="muted">Chưa có đoạn thích nào — Chỉnh giây xong bấm "Lưu Đoạn Thích Này".</div>';
   list.forEach(clip => {
     const row = document.createElement('div'); row.className = 'list-item';
     row.innerHTML = `<div style="min-width:0;flex:1;"><div style="font-weight:700;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">⭐ ${esc(clip.title)}</div><div class="muted" style="font-size:11px;">${(clip.durSec || (clip.endSec - clip.startSec)).toFixed(1)}s (đã chỉnh)</div></div>
       <div style="display:flex;gap:4px;flex-shrink:0;"><button type="button" class="btn btn-sm btn-blue use-c">Dùng</button><button type="button" class="btn btn-sm btn-red del-c">✕</button></div>`;
     row.querySelector('.use-c').onclick = async () => { try { const f = await readOpfsFile('music_clips', `${clip.id}.wav`); $('#selTargetDuration').value = 'music'; $('#customTargetSecWrap').style.display = 'none'; await applyDecodedAudioBuffer(await decodeBlobToAudioBuffer(f), clip.title); startMusicPreviewAt(0); } catch { emitLog('ERR', 'Không tìm thấy file đoạn nhạc trong máy.'); } };
-    row.querySelector('.del-c').onclick = async () => { if (!confirm(`Xóa đoạn thích "${clip.title}"?`)) return; saveSavedClipsMeta(loadSavedClips().filter(x => x.id !== clip.id)); await removeOpfsFile('music_clips', `${clip.id}.wav`); renderSavedClips(); };
+    row.querySelector('.del-c').onclick = async () => {
+      if (!confirm(`Xóa đoạn thích "${clip.title}"?`)) return;
+      await saveSavedClipsOpfs((APP_STATE.savedClipsList || []).filter(x => x.id !== clip.id));
+      await removeOpfsFile('music_clips', `${clip.id}.wav`);
+      renderSavedClips();
+    };
     box.appendChild(row);
   });
 }
 
-/* ============================================================================
-   AI 1-NHÁT (ĐÃ GỘP BỘ LUẬT 00_PRO_EDITOR_RULES + 80/20 TỪ KHÓA *...*)
-   ============================================================================ */
 function sanitizeSubTags(text) {
   return String(text || '')
     .replace(/<color=[^>]+>(.*?)<\/color>/gi, '*$1*')
@@ -1252,9 +1269,6 @@ Trả JSON: {"titleOptions":["Tiêu đề 1","Tiêu đề 2"],"edl":[{"sceneId":
   } catch { return fallback(); }
 }
 
-/* ============================================================================
-   TIMELINE PREVIEW (FIX SAFARI ĐEN KHUNG 0.0s + LẬT GƯƠNG + TỐC ĐỘ 0.5x)
-   ============================================================================ */
 const TL = { playing: false, currentMs: 0, lastTickTs: 0, rafId: null, videoPool: new Map(), activeSceneIdx: -1, isSeeking: false, musicEl: null, hostEl: null };
 function ensureTlHost() {
   if (!TL.hostEl) {
@@ -1512,6 +1526,7 @@ async function startExport1080p() {
 }
 
 async function buildOfflineMixedAudio(durSec) {
+  if (typeof APP_STATE._customAudioMixer === 'function') return await APP_STATE._customAudioMixer(durSec);
   const sr = 48000, oac = new OfflineAudioContext(2, Math.max(1, Math.floor(sr * durSec)), sr);
   const srcBuf = MUSIC_SRC.origBuf || APP_STATE.musicBuffer;
   if (srcBuf) {
@@ -1526,9 +1541,6 @@ async function buildOfflineMixedAudio(durSec) {
   return await oac.startRendering();
 }
 
-/* ============================================================================
-   KHO BẢN VÁ: 1 SKILL MẪU + LƯU TẠM BỘ NHỚ MÁY + TỰ LẮP LẠI KHI REFRESH
-   ============================================================================ */
 function installOneStarterSkill() {
   APP_STATE.skillsCatalog = [{
     id: 'starter_hook_sub_v1',
@@ -1642,17 +1654,23 @@ async function sha256Hex(t) { return Array.from(new Uint8Array(await crypto.subt
 function splitChunks45k(s) { const r = []; for (let i = 0; i < s.length; i += 45000) r.push(s.slice(i, i + 45000)); return r; }
 function extractSheetId(v) { const m = (v || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/); return m ? m[1] : v.trim(); }
 
-async function callAppsScript(payload) {
+async function callAppsScript(payload, timeoutMs = 15000) {
   const { gasUrl, sheetId } = APP_STATE.config;
   if (!gasUrl) throw new Error('Chưa nhập URL Apps Script (.../exec) ở mục ⚙️ API Key & Kho.');
-  const res = await fetch(gasUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, sheetId: sheetId || '' }) });
-  const json = await res.json(); if (!json.ok) throw new Error(json.error || 'Lỗi GAS'); return json;
+  const ctrl = new AbortController(), tm = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(gasUrl, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: ctrl.signal, body: JSON.stringify({ ...payload, sheetId: sheetId || '' })
+    });
+    const json = await res.json(); if (!json.ok) throw new Error(json.error || 'Lỗi GAS'); return json;
+  } finally { clearTimeout(tm); }
 }
 
-async function syncFromSheet() {
+async function syncFromSheet(silent = false) {
   try {
-    emitLog('SHEET', 'Đang kết nối Sheet "lamvideomoi"...');
-    const data = await callAppsScript({ action: 'sync_all' });
+    if (!silent) emitLog('SHEET', 'Đang kết nối Sheet "lamvideomoi"...');
+    const data = await callAppsScript({ action: 'sync_all' }, silent ? 9000 : 18000);
     if (data.sheetUrl && !$('#inpSheetUrl').value.trim()) { $('#inpSheetUrl').value = data.sheetUrl; syncConfigFromInputs(); }
     for (const row of (data.skills || [])) {
       try {
@@ -1662,14 +1680,14 @@ async function syncFromSheet() {
       } catch {}
     }
     try {
-      const kd = await callAppsScript({ action: 'keoLoad' });
+      const kd = await callAppsScript({ action: 'keoLoad' }, 8000);
       if (kd.data?.teachingRules) APP_STATE.customRules = kd.data.teachingRules;
     } catch {}
     APP_STATE.musicList = data.music || []; APP_STATE.samplesVault = data.samples || [];
     await saveSkillsCacheLocal();
     renderSkillVault(); renderRulesVault(); renderSkillSuggestions(); renderMusicList(); renderSavedSamples();
-    $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">✅ Đồng bộ & lưu máy xong: ${APP_STATE.skillsCatalog.length} Bản vá, ${APP_STATE.customRules.length} Luật!</span>`;
-    emitLog('SHEET', `Đồng bộ xong: ${APP_STATE.skillsCatalog.length} Skill, ${APP_STATE.customRules.length} Luật, ${APP_STATE.musicList.length} Nhạc, ${APP_STATE.samplesVault.length} Mẫu.`);
+    $('#sheetUploadStatus').innerHTML = `<span style="color:#6ee7b7;">✅ Đồng bộ &amp; lưu máy xong: ${APP_STATE.skillsCatalog.length} Bản vá, ${APP_STATE.customRules.length} Luật!</span>`;
+    emitLog('SHEET', `✅ Tự đồng bộ xong: ${APP_STATE.skillsCatalog.length} Skill, ${APP_STATE.customRules.length} Luật, ${APP_STATE.musicList.length} Nhạc, ${APP_STATE.samplesVault.length} Mẫu.`);
   } catch (e) { emitLog('ERR', e.message); }
 }
 
@@ -1821,12 +1839,13 @@ function loadSavedConfig() {
 function syncConfigFromInputs() {
   const raw = $('#inpApiKeys').value.trim();
   APP_STATE.config = { apiKeys: raw.split(',').map(s => s.trim()).filter(Boolean), activeKeyIdx: 0, model: $('#selModel').value, gasUrl: $('#inpGasUrl').value.trim(), sheetRawUrl: $('#inpSheetUrl').value.trim(), sheetId: extractSheetId($('#inpSheetUrl').value) };
-  localStorage.setItem('lamvideo_config_v1', JSON.stringify({ apiKeysRaw: raw, model: APP_STATE.config.model, gasUrl: APP_STATE.config.gasUrl, sheetRawUrl: APP_STATE.config.sheetRawUrl }));
+  try { localStorage.setItem('lamvideo_config_v1', JSON.stringify({ apiKeysRaw: raw, model: APP_STATE.config.model, gasUrl: APP_STATE.config.gasUrl, sheetRawUrl: APP_STATE.config.sheetRawUrl })); } catch {}
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
   await initOpfs(); loadSavedConfig(); installOneStarterSkill();
   await restoreSkillsCacheLocal();
+  await loadSavedClipsOpfs();
   renderSavedClips(); renderMusicList();
   $$('[data-ai-id]').forEach(el => registerHubControl(el.dataset.aiId, el.dataset.aiDesc || el.textContent.trim(), el));
   const hasWebGPU = 'gpu' in navigator && !!(await navigator.gpu.requestAdapter().catch(() => null));
@@ -1835,6 +1854,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     `<span class="hw-badge ${'VideoEncoder' in window?'ok':'warn'}">WebCodecs: ${'VideoEncoder' in window?'OK':'N/A'}</span>`,
     `<span class="hw-badge ok">SafeBox: X120..900 Y270..1240</span>`
   ].join('');
+
+  // TỰ ĐỘNG ĐỒNG BỘ GOOGLE SHEET NGAY LÚC MỞ WEB (NẾU ĐÃ CÓ LINK GAS)
+  if (APP_STATE.config.gasUrl && navigator.onLine) {
+    await syncFromSheet(true);
+  }
 
   await restoreProjectCheckpoint();
   await autoRemountSavedSkills();
@@ -1857,8 +1881,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   ['#inpApiKeys', '#selModel', '#inpGasUrl', '#inpSheetUrl'].forEach(s => { $(s).addEventListener('input', syncConfigFromInputs); $(s).addEventListener('change', syncConfigFromInputs); });
   $$('.clear-x').forEach(b => b.onclick = () => { const i = $('#' + b.dataset.clear); i.value = ''; i.dispatchEvent(new Event('input')); });
   $('#btnToggleKeyEye').onclick = () => { const i = $('#inpApiKeys'); i.type = i.type === 'password' ? 'text' : 'password'; };
-  $('#btnSyncSheet').onclick = syncFromSheet;
-  $('#btnDedupeSheet').onclick = async () => { try { const r = await callAppsScript({ action: 'dedupe_all' }); emitLog('SHEET', `Lọc trùng xong: ${r.removed || 0} dòng.`); await syncFromSheet(); } catch (e) { emitLog('ERR', e.message); } };
+  $('#btnSyncSheet').onclick = () => syncFromSheet(false);
+  $('#btnDedupeSheet').onclick = async () => { try { const r = await callAppsScript({ action: 'dedupe_all' }); emitLog('SHEET', `Lọc trùng xong: ${r.removed || 0} dòng.`); await syncFromSheet(false); } catch (e) { emitLog('ERR', e.message); } };
   $('#btnCopyHandoff').onclick = async () => { await navigator.clipboard.writeText(`[LAMVIDEOMOI] SafeBox X120..900 Y270..1240 | Mediabunny 26Mbps`); emitLog('AI', 'Đã copy Tóm tắt!'); };
 
   $$('.tab-btn').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
@@ -1949,13 +1973,22 @@ window.addEventListener('DOMContentLoaded', async () => {
   $('#selTargetDuration').onchange = async () => { $('#customTargetSecWrap').style.display = $('#selTargetDuration').value === 'custom' ? 'flex' : 'none'; if ($('#selTargetDuration').value !== 'custom' && MUSIC_SRC.origBuf) { stopMusicPreview(); await rebuildActiveAudioFromSource(true); } };
   $('#selLoopMode').onchange = async () => { if (MUSIC_SRC.origBuf && MUSIC_SRC.activeIsExtended) { stopMusicPreview(); await rebuildActiveAudioFromSource(true); } };
   $('#btnApplyTargetDuration').onclick = async () => { if (!MUSIC_SRC.origBuf) return emitLog('ERR', 'Hãy nạp nhạc trước rồi áp dụng thời lượng!'); stopMusicPreview(); await rebuildActiveAudioFromSource(true); };
+
+  // ĐÃ SỬA: Lưu danh sách Đoạn Thích xuống OPFS state/saved_clips.json (không phụ thuộc localStorage 5MB!)
   $('#btnSaveFavoriteClip').onclick = async () => {
     if (!APP_STATE.musicBuffer || !MUSIC_SRC.origBuf) return emitLog('ERR', 'Chưa có âm thanh để lưu đoạn.');
     const def = MUSIC_SRC.activeIsExtended ? `${MUSIC_SRC.origTitle || 'Đoạn nhạc'} (${MUSIC_SRC.activeTotalSec.toFixed(1)}s đã nối)` : `${MUSIC_SRC.origTitle || 'Đoạn nhạc'} (${MUSIC_SRC.origTrimStart.toFixed(1)}s-${MUSIC_SRC.origTrimEnd.toFixed(1)}s)`;
     const name = prompt('Đặt tên cho đoạn nhạc thích:', def); if (!name?.trim()) return; const id = 'clip_' + Date.now();
-    await writeOpfsFile('music_clips', `${id}.wav`, audioBufferToWavBlob(APP_STATE.musicBuffer, APP_STATE.trimStartSec, APP_STATE.trimEndSec));
-    const list = loadSavedClips(); list.unshift({ id, title: name.trim(), startSec: APP_STATE.trimStartSec, endSec: APP_STATE.trimEndSec, durSec: MUSIC_SRC.activeTotalSec });
-    saveSavedClipsMeta(list); renderSavedClips(); emitLog('OPFS', `✅ Đã lưu ĐÚNG đoạn đã chỉnh "${name.trim()}" (${MUSIC_SRC.activeTotalSec.toFixed(1)}s) vào máy!`);
+    try {
+      await writeOpfsFile('music_clips', `${id}.wav`, audioBufferToWavBlob(APP_STATE.musicBuffer, APP_STATE.trimStartSec, APP_STATE.trimEndSec));
+      const list = await loadSavedClipsOpfs();
+      list.unshift({ id, title: name.trim(), startSec: APP_STATE.trimStartSec, endSec: APP_STATE.trimEndSec, durSec: MUSIC_SRC.activeTotalSec });
+      await saveSavedClipsOpfs(list);
+      renderSavedClips();
+      emitLog('OPFS', `✅ Đã lưu ĐÚNG đoạn đã chỉnh "${name.trim()}" (${MUSIC_SRC.activeTotalSec.toFixed(1)}s) vào Kho Đoạn Thích!`);
+    } catch (e) {
+      emitLog('ERR', 'Lỗi lưu đoạn nhạc vào OPFS: ' + e.message);
+    }
   };
   $('#btnDoneHideMusic').onclick = () => { stopMusicPreview(); setMusicCollapsed(true); };
   $('#btnCollapseMusicTop').onclick = () => setMusicCollapsed(!$('#musicCollapseBar').classList.contains('show'));
@@ -1999,7 +2032,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   $('#btnSyncTab3').onclick = async () => {
     if (!APP_STATE.config.gasUrl) { $('#sheetUploadStatus').innerHTML = `<span style="color:#fca5a5;">⚠️ Bạn CHƯA dán Link Apps Script (.../exec) ở mục ⚙️ API Key & Kho!</span>`; $('#settingsDrawer').classList.add('open'); $('#btnSettings').classList.add('active'); return; }
     $('#btnSyncTab3').disabled = true; $('#btnSyncTab3').textContent = '⏳ Đang đồng bộ...';
-    try { await syncFromSheet(); } finally { $('#btnSyncTab3').disabled = false; $('#btnSyncTab3').textContent = '🔄 Đồng Bộ Sheet'; }
+    try { await syncFromSheet(false); } finally { $('#btnSyncTab3').disabled = false; $('#btnSyncTab3').textContent = '🔄 Đồng Bộ Sheet'; }
   };
   $('#btnMountAllSkills').onclick = async () => {
     if (!APP_STATE.skillsCatalog.length) return emitLog('ERR', 'Kho bản vá đang trống — bấm Đồng Bộ Sheet trước.');
