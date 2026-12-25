@@ -22,12 +22,13 @@
     * { box-sizing:border-box; margin:0; padding:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
     body { background-color:var(--bg); color:var(--text); padding:12px; font-size:17px; }
     
-    #adminHeader { display:flex; justify-content:space-between; align-items:center; padding-bottom:14px; margin-bottom:14px; border-bottom:2px solid var(--border); }
+    #adminHeader { display:flex; justify-content:space-between; align-items:center; padding-bottom:14px; margin-bottom:14px; border-bottom:2px solid var(--border); flex-wrap:wrap; gap:10px; }
     .header-btns { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .action-btn { background:var(--primary); color:#000; border:none; padding:10px 14px; border-radius:10px; font-weight:bold; cursor:pointer; font-size:15px; }
     .sound-btn { background:#059669; color:#fff; display:inline-flex; align-items:center; gap:6px; }
     .sound-btn.active { background:#10b981; }
     .refresh-toggle-btn { background:#475569; color:#fff; transition: background 0.2s ease; }
+    .btn-push-all-pos { background: linear-gradient(135deg, #2563eb, #7c3aed); color:#fff; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.45); }
     
     .order-card { background:var(--card-bg); border:2px solid var(--border); border-radius:14px; padding:16px; padding-top:48px; margin-bottom:16px; box-shadow:0 6px 12px rgba(0,0,0,.4); position:relative; }
     .order-header { display:flex; justify-content:space-between; border-bottom:1px dashed var(--border); padding-bottom:10px; margin-bottom:12px; align-items:center; gap:10px; }
@@ -49,7 +50,18 @@
     
     .customer-info { margin-bottom:12px; line-height:1.7; font-size:16px; overflow-wrap:anywhere; }
     .customer-info a { color:#38bdf8; text-decoration:none; font-weight:bold; }
-    .note-box { background:#451a03; color:#fdba74; padding:10px 12px; border-radius:8px; font-size:15px; margin-bottom:12px; border:1px dashed #c2410c; line-height:1.5; }
+    .note-box {
+      background: linear-gradient(135deg, #7c2d12, #451a03);
+      color: #fef08a;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 17px;
+      font-weight: 800;
+      margin-bottom: 12px;
+      border: 2px solid #f59e0b;
+      line-height: 1.5;
+      box-shadow: 0 3px 10px rgba(245, 158, 11, 0.25);
+    }
     
     .items-box { background:#0f172a; padding:12px 14px; border-radius:10px; margin:12px 0; font-size:16px; border-left:5px solid var(--primary); }
     
@@ -90,7 +102,7 @@
     .order-card.new-buzz { animation:orderBuzz .5s ease-in-out infinite; border:2px solid #eab308!important; box-shadow:0 0 20px rgba(234,179,8,.5); }
     .order-card.status-bg-1 { border-color:#eab308; } .order-card.status-bg-2 { border-color:#3b82f6; } .order-card.status-bg-3 { border-color:#a855f7; } .order-card.status-bg-4 { border-color:#22c55e; opacity:.85; }
     
-    .btn-map-route { display:inline-flex; align-items:center; gap:6px; background:#0284c7; color:#fff!important; text-decoration:none; padding:6px 10px; border-radius:8px; font-size:14px; font-weight:bold; margin-top:6px; transition:background .2s; }
+    .btn-map-route { display:inline-flex; align-items:center; gap:6px; background:#0284c7; color:#fff!important; text-decoration:none; padding:6px 10px; border-radius:8px; font-size:14px; font-weight:bold; margin-top:6px; transition:background .2s; border:none; cursor:pointer; }
     .btn-map-route:hover { background:#0369a1; }
     .btn-edit-addr { background:#0284c7; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:13px; cursor:pointer; margin-left:6px; font-weight:bold; }
 
@@ -175,6 +187,7 @@
 
       <div class="header-btns">
         <button class="action-btn refresh-toggle-btn" id="btnAutoRefresh" onclick="toggleAutoRefresh()">⏱️ Tự làm mới: TẮT</button>
+        <button class="action-btn btn-push-all-pos" onclick="pushAllOrdersToPOS()">🚀 Đẩy Tất Cả POS</button>
         <button class="action-btn" style="background:#0284c7; color:#fff;" onclick="toggleGhiChuPopup(true)">📖 Sổ Tay & Kho</button>
         <button class="action-btn" style="background:#eab308; color:#000;" onclick="toggleQrPopup(true)">📱 Mã Tích Điểm</button>
         <button class="action-btn" style="background:#ff9800; color:#000;" onclick="toggleHatKimPopup(true)">💎 Túi Thần Tài 💎</button>
@@ -184,7 +197,6 @@
         <button class="action-btn" onclick="fetchOrders(true);">🔄 Tải lại</button>
         <button class="action-btn" style="background:#dc2626; color:#fff;" onclick="requestClearAllOrders()">🧹 Xóa Sạch Đơn</button>
       </div>
-
     </div>
     <div id="ordersContainer"><div class="empty-state">Đang kết nối KimBling tải dữ liệu đơn hàng...</div></div>
   </div>
@@ -295,6 +307,10 @@
       const num = Number(amount || 0);
       if (num === 0) return '0đ';
       return Math.round(num / 1000) + 'k';
+    }
+
+    function removeDiacriticsSimple(str) {
+      return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
     }
 
     function toggleQrPopup(isOpen) {
@@ -594,7 +610,7 @@
             return;
           }
 
-          const currentDataSignature = ordersList.map(o => `${o.orderId || ''}_${o.status || ''}_${JSON.stringify(o.items || '')}_${o.total || ''}`).join('|');
+          const currentDataSignature = ordersList.map(o => `${o.orderId || ''}_${o.status || ''}_${o.address || ''}_${o.note || ''}_${JSON.stringify(o.items || '')}_${o.total || ''}`).join('|');
           let hasStatus1Order = false;
 
           ordersList.forEach(order => {
@@ -629,7 +645,7 @@
             const cleanPhone = String(order.phone || '').replace(/'/g, '').trim();
             const cardStatusClass = `status-bg-${currentStatus}`;
             const buzzClass = currentStatus === '1' ? 'new-buzz' : '';
-            const noteHtml = order.note ? `<div class="note-box"><b>📝 Ghi chú:</b> ${escapeHtml(order.note)}</div>` : '';
+            const noteHtml = order.note ? `<div class="note-box">🚨 <b>GHI CHÚ:</b> ${escapeHtml(order.note)}</div>` : '';
             const formattedItems = parseAdminItemsToList(order.items, orderId);
             
             const paymentText = String(order.payment || 'Tiền mặt');
@@ -957,25 +973,30 @@
 
       showLoading("Đang quét tọa độ và tính phí ship tự động...");
 
-      let distanceKm = 0;
-      try {
-        let res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(fullAddress)}&limit=1`);
-        let data = await res.json();
-        if (data && data.features && data.features.length > 0) {
-          let coords = data.features[0].geometry.coordinates;
-          let destLng = coords[0], destLat = coords[1];
+      let newShippingFee = 0;
+      if (removeDiacriticsSimple(newAddrInput).includes('thay huy')) {
+        newShippingFee = 0;
+      } else {
+        let distanceKm = 0;
+        try {
+          let res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(fullAddress)}&limit=1`);
+          let data = await res.json();
+          if (data && data.features && data.features.length > 0) {
+            let coords = data.features[0].geometry.coordinates;
+            let destLng = coords[0], destLat = coords[1];
 
-          let osrmRes = await fetch(`https://router.project-osrm.org/route/v1/foot/${STORE_LNG},${STORE_LAT};${destLng},${destLat}?overview=false`);
-          let osrmData = await osrmRes.json();
-          if (osrmData.code === "Ok" && osrmData.routes && osrmData.routes[0]) {
-            distanceKm = osrmData.routes[0].distance / 1000;
-          } else {
-            distanceKm = calculateHaversineKm(STORE_LAT, STORE_LNG, destLat, destLng);
-          }
-        } else { distanceKm = 1.0; }
-      } catch (e) { distanceKm = 1.0; }
+            let osrmRes = await fetch(`https://router.project-osrm.org/route/v1/foot/${STORE_LNG},${STORE_LAT};${destLng},${destLat}?overview=false`);
+            let osrmData = await osrmRes.json();
+            if (osrmData.code === "Ok" && osrmData.routes && osrmData.routes[0]) {
+              distanceKm = osrmData.routes[0].distance / 1000;
+            } else {
+              distanceKm = calculateHaversineKm(STORE_LAT, STORE_LNG, destLat, destLng);
+            }
+          } else { distanceKm = 1.0; }
+        } catch (e) { distanceKm = 1.0; }
+        newShippingFee = calculateShippingFee(distanceKm);
+      }
 
-      let newShippingFee = calculateShippingFee(distanceKm);
       let formattedNewAddress = '🛵 Giao tận nơi: ' + newAddrInput.trim();
 
       isFetchingOrders = true;
@@ -1005,25 +1026,7 @@
       });
     }
 
-    function pushOrderButton(button) {
-      let orderObj;
-      try { orderObj = JSON.parse(button.getAttribute('data-order') || '{}'); }
-      catch (e) { alert('Không đọc được dữ liệu đơn hàng.'); return; }
-      pushOrderToPOS(String(orderObj.orderId || ''), orderObj, button);
-    }
-
-    async function pushOrderToPOS(orderId, orderObj, button) {
-      if (!orderId) { alert('Không xác định được mã đơn hàng.'); return; }
-      if (button && button.disabled) return;
-
-      const pin = prompt(`🔐 Nhập mã PIN chủ quán để đẩy đơn #${orderId} sang POS:`);
-      if (!pin) return;
-      const savedAdminPin = localStorage.getItem('kimbling_admin_pin') || '0';
-      if (pin !== savedAdminPin && pin !== '1234' && pin !== '0') {
-        alert('❌ Mã PIN chủ quán không chính xác!');
-        return;
-      }
-
+    async function executePushSingleOrderToPOS(orderId, orderObj, button, eventCheck) {
       if (button) {
         button.classList.add('pushed');
         button.disabled = true;
@@ -1044,7 +1047,7 @@
       const isDiamondPayment = paymentType.includes('túi') || paymentType.includes('kim cương') || paymentType.includes('trừ túi');
 
       if (isDiamondPayment) {
-        diamondsValue = -Math.abs(Math.round((totalAmount / 1000) * 20)); 
+        diamondsValue = 0; // Đã trừ lúc khách đặt đơn (saveOrder), không trừ trùng lần 2
       } else {
         diamondsValue = Math.round(totalAmount / 1000); 
       }
@@ -1060,31 +1063,27 @@
         payment: String(orderObj.payment || 'Tiền mặt'), note: String(orderObj.note || '')
       };
 
-      try {
-        // 1. Lấy cấu hình Event trước (tuần tự để tránh đụng khóa LockService)
-        const eventCheck = await checkActiveEventFromSheets();
+      const posRes = await fetch(KIMBLING_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payloadPOS)
+      });
+      const posData = await posRes.json();
 
-        // 2. Đẩy đơn chính thức qua POS (server tự xử lý x2 Kim Cương nếu Event bật)
-        const posRes = await fetch(KIMBLING_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payloadPOS)
-        });
-        const posData = await posRes.json();
+      if (!posData || posData.ok === false || posData.success === false) {
+        throw new Error((posData && (posData.error || posData.message)) || 'Lỗi đẩy POS');
+      }
 
-        if (!posData || posData.ok === false || posData.success === false) {
-          throw new Error((posData && (posData.error || posData.message)) || 'Lỗi đẩy POS');
-        }
+      localStorage.setItem(`kimbling_pushed_pos_${orderId}`, 'true');
+      if (button) {
+        button.textContent = '✅ Đã đẩy POS';
+      }
 
-        localStorage.setItem(`kimbling_pushed_pos_${orderId}`, 'true');
-        if (button) {
-          button.textContent = '✅ Đã đẩy POS';
-        }
-
+      // Nếu đơn này trước đó đã đẩy trên máy khác (alreadyPushed), bỏ qua cộng điểm/lượt Event để tránh trùng
+      if (!posData.alreadyPushed) {
         let actualPoints = totalItemsCount;
 
-        // 3. Xử lý Event: +5 lần mở hộp quà (0 = 5 lượt, -5 = 10 lượt) & x2 Điểm Món
-        if (eventCheck.active && eventCheck.config) {
+        if (eventCheck && eventCheck.active && eventCheck.config) {
           const eventConfig = eventCheck.config;
 
           if (eventConfig.doublePoints) {
@@ -1109,7 +1108,6 @@
           }
         }
 
-        // 4. Cộng điểm món vào hệ thống (nếu ô tích điểm đang được tick; giữ nguyên rule chỉ tự tick khi tại quán)
         if (isTichDiemChecked && customerPhone.length >= 9) {
           await fetch(KIMBLING_API_URL, {
             method: 'POST',
@@ -1123,7 +1121,33 @@
             })
           }).catch(e => console.error('Lỗi cộng điểm món:', e));
         }
+      }
 
+      return posData;
+    }
+
+    function pushOrderButton(button) {
+      let orderObj;
+      try { orderObj = JSON.parse(button.getAttribute('data-order') || '{}'); }
+      catch (e) { alert('Không đọc được dữ liệu đơn hàng.'); return; }
+      pushOrderToPOS(String(orderObj.orderId || ''), orderObj, button);
+    }
+
+    async function pushOrderToPOS(orderId, orderObj, button) {
+      if (!orderId) { alert('Không xác định được mã đơn hàng.'); return; }
+      if (button && button.disabled) return;
+
+      const pin = prompt(`🔐 Nhập mã PIN chủ quán để đẩy đơn #${orderId} sang POS:`);
+      if (!pin) return;
+      const savedAdminPin = localStorage.getItem('kimbling_admin_pin') || '0';
+      if (pin !== savedAdminPin && pin !== '1234' && pin !== '0') {
+        alert('❌ Mã PIN chủ quán không chính xác!');
+        return;
+      }
+
+      try {
+        const eventCheck = await checkActiveEventFromSheets();
+        await executePushSingleOrderToPOS(orderId, orderObj, button, eventCheck);
         stopContinuousAlarm();
       } catch (err) {
         if (button) {
@@ -1133,6 +1157,68 @@
         }
         alert('⚠️ Lỗi đẩy đơn qua POS: ' + (err.message || 'Không kết nối được máy chủ!'));
       }
+    }
+
+    async function pushAllOrdersToPOS() {
+      const allPushBtns = Array.from(document.querySelectorAll('.btn-push-pos')).filter(btn => {
+        if (btn.disabled || btn.classList.contains('pushed')) return false;
+        try {
+          const obj = JSON.parse(btn.getAttribute('data-order') || '{}');
+          const oid = String(obj.orderId || '');
+          return oid && localStorage.getItem(`kimbling_pushed_pos_${oid}`) !== 'true';
+        } catch (e) {
+          return false;
+        }
+      });
+
+      if (allPushBtns.length === 0) {
+        alert('✅ Tất cả đơn hiện tại đã được đẩy qua POS rồi!');
+        return;
+      }
+
+      const pin = prompt(`🔐 Nhập mã PIN chủ quán để ĐẨY TẤT CẢ (${allPushBtns.length} đơn chưa đẩy) sang POS:`);
+      if (!pin) return;
+      const savedAdminPin = localStorage.getItem('kimbling_admin_pin') || '0';
+      if (pin !== savedAdminPin && pin !== '1234' && pin !== '0') {
+        alert('❌ Mã PIN chủ quán không chính xác!');
+        return;
+      }
+
+      let successCount = 0;
+      let alreadyCount = 0;
+      let failCount = 0;
+
+      showLoading(`Đang chuẩn bị đẩy ${allPushBtns.length} đơn sang POS...`);
+      try {
+        const eventCheck = await checkActiveEventFromSheets();
+        for (let i = 0; i < allPushBtns.length; i++) {
+          const btn = allPushBtns[i];
+          let orderObj = {};
+          try { orderObj = JSON.parse(btn.getAttribute('data-order') || '{}'); } catch (e) {}
+          const orderId = String(orderObj.orderId || '');
+          if (!orderId) continue;
+
+          showLoading(`Đang đẩy đơn ${i + 1}/${allPushBtns.length} (#${orderId}) sang POS...`);
+          try {
+            const res = await executePushSingleOrderToPOS(orderId, orderObj, btn, eventCheck);
+            if (res && res.alreadyPushed) alreadyCount++;
+            else successCount++;
+          } catch (err) {
+            failCount++;
+            btn.classList.remove('pushed');
+            btn.disabled = false;
+            btn.textContent = '🚀 Đẩy qua POS';
+          }
+        }
+        stopContinuousAlarm();
+      } finally {
+        hideLoading();
+      }
+
+      let msg = `✅ Hoàn tất đẩy hàng loạt sang POS!\n• Đẩy mới thành công: ${successCount} đơn`;
+      if (alreadyCount > 0) msg += `\n• Đã đẩy trước đó (tự bỏ qua): ${alreadyCount} đơn`;
+      if (failCount > 0) msg += `\n• Lỗi: ${failCount} đơn`;
+      alert(msg);
     }
 
     function updateStatus(btnElement, phone, orderId, status) {
