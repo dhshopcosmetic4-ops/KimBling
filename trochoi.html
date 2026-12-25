@@ -138,7 +138,7 @@ margin-top: 2px;
 <!-- 1. KHUNG XÁC THỰC SỐ ĐIỆN THOẠI (BẮT BUỘC MỞ ĐẦU) -->
 <div class="auth-container" id="authBoxContainer">
     <p style="font-size: 12px; color: #475569; margin-bottom: 8px; font-weight: 600;">📱 Nhập SĐT để mở khóa trò chơi:</p>
-    <input type="tel" id="gameCustomerPhone" class="auth-input-phone" placeholder="Nhập số điện thoại..." maxlength="11" onkeyup="if(event.key==='Enter') executePhoneAuthentication()">
+    <input type="tel" id="gameCustomerPhone" class="auth-input-phone" inputmode="numeric" pattern="[0-9]*" placeholder="Nhập số điện thoại..." maxlength="11" oninput="this.value=this.value.replace(/\D/g,'')" onkeyup="if(event.key==='Enter') executePhoneAuthentication()">
     <button class="btn-verify-phone" id="btnVerifyPhoneAction" onclick="executePhoneAuthentication()">🔓 Xác thực & Mở khoá</button>
     <div class="auth-status-msg" id="authStatusMessage"></div>
 </div>
@@ -323,7 +323,8 @@ function getCurrentPhoneKey() {
 
 function getGameState() {
     const storageKey = getCurrentPhoneKey();
-    const savedState = localStorage.getItem(storageKey);
+    let savedState = null;
+    try { savedState = localStorage.getItem(storageKey); } catch (e) {}
     if (savedState) {
         try {
             const parsed = JSON.parse(savedState);
@@ -336,7 +337,7 @@ function getGameState() {
         currentBoard: createNewBoard(0), 
         selectedBoxIndex: null
     };
-    localStorage.setItem(storageKey, JSON.stringify(newState));
+    try { localStorage.setItem(storageKey, JSON.stringify(newState)); } catch (e) {}
     return newState;
 }
 
@@ -346,10 +347,10 @@ async function executePhoneAuthentication() {
     const phoneInput = document.getElementById('gameCustomerPhone');
     const statusMsg = document.getElementById('authStatusMessage');
     const btnVerify = document.getElementById('btnVerifyPhoneAction');
-    const cleanPhone = phoneInput ? phoneInput.value.trim() : '';
+    const cleanPhone = phoneInput ? phoneInput.value.replace(/\D/g, '').trim() : '';
 
     if (!cleanPhone || cleanPhone.length < 9) {
-        statusMsg.innerText = "⚠️ Vui lòng nhập số điện thoại hợp lệ!";
+        statusMsg.innerText = "⚠️ Vui lòng nhập số điện thoại hợp lệ (9-11 số)!";
         if (phoneInput) phoneInput.focus();
         return;
     }
@@ -358,16 +359,18 @@ async function executePhoneAuthentication() {
     btnVerify.disabled = true;
 
     try {
-        let res = await fetch(`${KIMBLING_API_URL}?type=adminGetCustomerInfo&phone=${encodeURIComponent(cleanPhone)}`);
+        let res = await fetch(`${KIMBLING_API_URL}?type=adminGetCustomerInfo&phone=${encodeURIComponent(cleanPhone)}&t=${Date.now()}`, { cache: 'no-store' });
         let data = await res.json();
 
         userPhone = cleanPhone;
         turnsPlayed = (data && data.turnsPlayed !== undefined) ? parseInt(data.turnsPlayed, 10) : 0;
         currentDiamondsBalance = (data && data.hatKim !== undefined) ? parseInt(data.hatKim, 10) : 0;
 
-        localStorage.setItem('kb_customer_phone', userPhone);
-        localStorage.setItem('kimbling_cust_phone', userPhone);
-        localStorage.setItem('kim_bling_user_diamonds', currentDiamondsBalance);
+        try {
+            localStorage.setItem('kb_customer_phone', userPhone);
+            localStorage.setItem('kimbling_cust_phone', userPhone);
+            localStorage.setItem('kim_bling_user_diamonds', currentDiamondsBalance);
+        } catch (e) {}
 
         document.getElementById('authBoxContainer').style.display = 'none';
         document.getElementById('gameMainWrapper').style.display = 'block';
@@ -375,6 +378,7 @@ async function executePhoneAuthentication() {
 
         gameState = getGameState();
         updateUI();
+        btnVerify.disabled = false;
 
     } catch (e) {
         console.error("Lỗi kết nối:", e);
@@ -384,10 +388,14 @@ async function executePhoneAuthentication() {
 }
 
 function initGamePhoneAndBalance() {
-    let savedPhone = localStorage.getItem('kimbling_cust_phone') || localStorage.getItem('kb_customer_phone') || '';
+    let urlPhone = '';
+    try { urlPhone = (new URLSearchParams(window.location.search).get('phone') || '').replace(/\D/g, '').trim(); } catch (e) {}
+    let savedPhone = '';
+    try { savedPhone = (localStorage.getItem('kimbling_cust_phone') || localStorage.getItem('kb_customer_phone') || '').replace(/\D/g, '').trim(); } catch (e) {}
+    const finalPhone = urlPhone || savedPhone;
     const phoneInput = document.getElementById('gameCustomerPhone');
-    if (phoneInput && savedPhone) {
-        phoneInput.value = savedPhone;
+    if (phoneInput && finalPhone) {
+        phoneInput.value = finalPhone;
         executePhoneAuthentication();
     }
 }
@@ -411,7 +419,7 @@ wonDisplay.innerText = `🎉 Vừa mở trúng: Tổng +${gameState.wonDiamondsT
 wonDisplay.style.color = `#00838f`;
 } else {
     if (remainingTurns === 0) {
-        wonDisplay.innerText = `🔒 Đã hết 5 lượt! Vui lòng đặt món để mở tiếp.`;
+        wonDisplay.innerText = `🔒 Đã hết lượt! Vui lòng đặt món để được cộng thêm +5 lượt.`;
         wonDisplay.style.color = `#d32f2f`;
     } else {
         wonDisplay.innerText = `👉 Hãy chọn 1 hộp quà bên dưới!`;
@@ -454,7 +462,7 @@ if (!userPhone) {
 
 const remainingTurns = Math.max(0, MAX_TURNS_ALLOWED - turnsPlayed);
 if (remainingTurns <= 0) {
-    alert("🔒 Bạn đã sử dụng hết 5 lượt mở hộp quà! Vui lòng đặt món để được cấp thêm lượt mới nhé.");
+    alert("🔒 Bạn đã sử dụng hết lượt mở hộp quà! Vui lòng đặt món để được cộng thêm +5 lượt mới nhé.");
     return;
 }
 
@@ -490,6 +498,7 @@ try {
     fetch(KIMBLING_API_URL, {
         method: 'POST',
         mode: 'no-cors',
+        keepalive: true,
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
         body: JSON.stringify({
             action: 'add_hatkim',
@@ -504,11 +513,14 @@ try {
 }
 
 gameState.currentBoard[index] = item;
-localStorage.setItem(getCurrentPhoneKey(), JSON.stringify(gameState));
-localStorage.setItem('kim_bling_user_diamonds', currentDiamondsBalance);
+try {
+    localStorage.setItem(getCurrentPhoneKey(), JSON.stringify(gameState));
+    localStorage.setItem('kim_bling_user_diamonds', currentDiamondsBalance);
+} catch (e) {}
 
 if (window.parent) {
     window.parent.postMessage({ type: 'ADD_USER_DIAMONDS_SUCCESS', totalDiamonds: currentDiamondsBalance, added: exactWonThisTurn }, '*');
+    window.parent.postMessage('REFRESH_DIAMONDS', '*');
 }
 
 updateUI();
@@ -535,7 +547,7 @@ btnCloseGame.style.display = 'none';
 } else {
 choiceRow.style.display = 'none';
 btnCloseGame.style.display = 'block';
-htmlMsg += `<br>🔒 <b>Đã hết 5 lượt mở quà!</b> Bấm đặt món ngay để được cấp thêm 5 lượt mới.`;
+htmlMsg += `<br>🔒 <b>Đã hết lượt mở quà!</b> Bấm đặt món ngay để được cộng thêm +5 lượt mới.`;
 }
 resultText.innerHTML = htmlMsg;
 resultBox.style.display = 'block';
@@ -544,13 +556,13 @@ resultBox.style.display = 'block';
 function startNextGame() {
 const remainingTurns = Math.max(0, MAX_TURNS_ALLOWED - turnsPlayed);
 if (remainingTurns <= 0) {
-    alert("🔒 Bạn đã hết 5 lượt chơi!");
+    alert("🔒 Bạn đã hết lượt chơi!");
     return;
 }
 gameState.isCurrentGameFinished = false;
 gameState.selectedBoxIndex = null;
 gameState.currentBoard = createNewBoard(gameState.wonDiamondsTotal);
-localStorage.setItem(getCurrentPhoneKey(), JSON.stringify(gameState));
+try { localStorage.setItem(getCurrentPhoneKey(), JSON.stringify(gameState)); } catch (e) {}
 updateUI();
 }
 
@@ -568,14 +580,14 @@ window.addEventListener('message', function(event) {
     if (event.data && event.data.type === 'SYNC_CUSTOMER_PHONE' && event.data.phone) {
         const phoneInput = document.getElementById('gameCustomerPhone');
         if (phoneInput) {
-            phoneInput.value = event.data.phone;
+            phoneInput.value = String(event.data.phone).replace(/\D/g, '');
             executePhoneAuthentication();
         }
     }
     if (event.data === 'RESET_GAME_DATA') {
         turnsPlayed = 0;
         if (userPhone) {
-            localStorage.removeItem(getCurrentPhoneKey());
+            try { localStorage.removeItem(getCurrentPhoneKey()); } catch (e) {}
         }
         executePhoneAuthentication();
     }
