@@ -1,1 +1,1302 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Trợ Lý Fanpage</title>
+  <style>
+    :root {
+      --primary: #007AFF;
+      --primary-dark: #005BBF;
+      --sky: #EBF5FF;
+      --bg: #F4F9FF;
+      --card: #FFFFFF;
+      --border: #D0E4FF;
+      --text: #102A43;
+      --muted: #526D82;
+      --success: #16A34A;
+      --warn: #D97706;
+      --danger: #DC2626;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+      color: var(--text);
+      background: var(--bg);
+      -webkit-text-size-adjust: 100%;
+    }
+    input, textarea, select, button {
+      font-family: inherit;
+      font-size: 16px !important;
+      border-radius: 10px;
+    }
+    .header {
+      position: sticky; top: 0; z-index: 20;
+      background: linear-gradient(135deg, #007AFF, #0EA5E9);
+      color: #fff;
+      padding: 14px 16px;
+      box-shadow: 0 2px 10px rgba(0, 122, 255, 0.2);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .header h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      background: rgba(255,255,255,0.22);
+      color: #fff;
+    }
+    .badge.ok { background: #DCFCE7; color: #166534; }
+    .badge.warn { background: #FEF3C7; color: #92400E; }
+    .badge.err { background: #FEE2E2; color: #991B1B; }
 
+    .container { max-width: 780px; margin: 0 auto; padding: 14px; padding-bottom: 40px; }
+
+    .tabs {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .tab-btn {
+      flex: 0 0 auto;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--primary);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 6px rgba(0, 91, 191, 0.05);
+    }
+    .card-title {
+      margin: 0 0 12px 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    label { display: block; font-weight: 600; margin-bottom: 6px; color: var(--text); }
+    input[type="text"], input[type="password"], input[type="url"], textarea, select {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid #BDD7F7;
+      background: #FAFDFE;
+      color: var(--text);
+      margin-bottom: 12px;
+      outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--primary); background: #fff; }
+    textarea { min-height: 110px; resize: vertical; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      padding: 11px 16px;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-sky { background: var(--sky); color: var(--primary-dark); border: 1px solid var(--border); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warn { background: var(--warn); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 8px 12px; font-size: 15px !important; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .stat-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px;
+    }
+    .stat-box {
+      background: var(--sky);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .stat-label { font-size: 13px; color: var(--muted); }
+    .stat-val { font-size: 17px; font-weight: 700; color: var(--primary-dark); margin-top: 2px; }
+
+    .skill-item {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: #FAFCFF;
+    }
+    .skill-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+    .skill-name { font-weight: 700; color: var(--text); word-break: break-word; }
+    .skill-meta { font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+
+    .chat-box {
+      background: #F8FBFF;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 10px;
+      white-space: pre-wrap;
+    }
+    .msg-row {
+      border-bottom: 1px solid #E5F0FF;
+      padding: 10px 0;
+    }
+    .msg-row:last-child { border-bottom: none; }
+
+    .log-panel {
+      background: #0F172A;
+      color: #E2E8F0;
+      border-radius: 12px;
+      padding: 12px;
+      max-height: 280px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .log-line { margin-bottom: 4px; word-break: break-word; }
+    .log-INFO { color: #7DD3FC; }
+    .log-OK { color: #4ADE80; }
+    .log-WARN { color: #FBBF24; }
+    .log-ERROR { color: #F87171; font-weight: 600; }
+
+    .hidden { display: none !important; }
+
+    /* Modal PIN */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box {
+      width: 100%; max-width: 380px;
+      background: #fff; border-radius: 16px; padding: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+    .wakelock-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #E0F2FE; border: 1px solid #7DD3FC; color: #0369A1;
+      padding: 8px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 14px; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div>
+      <h1>Trợ Lý Fanpage</h1>
+      <div id="headerSub" style="font-size: 13px; opacity: 0.9;">Chưa kết nối ổ cứng Sheet</div>
+    </div>
+    <span id="wakeBadge" class="badge">Màn hình: Thường</span>
+  </div>
+
+  <div class="container">
+    <!-- Thanh trạng thái Wake Lock khi AI đang chạy -->
+    <div id="wakeActiveBar" class="wakelock-bar hidden">
+      <span>⚡ Tác vụ AI đang chạy — Đã bật giữ sáng màn hình</span>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('home', this)">Điều khiển</button>
+      <button class="tab-btn" onclick="switchTab('skills', this)">Bản vá Skill</button>
+      <button class="tab-btn" onclick="switchTab('inspector', this)">AI Thợ kiểm tra</button>
+      <button class="tab-btn" onclick="switchTab('data', this)">Kiến thức & Lịch sử</button>
+      <button class="tab-btn" onclick="switchTab('connect', this)">Kết nối Sheet</button>
+    </div>
+
+    <!-- TAB 1: ĐIỀU KHIỂN CHÍNH -->
+    <div id="tab-home" class="tab-pane">
+      <!-- Nếu chưa có dữ liệu/URL/Skill gì thì hiển thị gọn gàng trống trơn -->
+      <div id="emptyNotice" class="card">
+        <div class="card-title">Trạng thái trống</div>
+        <p style="margin: 0 0 12px 0; color: var(--muted);">
+          Hệ thống đang ở trạng thái trắng, chưa có URL Google Sheet, chưa có Key và chưa nạp Skill nào.
+        </p>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="switchTab('skills', document.querySelectorAll('.tab-btn')[1])">Nạp Skill bản vá</button>
+          <button class="btn btn-sky" onclick="switchTab('connect', document.querySelectorAll('.tab-btn')[4])">Dán URL Google</button>
+        </div>
+      </div>
+
+      <div id="mainDashboard" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>Trạng thái vận hành</span>
+            <span id="autoStatusBadge" class="badge warn">Đang tắt Auto</span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-box">
+              <div class="stat-label">Skill đang chạy</div>
+              <div class="stat-val" id="statSkills">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Key Gemini 3.5</div>
+              <div class="stat-val" id="statKeys">0 Key (0/0)</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Model AI</div>
+              <div class="stat-val" id="statModel" style="font-size:14px;">gemini-3.5-flash-lite</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Đã trả lời</div>
+              <div class="stat-val" id="statReplied">0 tin</div>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="btnToggleAuto" class="btn btn-success" onclick="toggleAutoPoll()">Bật Auto Trực Page</button>
+            <button class="btn btn-primary" onclick="runPollOnce()">Quét 1 lần ngay</button>
+            <button class="btn btn-sky" onclick="syncFromGoogle()">Đồng bộ Sheet</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Test thử giọng AI miền Nam</div>
+          <label for="testInput">Nhập tin nhắn giả lập khách hỏi:</label>
+          <input id="testInput" type="text" placeholder="Ví dụ: Shop ơi mẫu này nhiêu tiền vậy, có ship hông?">
+          <button class="btn btn-primary" onclick="testAiReply()">Gửi AI trả lời thử</button>
+          <div id="testResult" class="chat-box hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: BẢN VÁ SKILL -->
+    <div id="tab-skills" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-title">Nạp Skill bản vá (Hỗ trợ > 50.000 từ)</div>
+        <label for="skillNameInput">Tên Skill:</label>
+        <input id="skillNameInput" type="text" placeholder="Ví dụ: Skill 1 - Kho Key & URL Google">
+
+        <label for="skillFileInput">Chọn file .txt (tùy chọn):</label>
+        <input id="skillFileInput" type="file" accept=".txt,.json,.js" onchange="loadSkillFile(event)" style="margin-bottom: 12px;">
+
+        <label for="skillContentInput">Hoặc dán nội dung bản vá (JS / JSON):</label>
+        <textarea id="skillContentInput" placeholder="Dán nội dung bản vá vào đây..."></textarea>
+        <div id="skillCharCount" style="font-size: 14px; color: var(--muted); margin-top: -8px; margin-bottom: 12px;">0 ký tự</div>
+
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="saveAndRunNewSkill()">Lưu, Đồng bộ & Chạy Skill</button>
+          <button class="btn btn-sky" onclick="executeAllActiveSkills()">Chạy lại tất cả Skill</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Danh sách Skill đã nạp</div>
+        <div id="skillListBox">
+          <div style="color: var(--muted);">Chưa có Skill nào.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: AI THỢ KIỂM TRA APP -->
+    <div id="tab-inspector" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-title">AI Thợ Kiểm Tra & Đề Xuất Nâng Cấp</div>
+        <p style="margin: 0 0 12px 0; color: var(--muted);">
+          AI Thợ sẽ đọc tình trạng chạy Skill, log lỗi, quota Key và chấm điểm các câu trả lời gần đây của mấy con AI trực Page để đề xuất nâng cấp.
+        </p>
+        <button id="btnRunInspector" class="btn btn-primary" onclick="runAiInspector()">Gọi AI Thợ kiểm tra ngay</button>
+        <div id="inspectorResult" class="chat-box hidden"></div>
+      </div>
+    </div>
+
+    <!-- TAB 4: KIẾN THỨC & LỊCH SỬ -->
+    <div id="tab-data" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-title">Kiến thức thật của Shop (Để AI không bịa)</div>
+        <label for="knowledgeInput">Mỗi ý cách nhau xuống dòng (hoặc đồng bộ từ Skill):</label>
+        <textarea id="knowledgeInput" style="min-height: 160px;" placeholder="Ví dụ: Áo thun giá 150k, freeship đơn từ 2 cái, mở cửa 8h-21h..."></textarea>
+        <button class="btn btn-primary" onclick="saveKnowledgeUI()">Lưu kiến thức lên Sheet</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Lịch sử AI đã trả lời</div>
+        <div id="historyListBox" style="color: var(--muted);">Chưa có lịch sử.</div>
+      </div>
+    </div>
+
+    <!-- TAB 5: KẾT NỐI GOOGLE SHEET -->
+    <div id="tab-connect" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-title">Kết nối Google Apps Script (Tự tạo Sheet traloifb)</div>
+        <label for="gasUrlInput">URL Google Apps Script Web App:</label>
+        <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="saveAndConnectGas()">Kết nối & Đồng bộ Sheet</button>
+          <button class="btn btn-danger" onclick="askPinThen('clearLocal', null)">Xóa bộ nhớ tạm máy này</button>
+        </div>
+        <div id="sheetInfoBox" style="margin-top: 12px; font-size: 14px; color: var(--muted);"></div>
+      </div>
+    </div>
+
+    <!-- HÀNG KIỂM TRA LOG TỪNG THAO TÁC PHÍA DƯỚI -->
+    <div class="card">
+      <div class="card-title">
+        <span>Nhật ký kiểm tra từng thao tác (Log)</span>
+        <div class="btn-row">
+          <button class="btn btn-sky btn-sm" onclick="toggleErrorOnlyLog()" id="btnFilterLog">Chỉ xem Lỗi</button>
+          <button class="btn btn-sky btn-sm" onclick="clearLogsUI()">Xóa Log</button>
+        </div>
+      </div>
+      <div id="logPanel" class="log-panel"></div>
+    </div>
+  </div>
+
+  <!-- MODAL HỎI MÃ PIN (MẶC ĐỊNH LÀ 0) -->
+  <div id="pinModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 style="margin: 0 0 8px 0; color: var(--primary-dark);">Xác nhận thao tác</h3>
+      <p id="pinDesc" style="margin: 0 0 12px 0; color: var(--muted);">Vui lòng nhập mã PIN để tiếp tục:</p>
+      <input id="pinInput" type="password" inputmode="numeric" placeholder="Nhập mã PIN...">
+      <div class="btn-row" style="justify-content: flex-end;">
+        <button class="btn btn-sky" onclick="closePinModal()">Hủy</button>
+        <button class="btn btn-primary" onclick="confirmPinModal()">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // BỘ NHỚ TẠM INDEXEDDB (CHỨA SKILL > 50.000 TỪ KHÔNG TRÀN BỘ NHỚ)
+    // =========================================================
+    const DB_NAME = 'traloifb_db';
+    const DB_VER = 1;
+    let dbInstance = null;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (dbInstance) return resolve(dbInstance);
+        const req = indexedDB.open(DB_NAME, DB_VER);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+        };
+        req.onsuccess = (e) => { dbInstance = e.target.result; resolve(dbInstance); };
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    async function dbGet(key, fallback = null) {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction('kv', 'readonly');
+        const req = tx.objectStore('kv').get(key);
+        req.onsuccess = () => resolve(req.result !== undefined ? req.result : fallback);
+        req.onerror = () => resolve(fallback);
+      });
+    }
+
+    async function dbSet(key, val) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('kv', 'readwrite');
+        const req = tx.objectStore('kv').put(val, key);
+        req.onsuccess = () => resolve(true);
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    async function dbClearAll() {
+      const db = await openDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').clear();
+        tx.oncomplete = () => resolve(true);
+      });
+    }
+
+    // =========================================================
+    // TRẠNG THÁI TOÀN CỤC CỦA APP
+    // =========================================================
+    const DEFAULT_PROMPT = `Bạn là nhân viên trực Fanpage người miền Nam chính gốc, đang cầm điện thoại nhắn tin với khách trên Messenger.
+QUY TẮC BẮT BUỘC:
+1. Giọng tự nhiên, gần gũi kiểu miền Nam (dạ anh/chị, bên em, nha, nè, hen, á, hông, để em coi lại...).
+2. Nhắn ngắn gọn từng ý như người thật chat, KHÔNG viết dài dòng, KHÔNG gạch đầu dòng, KHÔNG dùng từ sến súa hay câu mẫu AI ("Cảm ơn quý khách đã quan tâm", "Rất hân hạnh được phục vụ", "Chúc bạn một ngày tốt lành").
+3. TUYỆT ĐỐI KHÔNG BỊA ĐẶT: Chỉ trả lời dựa trên KIẾN THỨC THẬT của shop được cung cấp. Nếu khách hỏi thứ không có trong kiến thức, trả lời khéo như người thật: "Dạ cái này để em hỏi lại kho/bên kỹ thuật xíu rồi em báo anh/chị liền nha".`;
+
+    const state = {
+      gasUrl: '',
+      sheetUrl: '',
+      settings: {
+        model: 'gemini-3.5-flash-lite',
+        fbPageId: '',
+        fbPageToken: '',
+        pollSeconds: 20,
+        systemPrompt: DEFAULT_PROMPT
+      },
+      keys: [],       // { id, apiKey, label, usedToday, lastDate, status, lastError }
+      skills: [],     // { id, name, status, order, charLength, updatedAt, content }
+      knowledge: [],  // { id, topic, content }
+      history: [],    // { msgId, convId, senderName, question, answer, keyLabel, timestamp }
+      logs: [],
+      errorOnlyLog: false,
+      autoTimer: null,
+      isPolling: false,
+      wakeLock: null,
+      activeTaskCount: 0,
+      hooks: {
+        beforeReply: [],
+        afterReply: []
+      }
+    };
+
+    // =========================================================
+    // WAKE LOCK (GIỮ SÁNG MÀN HÌNH KHI AI ĐANG TÁC VỤ)
+    // =========================================================
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator && !state.wakeLock) {
+          state.wakeLock = await navigator.wakeLock.request('screen');
+          state.wakeLock.addEventListener('release', () => {
+            state.wakeLock = null;
+            updateWakeBadge();
+          });
+          updateWakeBadge();
+          addLog('INFO', 'Đã bật Wake Lock giữ sáng màn hình');
+        }
+      } catch (e) {
+        addLog('WARN', 'Không thể bật Wake Lock: ' + e.message);
+      }
+    }
+
+    async function releaseWakeLock() {
+      if (state.wakeLock && !state.autoTimer && state.activeTaskCount <= 0) {
+        try {
+          await state.wakeLock.release();
+          state.wakeLock = null;
+          updateWakeBadge();
+        } catch (e) {}
+      }
+    }
+
+    async function beginAiTask() {
+      state.activeTaskCount++;
+      document.getElementById('wakeActiveBar').classList.remove('hidden');
+      await requestWakeLock();
+    }
+
+    async function endAiTask() {
+      state.activeTaskCount = Math.max(0, state.activeTaskCount - 1);
+      if (state.activeTaskCount === 0 && !state.autoTimer) {
+        document.getElementById('wakeActiveBar').classList.add('hidden');
+        await releaseWakeLock();
+      }
+    }
+
+    function updateWakeBadge() {
+      const badge = document.getElementById('wakeBadge');
+      if (state.wakeLock) {
+        badge.textContent = 'Màn hình: Đang giữ sáng';
+        badge.className = 'badge ok';
+      } else {
+        badge.textContent = 'Màn hình: Thường';
+        badge.className = 'badge';
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (state.autoTimer || state.activeTaskCount > 0)) {
+        requestWakeLock();
+      }
+    });
+
+    // =========================================================
+    // LOG TỪNG THAO TÁC PHÍA DƯỚI
+    // =========================================================
+    function addLog(level, msg) {
+      const now = new Date();
+      const time = now.toTimeString().slice(0, 8);
+      state.logs.push({ time, level, msg });
+      if (state.logs.length > 300) state.logs.shift();
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const panel = document.getElementById('logPanel');
+      const items = state.errorOnlyLog ? state.logs.filter(l => l.level === 'ERROR' || l.level === 'WARN') : state.logs;
+      panel.innerHTML = items.map(l =>
+        `<div class="log-line log-${l.level}">[${l.time}] [${l.level}] ${escapeHtml(l.msg)}</div>`
+      ).join('') || '<div style="color:#94A3B8;">Chưa có log nào.</div>';
+      panel.scrollTop = panel.scrollHeight;
+    }
+
+    function toggleErrorOnlyLog() {
+      state.errorOnlyLog = !state.errorOnlyLog;
+      document.getElementById('btnFilterLog').textContent = state.errorOnlyLog ? 'Xem tất cả' : 'Chỉ xem Lỗi';
+      renderLogs();
+    }
+
+    function clearLogsUI() {
+      state.logs = [];
+      renderLogs();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    // =========================================================
+    // KẾT NỐI GOOGLE SHEET (APPS SCRIPT)
+    // =========================================================
+    async function callGas(action, payload = {}) {
+      if (!state.gasUrl) throw new Error('Chưa nhập URL Google Apps Script');
+      const res = await fetch(state.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, ...payload })
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || 'Lỗi từ Google Sheet');
+      return json;
+    }
+
+    async function saveAndConnectGas() {
+      const url = document.getElementById('gasUrlInput').value.trim();
+      if (!url) return alert('Bạn chưa dán URL Google Apps Script!');
+      state.gasUrl = url;
+      localStorage.setItem('traloifb_gas_url', url);
+      addLog('INFO', 'Đang kết nối & kiểm tra tự tạo Sheet traloifb...');
+      try {
+        const initRes = await callGas('init');
+        state.sheetUrl = initRes.sheetUrl || '';
+        localStorage.setItem('traloifb_sheet_url', state.sheetUrl);
+        addLog('OK', 'Đã kết nối Sheet: ' + (initRes.sheetName || 'traloifb'));
+        await syncFromGoogle();
+      } catch (e) {
+        addLog('ERROR', 'Lỗi kết nối Google Sheet: ' + e.message);
+      }
+    }
+
+    async function syncFromGoogle() {
+      if (!state.gasUrl) {
+        addLog('WARN', 'Bỏ qua đồng bộ Sheet vì chưa có URL Google');
+        return;
+      }
+      addLog('INFO', 'Đang đồng bộ dữ liệu từ Google Sheet traloifb...');
+      try {
+        const res = await callGas('syncAll');
+        const d = res.data || {};
+        if (res.sheetUrl) state.sheetUrl = res.sheetUrl;
+
+        // Gộp settings
+        if (d.settings) {
+          state.settings = { ...state.settings, ...d.settings };
+        }
+        // Gộp keys
+        if (Array.isArray(d.keys) && d.keys.length > 0) {
+          mergeKeys(d.keys);
+        }
+        // Gộp skills (ưu tiên đồng bộ từ Sheet)
+        if (Array.isArray(d.skills)) {
+          const map = new Map();
+          state.skills.forEach(s => map.set(s.id, s));
+          d.skills.forEach(s => map.set(s.id, s));
+          state.skills = Array.from(map.values()).sort((a, b) => (a.order || 0) - (b.order || 0));
+        }
+        if (Array.isArray(d.knowledge)) state.knowledge = d.knowledge;
+        if (Array.isArray(d.history)) state.history = d.history;
+
+        await saveLocalCache();
+        addLog('OK', `Đồng bộ xong: ${state.skills.length} Skill, ${state.keys.length} Key, ${state.history.length} Lịch sử`);
+        await executeAllActiveSkills();
+        renderAll();
+      } catch (e) {
+        addLog('ERROR', 'Lỗi đồng bộ Google Sheet: ' + e.message);
+      }
+    }
+
+    async function saveLocalCache() {
+      await dbSet('app_state', {
+        settings: state.settings,
+        keys: state.keys,
+        skills: state.skills,
+        knowledge: state.knowledge,
+        history: state.history
+      });
+    }
+
+    // =========================================================
+    // APPCORE API DÀNH CHO CÁC SKILL BẢN VÁ MÔ-ĐUN
+    // =========================================================
+    function mergeKeys(newList) {
+      const today = new Date().toISOString().slice(0, 10);
+      const map = new Map();
+      state.keys.forEach(k => map.set(k.apiKey, k));
+      newList.forEach((item, idx) => {
+        const rawKey = typeof item === 'string' ? item.trim() : String(item.apiKey || '').trim();
+        if (!rawKey) return;
+        const existing = map.get(rawKey);
+        if (!existing) {
+          map.set(rawKey, {
+            id: (typeof item === 'object' && item.id) ? item.id : ('k_' + Math.random().toString(36).slice(2, 9)),
+            apiKey: rawKey,
+            label: (typeof item === 'object' && item.label) ? item.label : ('Key #' + (map.size + 1)),
+            usedToday: (typeof item === 'object' && item.lastDate === today) ? Number(item.usedToday || 0) : 0,
+            lastDate: today,
+            status: (typeof item === 'object' && item.status) ? item.status : 'active',
+            lastError: (typeof item === 'object' && item.lastError) ? item.lastError : ''
+          });
+        } else if (typeof item === 'object') {
+          if (item.lastDate === today && Number(item.usedToday) > existing.usedToday) {
+            existing.usedToday = Number(item.usedToday);
+          }
+          if (item.label) existing.label = item.label;
+        }
+      });
+      state.keys = Array.from(map.values());
+    }
+
+    window.AppCore = {
+      state,
+      log: (lvl, msg) => addLog(lvl, msg),
+      setGasUrl: async (url) => {
+        if (!url) return;
+        const clean = String(url).trim();
+        const changed = clean !== state.gasUrl;
+        state.gasUrl = clean;
+        localStorage.setItem('traloifb_gas_url', clean);
+        document.getElementById('gasUrlInput').value = clean;
+        addLog('OK', 'Skill đã nạp URL Google Sheet');
+        if (changed) {
+          try { await callGas('init'); } catch (e) {}
+        }
+      },
+      addGeminiKeys: async (keysArr) => {
+        if (!Array.isArray(keysArr)) return;
+        mergeKeys(keysArr);
+        await saveLocalCache();
+        addLog('OK', `Skill đã nạp vào bộ nhớ tạm: tổng ${state.keys.length} Key Gemini`);
+        if (state.gasUrl) {
+          callGas('saveKeys', { keys: state.keys }).catch(e => addLog('WARN', 'Đồng bộ Key lên Sheet lỗi: ' + e.message));
+        }
+        renderAll();
+      },
+      setFbConfig: async ({ pageId, pageToken }) => {
+        if (pageId) state.settings.fbPageId = String(pageId).trim();
+        if (pageToken) state.settings.fbPageToken = String(pageToken).trim();
+        await saveLocalCache();
+        if (state.gasUrl) callGas('saveSettings', { settings: state.settings }).catch(() => {});
+        addLog('OK', 'Skill đã cập nhật cấu hình Fanpage');
+      },
+      setModel: async (modelName) => {
+        if (!modelName) return;
+        state.settings.model = String(modelName).trim();
+        await saveLocalCache();
+        if (state.gasUrl) callGas('saveSettings', { settings: state.settings }).catch(() => {});
+      },
+      setSystemPrompt: async (promptText) => {
+        if (!promptText) return;
+        state.settings.systemPrompt = String(promptText);
+        await saveLocalCache();
+        if (state.gasUrl) callGas('saveSettings', { settings: state.settings }).catch(() => {});
+        addLog('OK', 'Skill đã cập nhật giọng văn AI');
+      },
+      setKnowledge: async (textOrArray) => {
+        if (typeof textOrArray === 'string') {
+          state.knowledge = [{ id: 'main', topic: 'Chung', content: textOrArray }];
+        } else if (Array.isArray(textOrArray)) {
+          state.knowledge = textOrArray.map((it, i) => ({
+            id: it.id || ('kt_' + i),
+            topic: it.topic || 'Thông tin',
+            content: typeof it === 'string' ? it : (it.content || '')
+          }));
+        }
+        await saveLocalCache();
+        if (state.gasUrl) callGas('saveKnowledge', { items: state.knowledge }).catch(() => {});
+        addLog('OK', 'Skill đã nạp kiến thức Shop');
+        renderAll();
+      },
+      registerHook: (name, fn) => {
+        if (state.hooks[name] && typeof fn === 'function') {
+          state.hooks[name].push(fn);
+        }
+      },
+      askGemini: (userPrompt, sysPrompt) => callGeminiRotate(userPrompt, sysPrompt)
+    };
+
+    // =========================================================
+    // QUẢN LÝ & THỰC THI BẢN VÁ SKILL (> 50.000 TỪ)
+    // =========================================================
+    document.getElementById('skillContentInput').addEventListener('input', (e) => {
+      document.getElementById('skillCharCount').textContent = e.target.value.length.toLocaleString('vi-VN') + ' ký tự';
+    });
+
+    function loadSkillFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!document.getElementById('skillNameInput').value.trim()) {
+        document.getElementById('skillNameInput').value = file.name.replace(/\.[^.]+$/, '');
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const txt = ev.target.result || '';
+        document.getElementById('skillContentInput').value = txt;
+        document.getElementById('skillCharCount').textContent = txt.length.toLocaleString('vi-VN') + ' ký tự';
+        addLog('INFO', `Đã đọc file ${file.name} (${txt.length.toLocaleString('vi-VN')} ký tự)`);
+      };
+      reader.readAsText(file);
+    }
+
+    async function saveAndRunNewSkill() {
+      const name = document.getElementById('skillNameInput').value.trim() || ('Skill #' + (state.skills.length + 1));
+      const content = document.getElementById('skillContentInput').value;
+      if (!content.trim()) return alert('Nội dung Skill đang trống!');
+
+      const skill = {
+        id: 'sk_' + Date.now(),
+        name,
+        status: 'active',
+        order: state.skills.length + 1,
+        charLength: content.length,
+        updatedAt: new Date().toISOString(),
+        content
+      };
+
+      state.skills.push(skill);
+      await saveLocalCache();
+      addLog('INFO', `Đã lưu tạm Skill "${name}" (${content.length.toLocaleString('vi-VN')} ký tự)`);
+
+      await runSingleSkill(skill);
+
+      if (state.gasUrl) {
+        try {
+          addLog('INFO', `Đang cắt khúc đồng bộ Skill "${name}" lên Google Sheet...`);
+          await callGas('saveSkill', { skill });
+          addLog('OK', `Đã đồng bộ Skill "${name}" lên Sheet traloifb`);
+        } catch (e) {
+          addLog('ERROR', `Đồng bộ Skill lên Sheet thất bại: ${e.message}`);
+        }
+      } else {
+        addLog('WARN', 'Skill đang lưu ở bộ nhớ tạm (chưa có URL Google để đẩy lên Sheet)');
+      }
+
+      document.getElementById('skillNameInput').value = '';
+      document.getElementById('skillContentInput').value = '';
+      document.getElementById('skillCharCount').textContent = '0 ký tự';
+      renderAll();
+    }
+
+    async function runSingleSkill(skill) {
+      if (!skill || skill.status !== 'active') return;
+      const raw = String(skill.content || '').trim();
+      if (!raw) return;
+
+      addLog('INFO', `Đang chạy Skill: ${skill.name}...`);
+      try {
+        // Hỗ trợ Skill dạng JSON cấu hình
+        if (raw.startsWith('{') || raw.startsWith('[')) {
+          try {
+            const cfg = JSON.parse(raw);
+            if (cfg.gasUrl) await window.AppCore.setGasUrl(cfg.gasUrl);
+            if (Array.isArray(cfg.keys) || Array.isArray(cfg.geminiKeys)) {
+              await window.AppCore.addGeminiKeys(cfg.keys || cfg.geminiKeys);
+            }
+            if (cfg.fbPageId || cfg.fbPageToken) {
+              await window.AppCore.setFbConfig({ pageId: cfg.fbPageId, pageToken: cfg.fbPageToken });
+            }
+            if (cfg.model) await window.AppCore.setModel(cfg.model);
+            if (cfg.systemPrompt) await window.AppCore.setSystemPrompt(cfg.systemPrompt);
+            if (cfg.knowledge) await window.AppCore.setKnowledge(cfg.knowledge);
+            addLog('OK', `Chạy xong Skill JSON: ${skill.name}`);
+            return;
+          } catch (jsonErr) {
+            // Không phải JSON thuần -> chạy như JS
+          }
+        }
+
+        // Thực thi Skill dạng JS Patch
+        const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
+        const runner = new AsyncFunction('AppCore', raw);
+        await runner(window.AppCore);
+        addLog('OK', `Chạy xong Skill JS: ${skill.name}`);
+      } catch (err) {
+        addLog('ERROR', `Lỗi trong Skill "${skill.name}": ${err.message}`);
+      }
+    }
+
+    async function executeAllActiveSkills() {
+      state.hooks.beforeReply = [];
+      state.hooks.afterReply = [];
+      const activeList = state.skills.filter(s => s.status === 'active').sort((a, b) => (a.order || 0) - (b.order || 0));
+      addLog('INFO', `Bắt đầu chạy toàn bộ ${activeList.length} Skill đang bật...`);
+      for (const sk of activeList) {
+        await runSingleSkill(sk);
+      }
+      renderAll();
+    }
+
+    // =========================================================
+    // KHÓA MÃ PIN = 0 CHO CÁC THAO TÁC NGỪNG / GỠ / XÓA SKILL
+    // =========================================================
+    let pendingPinAction = null;
+
+    function askPinThen(actionType, skillId) {
+      pendingPinAction = { actionType, skillId };
+      const descMap = {
+        'toggleSkill': 'Nhập mã PIN để Ngừng / Bật hoạt động Skill này:',
+        'unloadSkill': 'Nhập mã PIN để Gỡ Skill khỏi bộ nhớ tạm trên máy:',
+        'deleteSkill': 'Nhập mã PIN để XÓA VĨNH VIỄN Skill khỏi máy và Google Sheet:',
+        'clearLocal': 'Nhập mã PIN để xóa toàn bộ bộ nhớ tạm trên máy:'
+      };
+      document.getElementById('pinDesc').textContent = descMap[actionType] || 'Nhập mã PIN:';
+      document.getElementById('pinInput').value = '';
+      document.getElementById('pinModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('pinInput').focus(), 100);
+    }
+
+    function closePinModal() {
+      pendingPinAction = null;
+      document.getElementById('pinModal').classList.add('hidden');
+    }
+
+    async function confirmPinModal() {
+      const pin = document.getElementById('pinInput').value.trim();
+      if (pin !== '0') {
+        addLog('WARN', 'Nhập sai mã PIN thao tác Skill');
+        return alert('Sai mã PIN! Mã PIN mặc định là 0.');
+      }
+      const task = pendingPinAction;
+      closePinModal();
+      if (!task) return;
+
+      if (task.actionType === 'toggleSkill') {
+        const sk = state.skills.find(s => s.id === task.skillId);
+        if (!sk) return;
+        sk.status = (sk.status === 'active') ? 'paused' : 'active';
+        await saveLocalCache();
+        if (state.gasUrl) callGas('updateSkillStatus', { skillId: sk.id, status: sk.status }).catch(() => {});
+        addLog('OK', `Đã ${sk.status === 'active' ? 'Bật lại' : 'Ngừng'} Skill: ${sk.name}`);
+        await executeAllActiveSkills();
+      }
+      else if (task.actionType === 'unloadSkill') {
+        const sk = state.skills.find(s => s.id === task.skillId);
+        state.skills = state.skills.filter(s => s.id !== task.skillId);
+        await saveLocalCache();
+        addLog('WARN', `Đã gỡ Skill "${sk ? sk.name : ''}" khỏi bộ nhớ tạm trên máy`);
+        await executeAllActiveSkills();
+      }
+      else if (task.actionType === 'deleteSkill') {
+        const sk = state.skills.find(s => s.id === task.skillId);
+        state.skills = state.skills.filter(s => s.id !== task.skillId);
+        await saveLocalCache();
+        if (state.gasUrl) {
+          try {
+            await callGas('deleteSkill', { skillId: task.skillId });
+            addLog('OK', `Đã XÓA vĩnh viễn Skill "${sk ? sk.name : ''}" trên máy và Sheet`);
+          } catch (e) {
+            addLog('ERROR', 'Lỗi xóa Skill trên Sheet: ' + e.message);
+          }
+        } else {
+          addLog('OK', `Đã XÓA Skill "${sk ? sk.name : ''}" khỏi bộ nhớ tạm`);
+        }
+        await executeAllActiveSkills();
+      }
+      else if (task.actionType === 'clearLocal') {
+        localStorage.removeItem('traloifb_gas_url');
+        localStorage.removeItem('traloifb_sheet_url');
+        await dbClearAll();
+        location.reload();
+      }
+    }
+
+    // =========================================================
+    // XOAY VÒNG TUA KEY GEMINI 3.5 (500 LẦN GỌI/KEY)
+    // =========================================================
+    function resetDailyKeyQuotaIfNeeded() {
+      const today = new Date().toISOString().slice(0, 10);
+      let changed = false;
+      state.keys.forEach(k => {
+        if (k.lastDate !== today) {
+          k.lastDate = today;
+          k.usedToday = 0;
+          if (k.status === 'exhausted') k.status = 'active';
+          changed = true;
+        }
+      });
+      return changed;
+    }
+
+    async function callGeminiRotate(userPrompt, customSystemPrompt) {
+      if (state.keys.length === 0) throw new Error('Chưa có API Key Gemini nào (hãy nạp qua Skill)');
+      resetDailyKeyQuotaIfNeeded();
+
+      const model = state.settings.model || 'gemini-3.5-flash-lite';
+      const sysPrompt = customSystemPrompt || state.settings.systemPrompt || DEFAULT_PROMPT;
+
+      // Xoay vòng tua: ưu tiên key active & ít lượt dùng nhất trong ngày (< 500)
+      const candidates = state.keys
+        .filter(k => k.status === 'active' && Number(k.usedToday || 0) < 500)
+        .sort((a, b) => Number(a.usedToday || 0) - Number(b.usedToday || 0));
+
+      if (candidates.length === 0) {
+        throw new Error('Tất cả Key đã hết 500 lượt hôm nay hoặc đang lỗi!');
+      }
+
+      let lastErr = null;
+      for (const k of candidates) {
+        addLog('INFO', `Gọi ${model} bằng ${k.label} (${k.usedToday}/500)...`);
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(k.apiKey)}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: sysPrompt }] },
+              contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+              generationConfig: { temperature: 0.7, maxOutputTokens: 600 }
+            })
+          });
+
+          const data = await res.json();
+          if (!res.ok) {
+            const msg = (data.error && data.error.message) || ('HTTP ' + res.status);
+            if (res.status === 429) {
+              k.status = 'exhausted';
+              k.lastError = 'Hết quota (429)';
+              addLog('WARN', `${k.label} hết lượt (429), xoay sang Key kế tiếp...`);
+            } else if (res.status === 400 || res.status === 403) {
+              k.status = 'error';
+              k.lastError = msg;
+              addLog('ERROR', `${k.label} lỗi key: ${msg}`);
+            } else {
+              k.lastError = msg;
+            }
+            lastErr = new Error(msg);
+            continue;
+          }
+
+          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (!reply) throw new Error('AI trả về nội dung rỗng');
+
+          k.usedToday = Number(k.usedToday || 0) + 1;
+          k.lastError = '';
+          if (k.usedToday >= 500) k.status = 'exhausted';
+
+          await saveLocalCache();
+          if (state.gasUrl) callGas('saveKeys', { keys: state.keys }).catch(() => {});
+          renderAll();
+
+          addLog('OK', `${k.label} trả lời thành công (${k.usedToday}/500)`);
+          return { text: reply, keyLabel: k.label };
+        } catch (err) {
+          lastErr = err;
+          addLog('ERROR', `Lỗi khi gọi ${k.label}: ${err.message}`);
+        }
+      }
+      throw lastErr || new Error('Không gọi được Gemini từ các Key hiện có');
+    }
+
+    // =========================================================
+    // AI TRẢ LỜI TIN NHẮN FACEBOOK & TEST THỬ
+    // =========================================================
+    function buildKnowledgeContext() {
+      if (!state.knowledge || state.knowledge.length === 0) return 'Chưa có dữ liệu sản phẩm.';
+      return state.knowledge.map(k => `- ${k.topic}: ${k.content}`).join('\n');
+    }
+
+    async function generateShopReply(senderName, messageText) {
+      let prompt = `KIẾN THỨC THẬT CỦA SHOP:\n${buildKnowledgeContext()}\n\nKhách tên "${senderName}" nhắn: "${messageText}"\n\nHãy nhắn trả lời tự nhiên như người miền Nam thật:`;
+      for (const hook of state.hooks.beforeReply) {
+        try { prompt = (await hook(prompt, senderName, messageText)) || prompt; } catch (e) {}
+      }
+      const res = await callGeminiRotate(prompt);
+      for (const hook of state.hooks.afterReply) {
+        try { res.text = (await hook(res.text, senderName, messageText)) || res.text; } catch (e) {}
+      }
+      return res;
+    }
+
+    async function testAiReply() {
+      const q = document.getElementById('testInput').value.trim();
+      if (!q) return alert('Nhập thử 1 câu hỏi của khách!');
+      const box = document.getElementById('testResult');
+      box.classList.remove('hidden');
+      box.textContent = 'Đang nhờ AI soạn tin...';
+
+      await beginAiTask();
+      try {
+        const res = await generateShopReply('Khách test', q);
+        box.textContent = `(${res.keyLabel}):\n${res.text}`;
+      } catch (e) {
+        box.textContent = 'Lỗi: ' + e.message;
+      } finally {
+        await endAiTask();
+      }
+    }
+
+    async function runPollOnce() {
+      if (state.isPolling) return;
+      const { fbPageId, fbPageToken } = state.settings;
+      if (!fbPageId || !fbPageToken) {
+        addLog('WARN', 'Chưa cấu hình fbPageId / fbPageToken trong Skill để quét Facebook');
+        return;
+      }
+
+      state.isPolling = true;
+      await beginAiTask();
+      try {
+        addLog('INFO', 'Đang quét tin nhắn mới trên Fanpage...');
+        const fbUrl = `https://graph.facebook.com/v21.0/${encodeURIComponent(fbPageId)}/conversations?fields=id,updated_time,messages.limit(4){id,message,from,created_time}&limit=10&access_token=${encodeURIComponent(fbPageToken)}`;
+        const fbRes = await fetch(fbUrl);
+        const fbData = await fbRes.json();
+        if (fbData.error) throw new Error(fbData.error.message);
+
+        const convs = fbData.data || [];
+        let repliedCount = 0;
+
+        for (const conv of convs) {
+          const msgs = conv.messages?.data || [];
+          if (msgs.length === 0) continue;
+          const latest = msgs[0];
+          // Bỏ qua nếu tin nhắn cuối do chính Page gửi hoặc tin rỗng hoặc đã trả lời rồi
+          if (!latest.message) continue;
+          if (String(latest.from?.id) === String(fbPageId)) continue;
+          if (state.history.some(h => h.msgId === latest.id)) continue;
+
+          // Gom các tin nhắn liên tiếp chưa trả lời của khách trong cuộc hội thoại này
+          const customerTexts = [];
+          for (const m of msgs) {
+            if (String(m.from?.id) === String(fbPageId)) break;
+            if (m.message) customerTexts.unshift(m.message);
+          }
+          const combinedQuestion = customerTexts.join('\n');
+          const senderName = latest.from?.name || 'Anh/Chị';
+          const senderPsid = latest.from?.id;
+
+          addLog('INFO', `Phát hiện tin mới từ ${senderName}: "${combinedQuestion}"`);
+          const aiRes = await generateShopReply(senderName, combinedQuestion);
+
+          // Gửi tin trả lời về Messenger
+          const sendUrl = `https://graph.facebook.com/v21.0/${encodeURIComponent(fbPageId)}/messages?access_token=${encodeURIComponent(fbPageToken)}`;
+          const sendRes = await fetch(sendUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              recipient: { id: senderPsid },
+              messaging_type: 'RESPONSE',
+              message: { text: aiRes.text }
+            })
+          });
+          const sendJson = await sendRes.json();
+          if (sendJson.error) throw new Error('Gửi FB lỗi: ' + sendJson.error.message);
+
+          const histItem = {
+            msgId: latest.id,
+            convId: conv.id,
+            senderName,
+            question: combinedQuestion,
+            answer: aiRes.text,
+            keyLabel: aiRes.keyLabel,
+            timestamp: new Date().toISOString()
+          };
+          state.history.push(histItem);
+          await saveLocalCache();
+          if (state.gasUrl) callGas('appendHistory', { item: histItem }).catch(() => {});
+
+          addLog('OK', `Đã trả lời ${senderName}: "${aiRes.text}"`);
+          repliedCount++;
+        }
+
+        if (repliedCount === 0) addLog('INFO', 'Không có tin nhắn khách mới cần trả lời.');
+        renderAll();
+      } catch (e) {
+        addLog('ERROR', 'Lỗi quét/trả lời FB: ' + e.message);
+      } finally {
+        state.isPolling = false;
+        await endAiTask();
+      }
+    }
+
+    function toggleAutoPoll() {
+      const btn = document.getElementById('btnToggleAuto');
+      const badge = document.getElementById('autoStatusBadge');
+      if (state.autoTimer) {
+        clearInterval(state.autoTimer);
+        state.autoTimer = null;
+        btn.textContent = 'Bật Auto Trực Page';
+        btn.className = 'btn btn-success';
+        badge.textContent = 'Đang tắt Auto';
+        badge.className = 'badge warn';
+        document.getElementById('wakeActiveBar').classList.add('hidden');
+        releaseWakeLock();
+        addLog('WARN', 'Đã tắt chế độ Auto trực Page');
+      } else {
+        const sec = Math.max(10, Number(state.settings.pollSeconds || 20));
+        runPollOnce();
+        state.autoTimer = setInterval(runPollOnce, sec * 1000);
+        btn.textContent = 'Tắt Auto Trực Page';
+        btn.className = 'btn btn-danger';
+        badge.textContent = `Đang chạy (${sec}s/lần)`;
+        badge.className = 'badge ok';
+        document.getElementById('wakeActiveBar').classList.remove('hidden');
+        requestWakeLock();
+        addLog('OK', `Đã bật Auto trực Page mỗi ${sec} giây (giữ sáng màn hình)`);
+      }
+    }
+
+    // =========================================================
+    // AI THỢ KIỂM TRA APP & ĐỀ XUẤT NÂNG CẤP
+    // =========================================================
+    async function runAiInspector() {
+      const box = document.getElementById('inspectorResult');
+      const btn = document.getElementById('btnRunInspector');
+      box.classList.remove('hidden');
+      box.textContent = 'AI Thợ đang khám tổng thể app, log lỗi và kiểm tra chất lượng mấy con AI trả lời khách...';
+      btn.disabled = true;
+
+      await beginAiTask();
+      try {
+        const reportData = {
+          gasConnected: Boolean(state.gasUrl),
+          fbConfigured: Boolean(state.settings.fbPageId && state.settings.fbPageToken),
+          model: state.settings.model,
+          skillsSummary: state.skills.map(s => ({ name: s.name, status: s.status, chars: s.charLength })),
+          keysSummary: state.keys.map(k => ({ label: k.label, usedToday: k.usedToday, status: k.status, lastError: k.lastError })),
+          recentErrorsAndWarns: state.logs.filter(l => l.level === 'ERROR' || l.level === 'WARN').slice(-15),
+          recentConversations: state.history.slice(-10).map(h => ({ khach: h.question, aiTraLoi: h.answer }))
+        };
+
+        const sysInspector = `Bạn là Kỹ sư bảo trì hệ thống kiêm Chuyên gia kiểm định chất lượng AI chăm sóc khách hàng. Hãy đọc dữ liệu chẩn đoán thực tế của app và báo cáo ngắn gọn, đi thẳng vào trọng tâm bằng tiếng Việt dễ hiểu.`;
+        const prompt = `Dữ liệu hiện tại của App:\n${JSON.stringify(reportData, null, 2)}\n\nHãy kiểm tra và trả lời rõ 3 mục:
+1. Tình trạng sức khỏe App & các Skill (có lỗi gì trong Log hoặc thiếu cấu hình gì không?).
+2. Đánh giá cách mấy con AI trả lời khách trong các hội thoại gần đây (giọng miền Nam tự nhiên chưa, có bị sến/máy móc hay bịa thông tin không?). Nếu chưa có hội thoại thì nhận xét dựa trên cấu hình hiện tại.
+3. Đề xuất cụ thể cần làm thêm Skill gì để nâng cấp App hoàn thiện hơn.`;
+
+        const res = await callGeminiRotate(prompt, sysInspector);
+        box.textContent = res.text;
+        addLog('OK', 'AI Thợ đã hoàn thành kiểm tra hệ thống');
+      } catch (e) {
+        box.textContent = 'AI Thợ không chạy được vì: ' + e.message;
+        addLog('ERROR', 'AI Thợ báo lỗi: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        await endAiTask();
+      }
+    }
+
+    // =========================================================
+    // KIẾN THỨC & GIAO DIỆN RENDER
+    // =========================================================
+    async function saveKnowledgeUI() {
+      const txt = document.getElementById('knowledgeInput').value;
+      await window.AppCore.setKnowledge(txt);
+      alert('Đã lưu kiến thức!');
+    }
+
+    function switchTab(tabId, btnEl) {
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-' + tabId).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+    }
+
+    function renderAll() {
+      const hasAnyData = Boolean(state.gasUrl || state.skills.length > 0 || state.keys.length > 0);
+      document.getElementById('emptyNotice').classList.toggle('hidden', hasAnyData);
+      document.getElementById('mainDashboard').classList.toggle('hidden', !hasAnyData);
+
+      document.getElementById('headerSub').textContent = state.gasUrl
+        ? 'Đã gắn kết nối Google Sheet traloifb'
+        : 'Nền trống — Chưa kết nối ổ cứng Sheet';
+
+      document.getElementById('gasUrlInput').value = state.gasUrl || '';
+      document.getElementById('sheetInfoBox').innerHTML = state.sheetUrl
+        ? `Link file Google Sheet <b>traloifb</b> của bạn: <a href="${escapeHtml(state.sheetUrl)}" target="_blank">Mở Sheet</a>`
+        : '';
+
+      // Thống kê Dashboard
+      const activeSkills = state.skills.filter(s => s.status === 'active').length;
+      const totalUsed = state.keys.reduce((s, k) => s + Number(k.usedToday || 0), 0);
+      const totalCap = state.keys.filter(k => k.status !== 'error').length * 500;
+      document.getElementById('statSkills').textContent = `${activeSkills} / ${state.skills.length}`;
+      document.getElementById('statKeys').textContent = `${state.keys.length} Key (${totalUsed}/${totalCap})`;
+      document.getElementById('statModel').textContent = state.settings.model || 'gemini-3.5-flash-lite';
+      document.getElementById('statReplied').textContent = `${state.history.length} tin`;
+
+      // Danh sách Skill
+      const skillBox = document.getElementById('skillListBox');
+      if (state.skills.length === 0) {
+        skillBox.innerHTML = '<div style="color: var(--muted);">Chưa có Skill nào.</div>';
+      } else {
+        skillBox.innerHTML = state.skills.map(sk => `
+          <div class="skill-item">
+            <div class="skill-head">
+              <div class="skill-name">${escapeHtml(sk.name)}</div>
+              <span class="badge ${sk.status === 'active' ? 'ok' : 'warn'}">${sk.status === 'active' ? 'Đang chạy' : 'Đã ngừng'}</span>
+            </div>
+            <div class="skill-meta">Độ dài: ${(sk.charLength || (sk.content || '').length).toLocaleString('vi-VN')} ký tự</div>
+            <div class="btn-row">
+              <button class="btn btn-warn btn-sm" onclick="askPinThen('toggleSkill', '${sk.id}')">${sk.status === 'active' ? 'Ngừng' : 'Bật lại'}</button>
+              <button class="btn btn-sky btn-sm" onclick="askPinThen('unloadSkill', '${sk.id}')">Gỡ skill</button>
+              <button class="btn btn-danger btn-sm" onclick="askPinThen('deleteSkill', '${sk.id}')">Xóa skill</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Kiến thức & Lịch sử
+      document.getElementById('knowledgeInput').value = state.knowledge.map(k => k.content).join('\n');
+      const histBox = document.getElementById('historyListBox');
+      if (state.history.length === 0) {
+        histBox.innerHTML = 'Chưa có lịch sử trả lời nào.';
+      } else {
+        histBox.innerHTML = state.history.slice(-20).reverse().map(h => `
+          <div class="msg-row">
+            <div><b>${escapeHtml(h.senderName)}</b> <span style="font-size:13px; color:var(--muted);">(${escapeHtml(h.keyLabel)})</span></div>
+            <div style="margin:4px 0;">Khách: ${escapeHtml(h.question)}</div>
+            <div style="color:var(--primary-dark);">AI: ${escapeHtml(h.answer)}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // =========================================================
+    // KHỞI ĐỘNG APP KHI MỞ FILE TRALOIFB.HTML
+    // =========================================================
+    (async function bootApp() {
+      addLog('INFO', 'Đang khởi động Trợ Lý Fanpage...');
+      state.gasUrl = localStorage.getItem('traloifb_gas_url') || '';
+      state.sheetUrl = localStorage.getItem('traloifb_sheet_url') || '';
+
+      const cached = await dbGet('app_state', null);
+      if (cached) {
+        if (cached.settings) state.settings = { ...state.settings, ...cached.settings };
+        if (Array.isArray(cached.keys)) state.keys = cached.keys;
+        if (Array.isArray(cached.skills)) state.skills = cached.skills;
+        if (Array.isArray(cached.knowledge)) state.knowledge = cached.knowledge;
+        if (Array.isArray(cached.history)) state.history = cached.history;
+      }
+
+      renderAll();
+
+      // Bắt buộc chạy hết tất cả Skill đang bật khi mở file
+      if (state.skills.length > 0) {
+        await executeAllActiveSkills();
+      }
+
+      // Nếu đã có URL Google thì tự động đồng bộ Sheet mới nhất
+      if (state.gasUrl) {
+        await syncFromGoogle();
+      } else {
+        addLog('INFO', 'App đang ở nền trống. Hãy nạp Skill bản vá hoặc dán URL Google để bắt đầu.');
+      }
+    })();
+  </script>
+</body>
+</html>
