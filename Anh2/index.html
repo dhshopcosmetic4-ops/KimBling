@@ -33,10 +33,12 @@
     .pg-item img { width:100%; height:110px; object-fit:contain; background:#fff; border-radius:4px; }
     .boq-item { background:var(--card2); border:1.5px solid var(--bd); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px; }
     .boq-item.miss { border-color:#ef4444; background:#230d14; }
+    .boq-item.web { border-color:#f59e0b; background:#1c1709; }
     .boq-item.off { opacity:.45; border-style:dashed; }
     .boq-dims { display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:8px; }
     .badge { display:inline-block; padding:3px 8px; border-radius:99px; font-weight:700; }
     .bg-db { background:#064e3b; color:#6ee7b7; border:1px solid #10b981; }
+    .bg-web { background:#451a03; color:#fde047; border:1px solid #f59e0b; }
     .bg-err { background:#7f1d1d; color:#fecaca; border:1px solid #ef4444; }
     .skill-row { background:#0b1324; border:1px solid #334155; border-radius:10px; padding:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
     .sum-bar { position:fixed; bottom:0; left:0; right:0; z-index:40; background:rgba(8,13,26,.97); border-top:2px solid var(--pri); padding:8px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -93,7 +95,7 @@
           lang: "bi", gasUrl: "", geminiKey: "", model: "gemini-3.8-flash",
           defaultMarkup: 0, taxPct: 30, deletePin: "0"
         }, loadJson(CFG_KEY, {})),
-        catalog: loadJson(CATALOG_KEY, []), // Trống mặc định — chỉ dùng vật liệu từ ảnh bạn cung cấp hoặc Sheet
+        catalog: loadJson(CATALOG_KEY, []),
         pdfPages: [], rawPdfBase64: "", rawPdfName: "",
         boqItems: loadJson(BOQ_KEY, []),
         isAnalyzing: false, analyzeLabel: "",
@@ -233,26 +235,31 @@
             const keys = String(state.cfg.geminiKey || "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
             if (!keys.length) throw new Error(t("Missing Gemini API Key in Tab 5!", "Chưa nhập Gemini API Key ở Tab 5!"));
             const model = opts.model || state.cfg.model || "gemini-3.8-flash";
-            const buildPayload = (useThink) => {
-              const body = { contents: [{ parts }], generationConfig: { temperature: opts.temperature ?? 0.1, maxOutputTokens: opts.maxOutputTokens ?? 4096 } };
-              if (opts.json) body.generationConfig.responseMimeType = "application/json";
+            const timeoutMs = opts.timeoutMs || 95000;
+            const buildPayload = (useThink, useSearch) => {
+              const body = { contents: [{ parts }], generationConfig: { temperature: opts.temperature ?? 0.1, maxOutputTokens: opts.maxOutputTokens ?? 8192 } };
+              if (!useSearch && opts.json) body.generationConfig.responseMimeType = "application/json";
               if (useThink) body.generationConfig.thinkingConfig = { thinkingLevel: /^gemini-4/i.test(model) ? "LOW" : "MINIMAL" };
+              if (useSearch) body.tools = [{ google_search: {} }];
               return body;
             };
-            const payload = buildPayload(true);
+            const payload = buildPayload(true, !!opts.useSearch);
             const execDirect = async (pl, key) => {
-              const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 50000);
+              const ac = new AbortController(), tm = setTimeout(() => ac.abort(), timeoutMs);
               try {
                 const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(pl) });
                 const j = await resp.json().catch(() => ({}));
                 if (!resp.ok) { const e = new Error(j?.error?.message || `HTTP ${resp.status}`); e.status = resp.status; throw e; }
                 return j;
+              } catch (e) {
+                if (e.name === "AbortError") throw new Error(`Quá thời gian ${Math.round(timeoutMs/1000)}s (mạng chậm hoặc ảnh quá chi tiết)`);
+                throw e;
               } finally { clearTimeout(tm); }
             };
             let lastErr = null;
             for (let step = 0; step < keys.length; step++) {
               const kIdx = (keyRotateIdx + step) % keys.length, useKey = keys[kIdx];
-              log("AI", `Calling ${model} (Key ...${useKey.slice(-4)})`);
+              log("AI", `Calling ${model}${opts.useSearch?" + Web Search":""} (Key ...${useKey.slice(-4)})`);
               try {
                 const resData = await execDirect(payload, useKey);
                 keyRotateIdx = (kIdx + 1) % keys.length;
@@ -260,7 +267,7 @@
               } catch (err) {
                 lastErr = err;
                 if (err.status === 400) {
-                  try { const r2 = await execDirect(buildPayload(false), useKey); keyRotateIdx = (kIdx + 1) % keys.length; return (r2?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n").trim(); } catch (e2) { lastErr = e2; }
+                  try { const r2 = await execDirect(buildPayload(false, false), useKey); keyRotateIdx = (kIdx + 1) % keys.length; return (r2?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n").trim(); } catch (e2) { lastErr = e2; }
                 }
                 if (err.status === 429 || err.status === 503) continue;
                 break;
@@ -296,15 +303,13 @@
           const rec = savedSkillsList.find((x) => x.id === id);
           if (!rec) return;
           rec.enabled = !rec.enabled;
-          if (rec.enabled) {
-            await hub.mountPluginCode(rec.code, true, true);
-          } else {
+          if (rec.enabled) await hub.mountPluginCode(rec.code, true, true);
+          else {
             const m = mountedPlugins.get(id);
             if (m) { m.ac.abort(); mountedPlugins.delete(id); delete hub._openBus[id]; }
             saveState();
             if (state.cfg.gasUrl) hub.api.callGas("save_skills", { skills: savedSkillsList }).catch(() => {});
-            log("SKILL", `Paused: ${rec.name}`);
-            renderTabsBar();
+            log("SKILL", `Paused: ${rec.name}`); renderTabsBar();
           }
         },
         deleteSkillWithPin: (id) => {
@@ -317,8 +322,7 @@
           savedSkillsList = savedSkillsList.filter((x) => x.id !== id);
           saveState();
           if (state.cfg.gasUrl) hub.api.callGas("save_skills", { skills: savedSkillsList }).catch(() => {});
-          log("SKILL", `Deleted skill ${id}`);
-          renderTabsBar();
+          log("SKILL", `Deleted skill ${id}`); renderTabsBar();
           return true;
         },
         getSavedSkills: () => savedSkillsList,
@@ -328,8 +332,9 @@
       window.APP_HUB = hub;
 
       const extractJson = (txt) => {
-        const i0 = txt.indexOf("{"), i1 = txt.lastIndexOf("}");
-        return JSON.parse(i0 >= 0 && i1 > i0 ? txt.slice(i0, i1 + 1) : txt);
+        let s = String(txt || "").replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
+        const i0 = s.indexOf("{"), i1 = s.lastIndexOf("}");
+        return JSON.parse((i0 >= 0 && i1 > i0 ? s.slice(i0, i1 + 1) : s).replace(/,\s*([}\]])/g, "$1"));
       };
 
       const zModal = document.getElementById("zoomModal");
@@ -337,32 +342,27 @@
 
       const langSel = document.getElementById("langSel");
       langSel.value = state.cfg.lang || "bi";
-      langSel.onchange = () => {
-        state.cfg.lang = langSel.value; saveState();
-        hub.events.emit("lang", state.cfg.lang);
-        hub.ui.refreshTab();
-      };
+      langSel.onchange = () => { state.cfg.lang = langSel.value; saveState(); hub.events.emit("lang", state.cfg.lang); hub.ui.refreshTab(); };
 
       const coreAc = new AbortController();
 
-      // --- TAB 1: PDF DRAWING (STRICT NO-GUESSING MELBOURNE) ---
+      // --- TAB 1: PDF DRAWING ---
       hub.ui.registerTab({
         id: "tab_pdf", order: 10, icon: "📐", titleFn: () => t("1. PDF Plan", "1. Bản Vẽ PDF"),
         render: (el, tabSig) => {
           el.innerHTML = `
             <div class="card">
-              <div style="font-weight:800;color:#93c5fd;">📄 ${t("Upload Raw PDF / Drawing (Melbourne AUD — Strict No Guessing)", "Đưa Bản Vẽ PDF / Ảnh (Melbourne AUD — Cấm đoán mò)")}</div>
+              <div style="font-weight:800;color:#93c5fd;">📄 ${t("Upload Raw PDF / Drawing (Melbourne AUD)", "Đưa Bản Vẽ PDF / Ảnh (Melbourne AUD)")}</div>
               <input type="file" id="inpDrawingFile" accept="application/pdf,image/*" />
               <div id="pdfStatus" style="color:#cbd5e1;">${state.rawPdfName ? `✅ ${state.rawPdfName} (${state.pdfPages.length} pages)` : t("No file loaded.", "Chưa nạp file.")}</div>
               <div class="pages-grid" id="pdfPagesGrid"></div>
               <div class="row">
                 <button type="button" id="btnSelAllPg">☑️ ${t("All", "Chọn hết")}</button>
                 <button type="button" id="btnClearPg">⬜ ${t("None", "Bỏ chọn")}</button>
-                <button type="button" id="btnAiAnalyzePdf" class="b-pri" style="flex:1;" ${state.isAnalyzing?"disabled":""}>${state.isAnalyzing ? state.analyzeLabel : t("🤖 Analyze PDF (Catalog Only — No Guessing)", "🤖 Soi Bản Vẽ & Áp Giá Kho (Cấm đoán mò)")}</button>
+                <button type="button" id="btnAiAnalyzePdf" class="b-pri" style="flex:1;" ${state.isAnalyzing?"disabled":""}>${state.isAnalyzing ? state.analyzeLabel : t("🤖 Analyze PDF + AU Price Lookup", "🤖 Soi Bản Vẽ + Tra Giá Úc")}</button>
               </div>
               <div class="log-box" id="aiLogBox">${state.logs.slice(-15).join("\n") || "Ready..."}</div>
             </div>`;
-
           const logBox = el.querySelector("#aiLogBox"); logBox.scrollTop = logBox.scrollHeight;
           hub.events.on("log", () => { logBox.textContent = state.logs.slice(-18).join("\n"); logBox.scrollTop = logBox.scrollHeight; }, tabSig);
 
@@ -411,36 +411,25 @@
           el.querySelector("#btnAiAnalyzePdf").onclick = async () => {
             if (state.isAnalyzing) return;
             const picked = state.pdfPages.filter((p)=>p.selected);
-            if (!picked.length && !state.rawPdfBase64) return alert(t("Please upload and select at least 1 page!", "Hãy nạp bản vẽ và chọn ít nhất 1 trang!"));
-            if (picked.length > 5) return alert(t("Select max 5 pages at once.", "Chọn tối đa 5 trang mỗi lần."));
-            state.isAnalyzing = true; state.analyzeLabel = "⏳ Reading drawing..."; hub.ui.refreshTab();
+            if (!picked.length && !state.rawPdfBase64) return alert(t("Select at least 1 page!", "Chọn ít nhất 1 trang!"));
+            if (picked.length > 5) return alert(t("Select max 5 pages at once.", "Chọn tối đa 5 trang."));
+            state.isAnalyzing = true; state.analyzeLabel = "⏳ Reading PDF..."; hub.ui.refreshTab();
             try {
-              const catSummary = state.catalog.map((c)=>`${c.id} | ${c.name} | ${c.unit} | Cost:${c.unitCost} AUD | Labor:${c.laborUnit} AUD`).join("\n") || "(EMPTY CATALOG)";
-              const cadTexts = picked.map((p)=>`[Page ${p.pageNum} CAD]: ${p.text || ""}`).join("\n");
-              const parts = [{ text: `You are a Quantity Surveyor in Melbourne, Australia (Currency: AUD).
-STRICT NO-GUESSING RULE:
-- Extract ONLY items, dimensions (convert mm to meters), and materials EXPLICITLY shown in the drawings/text.
-- Match "catalogId" ONLY with the Saved Catalog below, OR read unit prices ONLY if explicitly printed on the drawing/image.
-- DO NOT invent or guess prices or dimensions! If price is NOT in the image or catalog, return "unitCost": 0 and "missingPrice": true.
-SAVED CATALOG:
-${catSummary}
-CAD TEXT:
-${cadTexts}
-Return JSON ONLY:
-{"projectName":"Name","items":[{"category":"Joinery|Stone|Flooring|Ceiling|Glazing|Hardware","name":"Item Name","spec":"Material from drawing","catalogId":"","unit":"m²","L":2.4,"W":0.6,"qty":1,"unitCost":0,"laborUnit":0,"missingPrice":true,"note":""}]}` }];
+              const catSummary = state.catalog.map((c)=>`${c.id} | ${c.name} | ${c.unit} | Cost:${c.unitCost} AUD`).join("\n") || "(EMPTY)";
+              const cadTexts = picked.map((p)=>`[Page ${p.pageNum}]: ${p.text || ""}`).join("\n");
+              const parts = [{ text: `You are a Quantity Surveyor in Melbourne, Australia (AUD). Extract items, mm->meters, and materials from drawings. Match Catalog or return unitCost:0 if unknown.\nCATALOG:\n${catSummary}\nCAD:\n${cadTexts}\nReturn STRICT JSON: {"projectName":"Name","items":[{"category":"Joinery|Stone|Flooring|Ceiling|Glazing|Hardware","name":"Item","spec":"Short material","catalogId":"","unit":"m²","L":2.4,"W":0.6,"qty":1,"unitCost":0,"laborUnit":0,"note":""}]}` }];
               if (picked.length) picked.forEach((p) => parts.push({ inline_data: { mime_type: "image/jpeg", data: p.dataUrl.split(",")[1] } }));
               else parts.push({ inline_data: { mime_type: "application/pdf", data: state.rawPdfBase64 } });
 
-              const raw1 = await hub.api.callGemini(parts, { json: true, maxOutputTokens: 4096 });
+              const raw1 = await hub.api.callGemini(parts, { json: true, maxOutputTokens: 8192 });
               const parsed = extractJson(raw1);
               const items = Array.isArray(parsed?.items) ? parsed.items : [];
-              if (!items.length) throw new Error(t("No items found on selected pages.", "Không tìm thấy hạng mục nào."));
+              if (!items.length) throw new Error(t("No items found.", "Không tìm thấy món nào."));
               if (parsed.projectName) state.quoteMeta.project = parsed.projectName;
 
               const mapped = items.map((it, idx) => {
                 const catHit = state.catalog.find((c)=>c.id === it.catalogId);
                 const cost = catHit ? catHit.unitCost : (Number(it.unitCost) || 0);
-                const missing = !catHit && (it.missingPrice || cost <= 0);
                 return {
                   uid: "it_" + Date.now() + "_" + idx, selected: true,
                   category: it.category || catHit?.category || "Joinery",
@@ -449,7 +438,7 @@ Return JSON ONLY:
                   L: Number(it.L)||1, W: Number(it.W)||1, qty: Number(it.qty)||1,
                   unitCost: cost, laborUnit: catHit ? catHit.laborUnit : (Number(it.laborUnit)||0),
                   wastePct: catHit ? catHit.wastePct : 0, markupPct: state.cfg.defaultMarkup,
-                  missingPrice: missing, priceSource: catHit ? "Catalog" : (missing ? "NO PRICE - ENTER REAL COST" : "From Image"),
+                  missingPrice: cost <= 0, priceSource: catHit ? "Catalog" : (cost <= 0 ? "NO PRICE" : "From PDF"),
                   note: it.note || ""
                 };
               });
@@ -467,7 +456,7 @@ Return JSON ONLY:
           el.innerHTML = `
             <div class="card">
               <div class="row" style="justify-content:space-between;">
-                <b style="color:#6ee7b7;">📋 ${t("Items & Real AUD Cost (No Guessing)", "Bảng Cost Giá Thực AUD (Không đoán mò)")}</b>
+                <b style="color:#6ee7b7;">📋 ${t("Items & Prices (Review & Edit Every Item)", "Bảng Giá Chi Tiết (Xem lại & sửa từng món)")}</b>
                 <div class="row">
                   <button type="button" id="btnAddRow" class="b-grn">+ ${t("Add", "Thêm")}</button>
                   <button type="button" id="btnSaveBoq">💾 ${t("Save Local", "Lưu Máy")}</button>
@@ -482,31 +471,35 @@ Return JSON ONLY:
           const listBox = el.querySelector("#boqList");
           const renderList = () => {
             listBox.innerHTML = "";
-            if (!state.boqItems.length) { listBox.innerHTML = `<div style="padding:16px;text-align:center;color:#94a3b8;">${t("Empty. Use Tab 3-Images or Tab 1.", "Chưa có món. Hãy nạp ở Tab 3 Ảnh hoặc Tab 1.")}</div>`; updateSummaryBar(); return; }
+            if (!state.boqItems.length) { listBox.innerHTML = `<div style="padding:16px;text-align:center;color:#94a3b8;">${t("Empty. Use Tab 3-Images or Tab 1.", "Chưa có món.")}</div>`; updateSummaryBar(); return; }
             const catOpts = state.catalog.map((c)=>`<option value="${c.id}">${c.name} (${fmtMoney(c.unitCost)}/${c.unit})</option>`).join("");
             state.boqItems.forEach((it, idx) => {
               const c = calcRow(it);
-              const isMiss = !it.unitCost && it.unitCost !== 0 ? true : (it.unitCost <= 0);
+              const isMiss = (Number(it.unitCost) || 0) <= 0;
+              const isWeb = !isMiss && String(it.priceSource || "").includes("🌐");
               const card = document.createElement("div");
-              card.className = "boq-item" + (it.selected ? "" : " off") + (isMiss ? " miss" : "");
+              card.className = "boq-item" + (it.selected ? "" : " off") + (isMiss ? " miss" : (isWeb ? " web" : ""));
               card.innerHTML = `
                 <div class="row" style="justify-content:space-between;">
                   <label class="row" style="flex:1;cursor:pointer;">
                     <input type="checkbox" class="f-sel" ${it.selected?"checked":""} style="width:22px;height:22px;" />
                     <input type="text" class="f-name" value="${it.name.replace(/"/g,'&quot;')}" style="flex:1;font-weight:700;" />
                   </label>
-                  <span class="badge ${isMiss?"bg-err":"bg-db"}">${isMiss ? t("⚠️ NO PRICE","⚠️ THIẾU GIÁ") : it.priceSource}</span>
+                  <span class="badge ${isMiss?"bg-err":(isWeb?"bg-web":"bg-db")}">${isMiss ? t("⚠️ NO PRICE","⚠️ THIẾU GIÁ") : it.priceSource}</span>
                   <button type="button" class="b-red f-del">✕</button>
                 </div>
-                <select class="f-cat"><option value="">-- ${t("Pick Material from Sheet/Catalog", "Chọn Vật Liệu từ Kho đã lưu")} --</option>${catOpts}</select>
+                <div class="grid2">
+                  <input type="text" class="f-spec" value="${(it.spec||"").replace(/"/g,'&quot;')}" placeholder="Material / Spec..." />
+                  <select class="f-cat"><option value="">-- ${t("Pick Material from Catalog", "Chọn Vật Liệu từ Kho")} --</option>${catOpts}</select>
+                </div>
                 <div class="boq-dims">
                   <div><span class="lbl">${t("Unit","ĐVT")}</span><select class="f-unit">${["m²","lm","ea","sheet","set"].map((u)=>`<option ${it.unit===u?"selected":""}>${u}</option>`).join("")}</select></div>
                   <div><span class="lbl">L (m)</span><input type="number" step="0.01" class="f-L" value="${it.L}" /></div>
                   <div><span class="lbl">W/H (m)</span><input type="number" step="0.01" class="f-W" value="${it.W}" /></div>
                   <div><span class="lbl">Qty</span><input type="number" step="1" class="f-qty" value="${it.qty}" /></div>
                   <div><span class="lbl">Vol</span><input type="text" readonly class="f-vol" value="${c.volume}" style="color:#6ee7b7;font-weight:800;" /></div>
-                  <div><span class="lbl">${t("Cost AUD","Giá Cost $")}</span><input type="number" step="1" class="f-cost" value="${it.unitCost}" /></div>
-                  <div><span class="lbl">${t("Labor AUD","Công $")}</span><input type="number" step="1" class="f-lab" value="${it.laborUnit}" /></div>
+                  <div><span class="lbl">${t("Cost AUD","Giá Cost $")}</span><input type="number" step="0.5" class="f-cost" value="${it.unitCost}" /></div>
+                  <div><span class="lbl">${t("Labor AUD","Công $")}</span><input type="number" step="0.5" class="f-lab" value="${it.laborUnit}" /></div>
                   <div><span class="lbl">Waste %</span><input type="number" step="1" class="f-wst" value="${it.wastePct}" /></div>
                   <div><span class="lbl">Markup %</span><input type="number" step="1" class="f-mk" value="${it.markupPct}" /></div>
                 </div>
@@ -521,16 +514,17 @@ Return JSON ONLY:
                 card.querySelector(".f-tc").textContent = fmtMoney(n.totalCost);
                 card.querySelector(".f-tx").textContent = fmtMoney(n.taxAmt);
                 card.querySelector(".f-sell").textContent = fmtMoney(n.sellTotal);
-                card.className = "boq-item" + (it.selected?"":" off") + (it.unitCost<=0?" miss":"");
+                card.className = "boq-item" + (it.selected?"":" off") + (it.unitCost<=0?" miss":(String(it.priceSource||"").includes("🌐")?" web":""));
                 saveState(); updateSummaryBar();
               };
               card.querySelector(".f-sel").onchange = (e) => { it.selected = e.target.checked; sync(); };
               card.querySelector(".f-name").oninput = (e) => { it.name = e.target.value; saveState(); };
+              card.querySelector(".f-spec").oninput = (e) => { it.spec = e.target.value; saveState(); };
               card.querySelector(".f-unit").onchange = (e) => { it.unit = e.target.value; sync(); };
               card.querySelector(".f-L").oninput = (e) => { it.L = Number(e.target.value)||0; sync(); };
               card.querySelector(".f-W").oninput = (e) => { it.W = Number(e.target.value)||0; sync(); };
               card.querySelector(".f-qty").oninput = (e) => { it.qty = Number(e.target.value)||0; sync(); };
-              card.querySelector(".f-cost").oninput = (e) => { it.unitCost = Number(e.target.value)||0; it.missingPrice = it.unitCost<=0; sync(); };
+              card.querySelector(".f-cost").oninput = (e) => { it.unitCost = Number(e.target.value)||0; it.missingPrice = it.unitCost<=0; if(it.unitCost>0 && it.priceSource==="NO PRICE") it.priceSource="Manual"; sync(); };
               card.querySelector(".f-lab").oninput = (e) => { it.laborUnit = Number(e.target.value)||0; sync(); };
               card.querySelector(".f-wst").oninput = (e) => { it.wastePct = Number(e.target.value)||0; sync(); };
               card.querySelector(".f-mk").oninput = (e) => { it.markupPct = Number(e.target.value)||0; sync(); };
@@ -549,25 +543,25 @@ Return JSON ONLY:
           el.querySelector("#boqTaxInp").oninput = (e) => { state.cfg.taxPct = Number(e.target.value)||0; saveState(); renderList(); };
           el.querySelector("#boqMkInp").oninput = (e) => { state.cfg.defaultMarkup = Number(e.target.value)||0; state.boqItems.forEach((x)=>x.markupPct=state.cfg.defaultMarkup); saveState(); renderList(); };
           el.querySelector("#btnAddRow").onclick = () => {
-            state.boqItems.push({ uid:"it_"+Date.now(), selected:true, category:"General", name:"New Item", spec:"", catalogId:"", unit:"m²", L:1, W:1, qty:1, unitCost:0, laborUnit:0, wastePct:0, markupPct:state.cfg.defaultMarkup, missingPrice:true, priceSource:"Manual" });
+            state.boqItems.push({ uid:"it_"+Date.now(), selected:true, category:"Joinery", name:"New Item", spec:"", catalogId:"", unit:"m²", L:1, W:1, qty:1, unitCost:0, laborUnit:0, wastePct:0, markupPct:state.cfg.defaultMarkup, missingPrice:true, priceSource:"Manual" });
             saveState(); renderList();
           };
-          el.querySelector("#btnSaveBoq").onclick = () => { saveState(); alert("✅ " + t("Saved to device memory!", "Đã lưu vào bộ nhớ máy!")); };
+          el.querySelector("#btnSaveBoq").onclick = () => { saveState(); alert("✅ " + t("Saved!", "Đã lưu vào máy!")); };
         }
       }, coreAc.signal);
 
-      // --- TAB 3: CATALOG (FROM YOUR UPLOADED SHEETS / IMAGES ONLY) ---
+      // --- TAB 3: CATALOG ---
       hub.ui.registerTab({
         id: "tab_catalog", order: 30, icon: "🧱", titleFn: () => t("3. Material List", "3. Kho Vật Liệu"),
         render: (el) => {
-          el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;"><b>📦 ${t("Your Real Material Catalog (AUD)", "Kho Vật Liệu Thực Tế Từ Ảnh Của Bạn (AUD)")}</b><div class="row"><button type="button" id="btnCatAdd" class="b-grn">+ ${t("Add","Thêm")}</button><button type="button" id="btnCatPull">⬇️ ${t("Pull Sheet","Tải Sheet")}</button><button type="button" id="btnCatPush" class="b-pri">☁️ ${t("Save Sheet","Lưu Sheet")}</button></div></div><div id="catList" style="display:flex;flex-direction:column;gap:8px;"></div></div>`;
+          el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;"><b>📦 ${t("Material Catalog (AUD)", "Kho Vật Liệu Úc (AUD)")}</b><div class="row"><button type="button" id="btnCatAdd" class="b-grn">+ ${t("Add","Thêm")}</button><button type="button" id="btnCatPull">⬇️ ${t("Pull Sheet","Tải Sheet")}</button><button type="button" id="btnCatPush" class="b-pri">☁️ ${t("Save Sheet","Lưu Sheet")}</button></div></div><div id="catList" style="display:flex;flex-direction:column;gap:8px;"></div></div>`;
           const box = el.querySelector("#catList");
           const renderCat = () => {
             box.innerHTML = "";
-            if (!state.catalog.length) box.innerHTML = `<div style="padding:16px;text-align:center;color:#94a3b8;">${t("Empty! Upload your Price List image in Tab '3 Images' or click Add.", "Kho đang trống! Hãy nạp ảnh Bảng Giá ở Tab 3 Ảnh hoặc bấm Thêm.")}</div>`;
+            if (!state.catalog.length) box.innerHTML = `<div style="padding:16px;text-align:center;color:#94a3b8;">${t("Empty!","Kho đang trống!")}</div>`;
             state.catalog.forEach((c, idx) => {
               const r = document.createElement("div"); r.className = "boq-item";
-              r.innerHTML = `<div class="boq-dims"><div><span class="lbl">Group</span><input class="c-cat" value="${c.category}" /></div><div style="grid-column:span 2;"><span class="lbl">Material</span><input class="c-name" value="${c.name}" /></div><div><span class="lbl">Unit</span><input class="c-unit" value="${c.unit}" /></div><div><span class="lbl">Cost AUD</span><input type="number" class="c-cost" value="${c.unitCost}" /></div><div><span class="lbl">Labor AUD</span><input type="number" class="c-lab" value="${c.laborUnit}" /></div><div><span class="lbl">Waste %</span><input type="number" class="c-wst" value="${c.wastePct}" /></div><div style="display:flex;align-items:flex-end;"><button type="button" class="b-red c-del" style="width:100%;">✕</button></div></div>`;
+              r.innerHTML = `<div class="boq-dims"><div><span class="lbl">Group</span><input class="c-cat" value="${c.category}" /></div><div style="grid-column:span 2;"><span class="lbl">Material</span><input class="c-name" value="${c.name}" /></div><div><span class="lbl">Unit</span><input class="c-unit" value="${c.unit}" /></div><div><span class="lbl">Cost AUD</span><input type="number" step="0.5" class="c-cost" value="${c.unitCost}" /></div><div><span class="lbl">Labor AUD</span><input type="number" step="0.5" class="c-lab" value="${c.laborUnit}" /></div><div><span class="lbl">Waste %</span><input type="number" class="c-wst" value="${c.wastePct}" /></div><div style="display:flex;align-items:flex-end;"><button type="button" class="b-red c-del" style="width:100%;">✕</button></div></div>`;
               r.querySelector(".c-cat").oninput = (e) => { c.category = e.target.value; saveState(); };
               r.querySelector(".c-name").oninput = (e) => { c.name = e.target.value; saveState(); };
               r.querySelector(".c-unit").oninput = (e) => { c.unit = e.target.value; saveState(); };
@@ -585,11 +579,11 @@ Return JSON ONLY:
           renderCat();
           el.querySelector("#btnCatAdd").onclick = () => { state.catalog.unshift({ id:"MAT_"+Date.now(), category:"Joinery", name:"New Material", unit:"m²", unitCost:0, laborUnit:0, wastePct:0, note:"Manual" }); saveState(); renderCat(); };
           el.querySelector("#btnCatPull").onclick = async () => { try { const r = await hub.api.callGas("get_catalog"); state.catalog = r.catalog || []; saveState(); renderCat(); alert("✅ Loaded " + state.catalog.length + " items!"); } catch (e) { alert("❌ " + e.message); } };
-          el.querySelector("#btnCatPush").onclick = async () => { try { const r = await hub.api.callGas("save_catalog", { catalog: state.catalog }); alert("✅ Saved " + r.count + " items to Google Sheet!"); } catch (e) { alert("❌ " + e.message); } };
+          el.querySelector("#btnCatPush").onclick = async () => { try { const r = await hub.api.callGas("save_catalog", { catalog: state.catalog }); alert("✅ Saved " + r.count + " items!"); } catch (e) { alert("❌ " + e.message); } };
         }
       }, coreAc.signal);
 
-      // --- TAB 4: BILINGUAL CLIENT QUOTE (EN / VI / EN+VI + TAX %) ---
+      // --- TAB 4: QUOTATION ---
       hub.ui.registerTab({
         id: "tab_quote", order: 40, icon: "🧾", titleFn: () => t("4. Quotation", "4. Báo Giá Khách"),
         render: (el) => {
@@ -622,7 +616,7 @@ Return JSON ONLY:
         }
       }, coreAc.signal);
 
-      // --- TAB 5: SETTINGS & SKILL MANAGER (NGỪNG CHẠY / XÓA PIN=0 / ĐỒNG BỘ SHEET + OPFS) ---
+      // --- TAB 5: SETTINGS & SKILLS ---
       hub.ui.registerTab({
         id: "tab_settings", order: 50, icon: "⚙️", titleFn: () => t("5. Skills & Setup", "5. Bản Vá & Cài Đặt"),
         render: (el) => {
