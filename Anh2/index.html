@@ -50,7 +50,7 @@
 <body>
   <header class="hdr">
     <div class="hdr-top">
-      <div style="font-weight:900;font-size:15px;color:#93c5fd;">🏗️ Dự Toán Cost &amp; Báo Giá Nội Thất AI <span style="font-size:11px;color:#6ee7b7;font-weight:600;">(Microkernel + Plugin)</span></div>
+      <div style="font-weight:900;font-size:15px;color:#93c5fd;">🏗️ Dự Toán Cost &amp; Báo Giá Nội Thất AI <span style="font-size:11px;color:#6ee7b7;font-weight:600;">(App Nội Bộ)</span></div>
       <div class="row" id="slotTopbar"></div>
     </div>
     <nav class="tabs" id="mainTabs"></nav>
@@ -108,7 +108,7 @@
       };
 
       const hooks = new Map(), events = new Map(), tabs = new Map(), mountedPlugins = new Map();
-      let activeTabId = "";
+      let activeTabId = "", keyRotateIdx = 0;
 
       const log = (tag, msg) => {
         const line = `[${new Date().toTimeString().slice(0,8)}] [${tag}] ${msg}`;
@@ -187,9 +187,9 @@
           }
         },
         api: {
-          callGas: async (action, payload = {}, timeoutMs = 55000) => {
+          callGas: async (action, payload = {}, timeoutMs = 30000) => {
             const url = (state.cfg.gasUrl || "").trim();
-            if (!url) throw new Error("Chưa nhập URL Google Apps Script ở Tab 5 Cài Đặt!");
+            if (!url) throw new Error("Chưa nhập Link Google Apps Script ở Tab 5!");
             const ac = new AbortController(), tm = setTimeout(() => ac.abort(), timeoutMs);
             try {
               const res = await fetch(url, {
@@ -199,15 +199,19 @@
               });
               const txt = await res.text();
               let data;
-              try { data = JSON.parse(txt); } catch { throw new Error("Apps Script trả về không phải JSON (hãy kiểm tra lại quyền truy cập 'Bất kỳ ai'): " + txt.slice(0, 120)); }
+              try { data = JSON.parse(txt); } catch { throw new Error("Apps Script trả về không phải JSON: " + txt.slice(0, 120)); }
               if (!data.ok) throw new Error(data.error || "Apps Script trả lỗi");
               return data;
             } catch (e) {
-              if (e.name === "AbortError") throw new Error(`Quá thời gian ${Math.round(timeoutMs/1000)}s khi chờ Apps Script (hãy giảm bớt số trang PDF chọn cùng lúc hoặc kiểm tra 4G)!`);
+              if (e.name === "AbortError") throw new Error("Quá thời gian kết nối Apps Script!");
               throw e;
             } finally { clearTimeout(tm); }
           },
+          // App nội bộ: gọi thẳng Gemini bằng API Key nhập ở Tab 5 (không qua Apps Script)
           callGemini: async (parts, opts = {}) => {
+            const keys = String(state.cfg.geminiKey || "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+            if (!keys.length) throw new Error("Bạn chưa dán Gemini API Key! Hãy vào Tab 5 (⚙️ Cài Đặt) dán Key vào ô Gemini API Key.");
+
             const model = opts.model || state.cfg.model || "gemini-3.8-flash";
             const buildPayload = (useThink, useSearch) => {
               const body = {
@@ -223,20 +227,8 @@
             const payload = buildPayload(true, !!opts.useSearch);
             const sizeKb = Math.round(JSON.stringify(payload).length / 1024);
 
-            if ((state.cfg.gasUrl || "").trim()) {
-              log("NET", `Gửi qua Apps Script Proxy (~${sizeKb}KB | ${model})...`);
-              const r = await hub.api.callGas("ai_proxy", { model, payload }, 60000);
-              const txt = (r.data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n").trim();
-              if (!txt) throw new Error("AI trả về rỗng.");
-              return txt;
-            }
-
-            const key = (state.cfg.geminiKey || "").trim();
-            if (!key) throw new Error("Hãy nhập Gemini API Key hoặc URL Apps Script ở Tab 5!");
-            log("NET", `Gọi thẳng Gemini (~${sizeKb}KB | ${model})...`);
-
-            const execDirect = async (pl) => {
-              const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 45000);
+            const execDirect = async (pl, key) => {
+              const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 50000);
               try {
                 const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
                   method: "POST", signal: ac.signal,
@@ -249,12 +241,33 @@
               } finally { clearTimeout(tm); }
             };
 
-            let resData;
-            try { resData = await execDirect(payload); }
-            catch (err) { if (err.status === 400) resData = await execDirect(buildPayload(false, false)); else throw err; }
-            const txt = (resData?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n").trim();
-            if (!txt) throw new Error("AI trả về rỗng.");
-            return txt;
+            let lastErr = null;
+            for (let step = 0; step < keys.length; step++) {
+              const kIdx = (keyRotateIdx + step) % keys.length;
+              const useKey = keys[kIdx];
+              log("AI", `Gọi ${model} (~${sizeKb}KB | Key ...${useKey.slice(-4)})`);
+              try {
+                const resData = await execDirect(payload, useKey);
+                keyRotateIdx = (kIdx + 1) % keys.length;
+                const txt = (resData?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n").trim();
+                if (!txt) throw new Error("AI trả về rỗng.");
+                return txt;
+              } catch (err) {
+                lastErr = err;
+                if (err.status === 400) {
+                  try {
+                    const resFb = await execDirect(buildPayload(false, false), useKey);
+                    keyRotateIdx = (kIdx + 1) % keys.length;
+                    const txt2 = (resFb?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n").trim();
+                    if (!txt2) throw new Error("AI trả về rỗng.");
+                    return txt2;
+                  } catch (e2) { lastErr = e2; }
+                }
+                if (err.status === 429 || err.status === 503) continue;
+                break;
+              }
+            }
+            throw lastErr || new Error("Gọi Gemini thất bại.");
           }
         },
         mountPluginCode: async (codeStr, saveToStorage = true) => {
@@ -325,18 +338,11 @@
         const q = String(rawName || "").toLowerCase();
         if (!q) return null;
         const rules = [
-          [/picomat|nhựa.*nước|chậu rửa/i, "GO_PICOMAT"],
-          [/acrylic|bóng gương/i, "GO_MDF_ACR"],
-          [/chống ẩm|lõi xanh|an cường/i, "GO_MDF_CA"],
-          [/mdf|gỗ công nghiệp|tủ/i, "GO_THUONG"],
-          [/vicostone|thạch anh/i, "DA_VICO"],
-          [/kim sa|granite|đá bếp|đá/i, "DA_KIMSA"],
-          [/sàn gỗ/i, "SAN_GO12"],
-          [/gạch/i, "GACH_80"],
-          [/thạch cao|trần/i, "TRAN_TC"],
-          [/sơn/i, "SON_NUOC"],
-          [/kính ốp bếp/i, "KINH_BEP"],
-          [/kính/i, "KINH_10"],
+          [/picomat|nhựa.*nước|chậu rửa/i, "GO_PICOMAT"], [/acrylic|bóng gương/i, "GO_MDF_ACR"],
+          [/chống ẩm|lõi xanh|an cường/i, "GO_MDF_CA"], [/mdf|gỗ công nghiệp|tủ/i, "GO_THUONG"],
+          [/vicostone|thạch anh/i, "DA_VICO"], [/kim sa|granite|đá bếp|đá/i, "DA_KIMSA"],
+          [/sàn gỗ/i, "SAN_GO12"], [/gạch/i, "GACH_80"], [/thạch cao|trần/i, "TRAN_TC"],
+          [/sơn/i, "SON_NUOC"], [/kính ốp bếp/i, "KINH_BEP"], [/kính/i, "KINH_10"],
           [/bản lề|ray|phụ kiện/i, "PK_BANLE"]
         ];
         for (const [re, id] of rules) if (re.test(q)) { const hit = state.catalog.find((c) => c.id === id); if (hit) return hit; }
@@ -356,7 +362,7 @@
             <div class="card">
               <div style="font-weight:800;color:#93c5fd;">📄 Đưa Bản Vẽ Thô (PDF tới 24 trang hoặc Ảnh):</div>
               <input type="file" id="inpDrawingFile" accept="application/pdf,image/*" />
-              <div id="pdfStatus" style="font-size:12px;color:#cbd5e1;">${state.rawPdfName ? `✅ Đã nạp: ${state.rawPdfName} (${state.pdfPages.length} trang) — Hãy chọn đúng các trang mặt bằng/mặt đứng có kích thước.` : "Chưa nạp file bản vẽ."}</div>
+              <div id="pdfStatus" style="font-size:12px;color:#cbd5e1;">${state.rawPdfName ? `✅ Đã nạp: ${state.rawPdfName} (${state.pdfPages.length} trang)` : "Chưa nạp file bản vẽ."}</div>
               <div class="pages-grid" id="pdfPagesGrid"></div>
               <div class="row">
                 <button type="button" id="btnSelAllPg">☑️ Chọn hết</button>
@@ -368,10 +374,7 @@
 
           const logBox = el.querySelector("#aiLogBox");
           logBox.scrollTop = logBox.scrollHeight;
-          hub.events.on("log", () => {
-            logBox.textContent = state.logs.slice(-18).join("\n");
-            logBox.scrollTop = logBox.scrollHeight;
-          }, tabSig);
+          hub.events.on("log", () => { logBox.textContent = state.logs.slice(-18).join("\n"); logBox.scrollTop = logBox.scrollHeight; }, tabSig);
 
           const grid = el.querySelector("#pdfPagesGrid");
           const renderGrid = () => {
@@ -380,12 +383,7 @@
               const d = document.createElement("div");
               d.className = "pg-item" + (pg.selected ? " sel" : "");
               d.innerHTML = `<img src="${pg.dataUrl}" /><div class="row" style="justify-content:space-between;gap:4px;"><span style="font-size:11px;">${pg.selected?"✅":"⬜"} Tr.${idx+1}</span><button type="button" class="b-zoom" style="padding:2px 6px;font-size:11px;">🔍 Soi</button></div>`;
-              d.querySelector(".b-zoom").onclick = (ev) => {
-                ev.stopPropagation();
-                document.getElementById("zoomTitle").textContent = `Trang ${idx+1}`;
-                document.getElementById("zoomImg").src = pg.dataUrl;
-                zModal.classList.add("open");
-              };
+              d.querySelector(".b-zoom").onclick = (ev) => { ev.stopPropagation(); document.getElementById("zoomTitle").textContent = `Trang ${idx+1}`; document.getElementById("zoomImg").src = pg.dataUrl; zModal.classList.add("open"); };
               d.onclick = () => { pg.selected = !pg.selected; renderGrid(); };
               grid.appendChild(d);
             });
@@ -396,8 +394,7 @@
           el.querySelector("#btnClearPg").onclick = () => { state.pdfPages.forEach((p)=>p.selected=false); renderGrid(); };
 
           el.querySelector("#inpDrawingFile").onchange = async (ev) => {
-            const file = ev.target.files?.[0];
-            if (!file) return;
+            const file = ev.target.files?.[0]; if (!file) return;
             state.pdfPages = []; state.rawPdfBase64 = ""; state.rawPdfName = file.name;
             const stEl = el.querySelector("#pdfStatus");
             stEl.textContent = "⏳ Đang đọc file bản vẽ...";
@@ -411,25 +408,19 @@
                 const maxPg = Math.min(pdf.numPages, 24);
                 for (let p = 1; p <= maxPg; p++) {
                   stEl.textContent = `⏳ Đang render trang ${p}/${maxPg}...`;
-                  const page = await pdf.getPage(p);
-                  const vp0 = page.getViewport({ scale: 1 });
-                  const scale = Math.min(1.8, 1152 / Math.max(vp0.width, vp0.height));
-                  const vp = page.getViewport({ scale });
-                  const cvs = document.createElement("canvas");
-                  cvs.width = Math.round(vp.width); cvs.height = Math.round(vp.height);
+                  const page = await pdf.getPage(p), vp0 = page.getViewport({ scale: 1 });
+                  const vp = page.getViewport({ scale: Math.min(1.8, 1152 / Math.max(vp0.width, vp0.height)) });
+                  const cvs = document.createElement("canvas"); cvs.width = Math.round(vp.width); cvs.height = Math.round(vp.height);
                   await page.render({ canvasContext: cvs.getContext("2d"), viewport: vp }).promise;
                   let txt = "";
                   try { const tc = await page.getTextContent(); txt = tc.items.map((x)=>x.str).join(" ").replace(/\s+/g," ").slice(0, 1200); } catch {}
-                  // Mặc định bỏ tích trang 1 (thường là trang bìa), tích trang 2-4
                   state.pdfPages.push({ pageNum:p, dataUrl:cvs.toDataURL("image/jpeg", 0.72), text:txt, selected: (maxPg === 1 ? true : (p >= 2 && p <= 4)) });
                 }
               } else {
-                const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload=()=>r(String(fr.result).split(",")[1]); fr.readAsDataURL(file); });
-                state.rawPdfBase64 = b64;
+                state.rawPdfBase64 = await new Promise((r) => { const fr = new FileReader(); fr.onload=()=>r(String(fr.result).split(",")[1]); fr.readAsDataURL(file); });
               }
               stEl.textContent = `✅ Đã nạp: ${file.name} (${state.pdfPages.length || 1} trang). Bấm "🔍 Soi" để chọn đúng trang có kích thước rồi chạy AI!`;
-              renderGrid();
-              log("PDF", `Nạp thành công ${file.name} (${state.pdfPages.length} trang)`);
+              renderGrid(); log("PDF", `Nạp thành công ${file.name} (${state.pdfPages.length} trang)`);
             } catch (err) { stEl.textContent = "❌ Lỗi đọc file: " + err.message; log("ERR", err.message); }
           };
 
@@ -437,7 +428,7 @@
             if (state.isAnalyzing) return;
             const picked = state.pdfPages.filter((p)=>p.selected);
             if (!picked.length && !state.rawPdfBase64) return alert("Hãy nạp bản vẽ PDF/Ảnh và chọn ít nhất 1 trang!");
-            if (picked.length > 5) return alert("Mỗi lần nên chọn tối đa 4–5 trang có kích thước để gửi qua 4G không bị quá tải!");
+            if (picked.length > 5) return alert("Mỗi lần chọn tối đa 4–5 trang có kích thước để gửi nhanh và ít tốn quota!");
 
             const setBusy = (on, lbl = "") => {
               state.isAnalyzing = on; state.analyzeLabel = lbl;
@@ -445,73 +436,51 @@
               if (b) { b.disabled = on; b.textContent = on ? lbl : "🤖 AI Phân Tích Bản Vẽ + Áp Giá"; }
             };
 
-            setBusy(true, "⏳ 1/2: AI đang soi kích thước & vật liệu...");
+            setBusy(true, "⏳ AI đang soi kích thước & áp giá...");
             try {
-              const catSummary = state.catalog.map((c)=>`${c.id}: ${c.name} (${c.unit} - ${c.unitCost}đ)`).join("\n");
+              const catSummary = state.catalog.map((c)=>`${c.id}: ${c.name} (${c.unit} - Cost:${c.unitCost}đ - NC:${c.laborUnit}đ)`).join("\n");
               const cadTexts = picked.map((p)=>`[Trang ${p.pageNum} CAD text]: ${p.text || "(không có chữ nhúng)"}`).join("\n");
               const parts = [{ text: `Bạn là Kỹ sư QS Dự Toán Xây Dựng & Nội Thất tại Việt Nam.
-Hãy soi kỹ bản vẽ đính kèm + chữ CAD trích xuất để bóc tách TOÀN BỘ hạng mục thi công/nội thất (nếu là ảnh phối cảnh 3D không ghi mm thì ước lượng theo tỷ lệ kiến trúc thực tế và ghi chú rõ "Ước lượng từ 3D").
-ƯU TIÊN đối chiếu "catalogId" với Bảng Giá Kho nội bộ; nếu chưa có thì để "catalogId": "" và ghi rõ tên vật liệu.
+Soi kỹ bản vẽ đính kèm + chữ CAD để bóc tách TOÀN BỘ hạng mục thi công/nội thất trong 1 lượt duy nhất.
+- Ưu tiên đối chiếu "catalogId" với Kho Nội Bộ; nếu chưa có trong kho thì tự ước lượng "unitCost" & "laborUnit" theo thị trường "${state.cfg.region}" (VNĐ).
+- Đổi mm sang mét (2400mm -> L: 2.4, 600mm -> W: 0.6). "unit": "m²", "md", "cái", hoặc "bộ".
 
-BẢNG GIÁ KHO NỘI BỘ:
+KHO GIÁ GỐC NỘI BỘ:
 ${catSummary}
 
 TEXT TRÍCH TỪ BẢN VẼ:
 ${cadTexts}
 
-QUY TẮC:
-- Đổi kích thước mm sang mét (2400mm -> L: 2.4, 600mm -> W: 0.6).
-- "unit": chỉ dùng "m²", "md", "cái", hoặc "bộ".
-Trả về ĐÚNG JSON:
-{"projectName":"Tên công trình","items":[{"category":"Tủ & Gỗ|Đá & Mặt Bàn|Sàn & Ốp Lát|Trần & Tường|Kính & Nhôm|Phụ kiện","name":"Tên hạng mục","spec":"Quy cách vật liệu","catalogId":"","unit":"m²","L":2.4,"W":0.7,"qty":1,"note":"Ghi chú"}]}` }];
+Trả ĐÚNG JSON:
+{"projectName":"Tên công trình","items":[{"category":"Tủ & Gỗ|Đá & Mặt Bàn|Sàn & Ốp Lát|Trần & Tường|Kính & Nhôm|Phụ kiện","name":"Tên hạng mục","spec":"Quy cách vật liệu","catalogId":"","unit":"m²","L":2.4,"W":0.7,"qty":1,"unitCost":0,"laborUnit":0,"note":""}]}` }];
 
               if (picked.length) picked.forEach((p) => parts.push({ inline_data: { mime_type: "image/jpeg", data: p.dataUrl.split(",")[1] } }));
               else if (state.rawPdfBase64) parts.push({ inline_data: { mime_type: "application/pdf", data: state.rawPdfBase64 } });
 
-              log("AI", `Bước 1/2: Gửi ${picked.length || 1} trang để bóc tách...`);
               const raw1 = await hub.api.callGemini(parts, { json: true, maxOutputTokens: 4096 });
               const parsed = extractJson(raw1);
-              let items = Array.isArray(parsed?.items) ? parsed.items : [];
-              if (!items.length) throw new Error("AI không tìm thấy hạng mục nào ở các trang đã chọn (hãy thử chọn trang mặt bằng/mặt đứng).");
+              const items = Array.isArray(parsed?.items) ? parsed.items : [];
+              if (!items.length) throw new Error("AI không tìm thấy hạng mục nào ở các trang đã chọn.");
 
               if (parsed.projectName) state.quoteMeta.project = parsed.projectName;
-
-              const unmatched = [];
               const mapped = items.map((it, idx) => {
                 const catHit = state.catalog.find((c)=>c.id === it.catalogId) || findCatalogMatch(`${it.name} ${it.spec}`);
-                if (catHit) {
-                  return {
-                    uid: "it_" + Date.now() + "_" + idx, selected: true,
-                    category: it.category || catHit.category, name: it.name || catHit.name, spec: it.spec || catHit.name,
-                    catalogId: catHit.id, unit: it.unit || catHit.unit, L: Number(it.L)||1, W: Number(it.W)||1, qty: Number(it.qty)||1,
-                    unitCost: catHit.unitCost, laborUnit: catHit.laborUnit, wastePct: catHit.wastePct,
-                    markupPct: state.cfg.defaultMarkup, priceSource: "Kho nội bộ", note: it.note || ""
-                  };
-                }
-                const row = {
+                return {
                   uid: "it_" + Date.now() + "_" + idx, selected: true,
-                  category: it.category || "Khác", name: it.name || "Hạng mục", spec: it.spec || "",
-                  catalogId: "", unit: it.unit || "m²", L: Number(it.L)||1, W: Number(it.W)||1, qty: Number(it.qty)||1,
-                  unitCost: 0, laborUnit: 0, wastePct: 5, markupPct: state.cfg.defaultMarkup,
-                  priceSource: "AI tra thị trường", note: it.note || ""
+                  category: it.category || catHit?.category || "Khác",
+                  name: it.name || catHit?.name || "Hạng mục",
+                  spec: it.spec || catHit?.name || "",
+                  catalogId: catHit ? catHit.id : "",
+                  unit: it.unit || catHit?.unit || "m²",
+                  L: Number(it.L)||1, W: Number(it.W)||1, qty: Number(it.qty)||1,
+                  unitCost: catHit ? catHit.unitCost : (Number(it.unitCost)||0),
+                  laborUnit: catHit ? catHit.laborUnit : (Number(it.laborUnit)||0),
+                  wastePct: catHit ? catHit.wastePct : 5,
+                  markupPct: state.cfg.defaultMarkup,
+                  priceSource: catHit ? "Kho nội bộ" : "AI ước lượng",
+                  note: it.note || ""
                 };
-                unmatched.push(row);
-                return row;
               });
-
-              if (unmatched.length) {
-                setBusy(true, `⏳ 2/2: AI kiếm giá ${unmatched.length} vật liệu mới...`);
-                log("AI", `Bước 2/2: Kiếm giá thị trường cho ${unmatched.length} món...`);
-                const p2 = `Ước lượng ĐƠN GIÁ COST GỐC (chưa tính lời) và NHÂN CÔNG tại "${state.cfg.region}" (VNĐ) cho:\n${unmatched.map((u,i)=>`${i}. ${u.name} | ${u.spec} | ĐVT: ${u.unit}`).join("\n")}\nTrả ĐÚNG JSON: {"prices":[{"idx":0,"unitCost":500000,"laborUnit":120000,"wastePct":5}]}`;
-                try {
-                  const raw2 = await hub.api.callGemini([{ text: p2 }], { useSearch: !!state.cfg.useWebPrice, json: !state.cfg.useWebPrice, maxOutputTokens: 2048 });
-                  const pRes = extractJson(raw2);
-                  (pRes?.prices || []).forEach((pr) => {
-                    const target = unmatched[Number(pr.idx)];
-                    if (target) { target.unitCost = Number(pr.unitCost)||0; target.laborUnit = Number(pr.laborUnit)||0; target.wastePct = Number(pr.wastePct)||5; }
-                  });
-                } catch (e2) { log("WARN", "Tra giá online lỗi (tự nhập tay ở Tab 2): " + e2.message); }
-              }
 
               state.boqItems = await hub.hooks.run("afterAnalyzeDrawing", mapped);
               log("OK", `Hoàn tất! Đã bóc tách ${state.boqItems.length} hạng mục.`);
@@ -520,9 +489,7 @@ Trả về ĐÚNG JSON:
             } catch (err) {
               log("ERR", err.message);
               alert("Lỗi: " + err.message);
-            } finally {
-              setBusy(false);
-            }
+            } finally { setBusy(false); }
           };
         }
       }, coreAc.signal);
@@ -546,7 +513,7 @@ Trả về ĐÚNG JSON:
           const renderList = () => {
             listBox.innerHTML = "";
             if (!state.boqItems.length) {
-              listBox.innerHTML = `<div style="padding:20px;text-align:center;color:#94a3b8;">Chưa có hạng mục. Hãy đưa bản vẽ PDF ở Tab 1 hoặc bấm "+ Thêm Món".</div>`;
+              listBox.innerHTML = `<div style="padding:20px;text-align:center;color:#94a3b8;">Chưa có hạng mục. Hãy đưa bản vẽ ở Tab 1 / Tab 3 Ảnh hoặc bấm "+ Thêm Món".</div>`;
               updateSummaryBar(); return;
             }
             const catOpts = state.catalog.map((c)=>`<option value="${c.id}">${c.category} — ${c.name} (${fmtMoney(c.unitCost)}/${c.unit})</option>`).join("");
@@ -686,20 +653,22 @@ Trả về ĐÚNG JSON:
           const plugs = hub.getMountedPlugins();
           el.innerHTML = `
             <div class="card">
-              <div style="font-weight:800;color:#93c5fd;">🔐 Kết Nối AI &amp; Google Apps Script:</div>
+              <div style="font-weight:800;color:#6ee7b7;">🔑 Cài Đặt AI Trực Tiếp (App Nội Bộ — Không cần cài Key vào Apps Script):</div>
               <div class="grid2">
-                <div><span class="lbl">Link Web App Apps Script (Giấu Key)</span><input id="cfgGas" value="${state.cfg.gasUrl}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
-                <div><span class="lbl">Hoặc Gemini API Key (Để trống nếu dùng Apps Script)</span><input id="cfgKey" type="password" value="${state.cfg.geminiKey}" placeholder="AIza..." /></div>
-                <div><span class="lbl">Model Gemini</span><select id="cfgMdl">${["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-4-hydrogen"].map((m)=>`<option ${state.cfg.model===m?"selected":""}>${m}</option>`).join("")}</select></div>
+                <div style="grid-column:span 2;"><span class="lbl">Gemini API Key (Dán 1 hoặc nhiều Key cách nhau dấu phẩy)</span><input id="cfgKey" type="text" value="${state.cfg.geminiKey}" placeholder="AIzaSy..." /></div>
+                <div><span class="lbl">Model Gemini</span><select id="cfgMdl">${["gemini-3.8-flash","gemini-4-hydrogen","gemini-3.5-flash-lite"].map((m)=>`<option ${state.cfg.model===m?"selected":""}>${m}</option>`).join("")}</select></div>
                 <div><span class="lbl">Khu vực áp giá thị trường</span><input id="cfgReg" value="${state.cfg.region}" /></div>
                 <div><span class="lbl">% Lãi gộp mặc định</span><input id="cfgMk" type="number" value="${state.cfg.defaultMarkup}" /></div>
-                <div><span class="lbl">Mã PIN quản lý (lưu Sheet)</span><input id="cfgPin" type="password" value="${state.cfg.adminPin}" /></div>
               </div>
-              <label class="row" style="cursor:pointer;"><input type="checkbox" id="cfgWeb" ${state.cfg.useWebPrice?"checked":""} style="width:18px;height:18px;" /> <span>🌐 Cho phép AI tra giá thị trường online cho vật liệu chưa có trong Kho</span></label>
-              <div class="row">
-                <button type="button" id="btnSaveCfg" class="b-grn">💾 Lưu Cấu Hình</button>
-                <button type="button" id="btnTestGas">🔌 Test Apps Script &amp; Kiểm Tra Key</button>
-              </div>
+              <details style="background:#080e1c;border:1px solid #283652;border-radius:8px;padding:8px;">
+                <summary style="cursor:pointer;font-size:12px;color:#93c5fd;font-weight:700;">📊 Tùy chọn: Kết nối Google Sheet lưu Kho &amp; Báo giá (không bắt buộc)</summary>
+                <div class="grid2" style="margin-top:8px;">
+                  <div><span class="lbl">Link Web App Apps Script</span><input id="cfgGas" value="${state.cfg.gasUrl}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+                  <div><span class="lbl">Mã PIN quản lý (nếu có)</span><input id="cfgPin" type="password" value="${state.cfg.adminPin}" /></div>
+                </div>
+                <button type="button" id="btnTestGas" style="margin-top:8px;">🔌 Test Lưu Sheet</button>
+              </details>
+              <button type="button" id="btnSaveCfg" class="b-grn">💾 Lưu Cấu Hình</button>
             </div>
             <div class="card">
               <div style="font-weight:800;color:#c4b5fd;">🧩 Cài Thêm Bản Vá Plugin (.txt / ES Module):</div>
@@ -709,13 +678,16 @@ Trả về ĐÚNG JSON:
               <div style="font-size:12px;color:#94a3b8;">Đang chạy (${plugs.length}): ${plugs.map((p)=>`<b>${p.meta.name}</b> <a href="#" data-un="${p.meta.id}" style="color:#fca5a5;">[Gỡ]</a>`).join(" • ") || "Chưa cài thêm bản vá ngoài"}</div>
             </div>`;
           el.querySelector("#btnSaveCfg").onclick = () => {
-            state.cfg.gasUrl = el.querySelector("#cfgGas").value.trim(); state.cfg.geminiKey = el.querySelector("#cfgKey").value.trim();
-            state.cfg.model = el.querySelector("#cfgMdl").value; state.cfg.region = el.querySelector("#cfgReg").value.trim();
-            state.cfg.defaultMarkup = Number(el.querySelector("#cfgMk").value) || 25; state.cfg.adminPin = el.querySelector("#cfgPin").value.trim();
-            state.cfg.useWebPrice = el.querySelector("#cfgWeb").checked; saveState(); alert("Đã lưu cấu hình!");
+            state.cfg.geminiKey = el.querySelector("#cfgKey").value.trim();
+            state.cfg.model = el.querySelector("#cfgMdl").value;
+            state.cfg.region = el.querySelector("#cfgReg").value.trim();
+            state.cfg.defaultMarkup = Number(el.querySelector("#cfgMk").value) || 25;
+            state.cfg.gasUrl = el.querySelector("#cfgGas").value.trim();
+            state.cfg.adminPin = el.querySelector("#cfgPin").value.trim();
+            saveState(); alert("✅ Đã lưu API Key & Cấu hình!");
           };
           el.querySelector("#btnTestGas").onclick = async () => {
-            try { state.cfg.gasUrl = el.querySelector("#cfgGas").value.trim(); const r = await hub.api.callGas("ping", {}, 20000); alert((r.hasGeminiKeys ? "✅ " : "⚠️ ") + r.msg); } catch (e) { alert("❌ " + e.message); }
+            try { state.cfg.gasUrl = el.querySelector("#cfgGas").value.trim(); const r = await hub.api.callGas("ping", {}, 20000); alert("✅ " + r.msg); } catch (e) { alert("❌ " + e.message); }
           };
           el.querySelector("#inpPlugFile").onchange = async (e) => { const f = e.target.files?.[0]; if (f) el.querySelector("#txtPlugCode").value = await f.text(); };
           el.querySelector("#btnMountPlug").onclick = async () => {
