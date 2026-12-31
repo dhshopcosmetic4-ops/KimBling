@@ -8,13 +8,12 @@
   <style>
     :root { --bg:#070b14; --card:#0f172a; --card2:#162036; --bd:#29354f; --tx:#f1f5f9; --mut:#94a3b8; --pri:#3b82f6; --grn:#10b981; --amb:#f59e0b; --red:#ef4444; --pur:#8b5cf6; }
     * { box-sizing:border-box; }
-    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--tx); font-size:14px; padding-bottom:84px; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--tx); font-size:14px; padding-bottom:94px; }
     input, select, textarea { font-size:16px !important; background:#060a12; color:#fff; border:1px solid #334155; border-radius:8px; padding:8px 10px; width:100%; }
     button { font-size:13px; font-weight:700; border:1px solid #475569; border-radius:8px; padding:9px 12px; background:#1e293b; color:#fff; cursor:pointer; }
-    button:disabled { opacity:.5; cursor:not-allowed; }
+    button:disabled { opacity:.55; cursor:not-allowed; }
     .b-pri { background:linear-gradient(135deg,#2563eb,#7c3aed); border-color:#60a5fa; }
     .b-grn { background:#059669; border-color:#10b981; }
-    .b-amb { background:#b45309; border-color:#f59e0b; }
     .b-red { background:#b91c1c; border-color:#ef4444; }
     .hdr { position:sticky; top:0; z-index:30; background:rgba(10,15,28,.95); backdrop-filter:blur(8px); border-bottom:1px solid var(--bd); padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
     .hdr-top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -26,7 +25,7 @@
     .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
     .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; }
     .lbl { font-size:12px; color:var(--mut); margin-bottom:3px; display:block; font-weight:600; }
-    .pages-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; max-height:300px; overflow-y:auto; }
+    .pages-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(135px,1fr)); gap:8px; max-height:360px; overflow-y:auto; }
     .pg-item { background:#080d1a; border:2px solid var(--bd); border-radius:8px; padding:5px; cursor:pointer; display:flex; flex-direction:column; gap:4px; }
     .pg-item.sel { border-color:var(--grn); background:#071d18; }
     .pg-item img { width:100%; height:110px; object-fit:contain; background:#fff; border-radius:4px; }
@@ -37,7 +36,10 @@
     .bg-db { background:#064e3b; color:#6ee7b7; border:1px solid #10b981; }
     .bg-ai { background:#451a03; color:#fde047; border:1px solid #f59e0b; }
     .sum-bar { position:fixed; bottom:0; left:0; right:0; z-index:40; background:rgba(8,13,26,.96); border-top:1.5px solid var(--pri); padding:8px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
-    .log-box { background:#050810; border:1px solid #1e293b; border-radius:8px; padding:8px; font-family:monospace; font-size:11.5px; max-height:130px; overflow-y:auto; color:#93c5fd; }
+    .log-box { background:#050810; border:1px solid #1e293b; border-radius:8px; padding:8px; font-family:monospace; font-size:11.5px; height:145px; overflow-y:auto; color:#93c5fd; white-space:pre-wrap; word-break:break-word; }
+    .zoom-modal { position:fixed; inset:0; z-index:999; background:rgba(0,0,0,.92); display:none; flex-direction:column; padding:12px; gap:8px; }
+    .zoom-modal.open { display:flex; }
+    .zoom-modal img { flex:1; object-fit:contain; max-height:calc(100vh - 75px); background:#fff; border-radius:8px; }
     @media print {
       body { background:#fff; color:#000; padding:0; }
       .hdr, .sum-bar, .no-print { display:none !important; }
@@ -56,6 +58,7 @@
 
   <main class="wrap" id="tabContainer"></main>
   <div id="printQuoteSheet" style="display:none;padding:20px;background:#fff;color:#000;"></div>
+  <div id="zoomModal" class="zoom-modal"><div class="row" style="justify-content:space-between;"><b id="zoomTitle" style="color:#fff;">Trang</b><button type="button" id="zoomCloseBtn" class="b-red">✕ Đóng</button></div><img id="zoomImg" /></div>
 
   <footer class="sum-bar" id="summaryBar">
     <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px;">
@@ -69,7 +72,6 @@
   </footer>
 
   <script>
-    // ==================== 1. MICROKERNEL CORE (APP_HUB) ====================
     (function initCoreAndDefaultPlugins() {
       if (typeof pdfjsLib !== "undefined") {
         pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -85,7 +87,7 @@
         { id:"GO_PICOMAT", category:"Tủ & Gỗ", name:"Nhựa Picomat chịu nước (khoang chậu rửa)", unit:"m²", unitCost:2150000, laborUnit:500000, wastePct:8, note:"Chống nước 100%" },
         { id:"GO_THUONG", category:"Tủ & Gỗ", name:"MDF thường phủ Melamine (tủ khô/kệ trang trí)", unit:"m²", unitCost:1150000, laborUnit:400000, wastePct:8, note:"Phòng khô ráo" },
         { id:"DA_KIMSA", category:"Đá & Mặt Bàn", name:"Đá Granite Kim Sa Trung tự nhiên dày 18mm", unit:"md", unitCost:1150000, laborUnit:250000, wastePct:5, note:"Khổ bếp 600mm" },
-        { id:"DA_VICO", category:"Đá & Mặt Bàn", name:"Đá thạch anh nhân tạo Vicostone nhóm A", "unit":"md", unitCost:2650000, laborUnit:350000, wastePct:5, note:"Chống ố, chống trầy" },
+        { id:"DA_VICO", category:"Đá & Mặt Bàn", name:"Đá thạch anh nhân tạo Vicostone nhóm A", unit:"md", unitCost:2650000, laborUnit:350000, wastePct:5, note:"Chống ố, chống trầy" },
         { id:"SAN_GO12", category:"Sàn & Ốp Lát", name:"Sàn gỗ công nghiệp HDF 12mm chống ẩm", unit:"m²", unitCost:320000, laborUnit:65000, wastePct:7, note:"Chưa gồm nẹp" },
         { id:"GACH_80", category:"Sàn & Ốp Lát", name:"Gạch Porcelain lát nền 800x800mm", unit:"m²", unitCost:260000, laborUnit:140000, wastePct:6, note:"Gồm keo + chà ron" },
         { id:"TRAN_TC", category:"Trần & Tường", name:"Trần thạch cao khung Vĩnh Tường tấm chống ẩm", unit:"m²", unitCost:145000, laborUnit:85000, wastePct:5, note:"Chưa gồm sơn bả" },
@@ -99,18 +101,13 @@
       const state = {
         cfg: Object.assign({ gasUrl:"", geminiKey:"", model:"gemini-3.8-flash", region:"TP.HCM / Miền Nam", defaultMarkup:25, useWebPrice:true, adminPin:"" }, loadJson(CFG_KEY, {})),
         catalog: loadJson(CATALOG_KEY, DEFAULT_CATALOG),
-        pdfPages: [],
-        rawPdfBase64: "",
-        rawPdfName: "",
-        boqItems: [],
+        pdfPages: [], rawPdfBase64: "", rawPdfName: "",
+        boqItems: [], isAnalyzing: false, analyzeLabel: "",
         quoteMeta: { customer:"Khách lẻ", phone:"", project:"Căn hộ / Nhà phố", note:"Báo giá có hiệu lực 15 ngày" },
         logs: []
       };
 
-      const hooks = new Map();
-      const events = new Map();
-      const tabs = new Map();
-      const mountedPlugins = new Map();
+      const hooks = new Map(), events = new Map(), tabs = new Map(), mountedPlugins = new Map();
       let activeTabId = "";
 
       const log = (tag, msg) => {
@@ -139,18 +136,18 @@
         });
       };
 
+      let tabAbort = new AbortController();
       const renderActiveTab = () => {
+        tabAbort.abort();
+        tabAbort = new AbortController();
         const box = document.getElementById("tabContainer");
         box.innerHTML = "";
         const tab = tabs.get(activeTabId);
-        if (tab && typeof tab.render === "function") tab.render(box);
+        if (tab && typeof tab.render === "function") tab.render(box, tabAbort.signal);
       };
 
       const hub = {
-        getState: () => state,
-        saveState,
-        log,
-        _openBus: {},
+        getState: () => state, saveState, log, _openBus: {},
         storage: (pluginId) => ({
           get: (k, fb = null) => loadJson(`plug_${pluginId}_${k}`, fb),
           set: (k, v) => { try { localStorage.setItem(`plug_${pluginId}_${k}`, JSON.stringify(v)); } catch {} }
@@ -161,16 +158,9 @@
             const rec = { fn, priority };
             hooks.get(name).push(rec);
             hooks.get(name).sort((a,b) => a.priority - b.priority);
-            if (signal) signal.addEventListener("abort", () => {
-              const arr = hooks.get(name);
-              if (arr) hooks.set(name, arr.filter((x) => x !== rec));
-            });
+            if (signal) signal.addEventListener("abort", () => { const arr = hooks.get(name); if (arr) hooks.set(name, arr.filter((x) => x !== rec)); });
           },
-          run: async (name, data) => {
-            let cur = data;
-            for (const rec of (hooks.get(name) || [])) cur = await rec.fn(cur);
-            return cur;
-          }
+          run: async (name, data) => { let cur = data; for (const rec of (hooks.get(name) || [])) cur = await rec.fn(cur); return cur; }
         },
         events: {
           on: (name, fn, signal) => {
@@ -197,17 +187,25 @@
           }
         },
         api: {
-          callGas: async (action, payload = {}) => {
+          callGas: async (action, payload = {}, timeoutMs = 55000) => {
             const url = (state.cfg.gasUrl || "").trim();
-            if (!url) throw new Error("Chưa nhập URL Google Apps Script ở Tab Cài Đặt!");
-            const res = await fetch(url, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
-              body: JSON.stringify({ action, pin: state.cfg.adminPin || "", ...payload })
-            });
-            const data = await res.json();
-            if (!data.ok) throw new Error(data.error || "Apps Script trả lỗi");
-            return data;
+            if (!url) throw new Error("Chưa nhập URL Google Apps Script ở Tab 5 Cài Đặt!");
+            const ac = new AbortController(), tm = setTimeout(() => ac.abort(), timeoutMs);
+            try {
+              const res = await fetch(url, {
+                method: "POST", signal: ac.signal,
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action, pin: state.cfg.adminPin || "", ...payload })
+              });
+              const txt = await res.text();
+              let data;
+              try { data = JSON.parse(txt); } catch { throw new Error("Apps Script trả về không phải JSON (hãy kiểm tra lại quyền truy cập 'Bất kỳ ai'): " + txt.slice(0, 120)); }
+              if (!data.ok) throw new Error(data.error || "Apps Script trả lỗi");
+              return data;
+            } catch (e) {
+              if (e.name === "AbortError") throw new Error(`Quá thời gian ${Math.round(timeoutMs/1000)}s khi chờ Apps Script (hãy giảm bớt số trang PDF chọn cùng lúc hoặc kiểm tra 4G)!`);
+              throw e;
+            } finally { clearTimeout(tm); }
           },
           callGemini: async (parts, opts = {}) => {
             const model = opts.model || state.cfg.model || "gemini-3.8-flash";
@@ -222,19 +220,28 @@
               return body;
             };
 
-            const execOnce = async (payload) => {
-              if ((state.cfg.gasUrl || "").trim()) {
-                const r = await hub.api.callGas("ai_proxy", { model, payload });
-                return r.data;
-              }
-              const key = (state.cfg.geminiKey || "").trim();
-              if (!key) throw new Error("Hãy nhập Gemini API Key hoặc URL Apps Script ở Tab Cài Đặt!");
-              const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 35000);
+            const payload = buildPayload(true, !!opts.useSearch);
+            const sizeKb = Math.round(JSON.stringify(payload).length / 1024);
+
+            if ((state.cfg.gasUrl || "").trim()) {
+              log("NET", `Gửi qua Apps Script Proxy (~${sizeKb}KB | ${model})...`);
+              const r = await hub.api.callGas("ai_proxy", { model, payload }, 60000);
+              const txt = (r.data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n").trim();
+              if (!txt) throw new Error("AI trả về rỗng.");
+              return txt;
+            }
+
+            const key = (state.cfg.geminiKey || "").trim();
+            if (!key) throw new Error("Hãy nhập Gemini API Key hoặc URL Apps Script ở Tab 5!");
+            log("NET", `Gọi thẳng Gemini (~${sizeKb}KB | ${model})...`);
+
+            const execDirect = async (pl) => {
+              const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 45000);
               try {
                 const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
                   method: "POST", signal: ac.signal,
                   headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-                  body: JSON.stringify(payload)
+                  body: JSON.stringify(pl)
                 });
                 const j = await resp.json().catch(() => ({}));
                 if (!resp.ok) { const e = new Error(j?.error?.message || `HTTP ${resp.status}`); e.status = resp.status; throw e; }
@@ -243,14 +250,10 @@
             };
 
             let resData;
-            try {
-              resData = await execOnce(buildPayload(true, !!opts.useSearch));
-            } catch (err) {
-              // Fallback tự bỏ thinkingConfig hoặc bỏ google_search nếu 400
-              resData = await execOnce(buildPayload(false, false));
-            }
+            try { resData = await execDirect(payload); }
+            catch (err) { if (err.status === 400) resData = await execDirect(buildPayload(false, false)); else throw err; }
             const txt = (resData?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n").trim();
-            if (!txt) throw new Error("AI không trả về dữ liệu văn bản.");
+            if (!txt) throw new Error("AI trả về rỗng.");
             return txt;
           }
         },
@@ -263,8 +266,7 @@
             if (!meta?.id || typeof mod.mount !== "function") throw new Error("File bản vá thiếu PLUGIN_META.id hoặc hàm mount(b)");
             hub.unmountPlugin(meta.id);
             const ac = new AbortController();
-            const ctx = { hub, signal: ac.signal, meta };
-            await mod.mount(ctx);
+            await mod.mount({ hub, signal: ac.signal, meta });
             mountedPlugins.set(meta.id, { meta, ac, code: codeStr });
             if (saveToStorage) {
               const saved = loadJson(PLUGINS_KEY, []).filter((x) => x.id !== meta.id);
@@ -287,7 +289,6 @@
 
       window.APP_HUB = hub;
 
-      // ==================== 2. CÁC PLUGIN MẶC ĐỊNH THEO CHUẨN APP_HUB ====================
       const fmtMoney = (n) => Math.round(Number(n) || 0).toLocaleString("vi-VN") + "đ";
       const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
       const calcRow = (it) => {
@@ -338,35 +339,39 @@
           [/kính/i, "KINH_10"],
           [/bản lề|ray|phụ kiện/i, "PK_BANLE"]
         ];
-        for (const [re, id] of rules) {
-          if (re.test(q)) {
-            const hit = state.catalog.find((c) => c.id === id);
-            if (hit) return hit;
-          }
-        }
+        for (const [re, id] of rules) if (re.test(q)) { const hit = state.catalog.find((c) => c.id === id); if (hit) return hit; }
         return state.catalog.find((c) => c.name.toLowerCase().split(/\s+/).filter((w)=>w.length>2).some((w)=>q.includes(w))) || null;
       };
 
-      // --- PLUGIN 1: ĐỌC BẢN VẼ PDF & PHÂN TÍCH AI ---
+      const zModal = document.getElementById("zoomModal");
+      document.getElementById("zoomCloseBtn").onclick = () => zModal.classList.remove("open");
+
       const coreAc = new AbortController();
+
+      // --- PLUGIN 1: ĐỌC BẢN VẼ PDF & PHÂN TÍCH AI ---
       hub.ui.registerTab({
         id: "tab_pdf", order: 10, icon: "📐", title: "1. Bản Vẽ PDF",
-        render: (el) => {
+        render: (el, tabSig) => {
           el.innerHTML = `
             <div class="card">
-              <div style="font-weight:800;color:#93c5fd;">📄 Đưa Bản Vẽ Thô (PDF nhiều trang hoặc Ảnh JPG/PNG):</div>
-              <div class="row">
-                <input type="file" id="inpDrawingFile" accept="application/pdf,image/*" style="flex:1;" />
-              </div>
-              <div id="pdfStatus" style="font-size:12px;color:#94a3b8;">${state.rawPdfName ? `Đã nạp: ${state.rawPdfName} (${state.pdfPages.length} trang)` : "Chưa nạp file bản vẽ."}</div>
+              <div style="font-weight:800;color:#93c5fd;">📄 Đưa Bản Vẽ Thô (PDF tới 24 trang hoặc Ảnh):</div>
+              <input type="file" id="inpDrawingFile" accept="application/pdf,image/*" />
+              <div id="pdfStatus" style="font-size:12px;color:#cbd5e1;">${state.rawPdfName ? `✅ Đã nạp: ${state.rawPdfName} (${state.pdfPages.length} trang) — Hãy chọn đúng các trang mặt bằng/mặt đứng có kích thước.` : "Chưa nạp file bản vẽ."}</div>
               <div class="pages-grid" id="pdfPagesGrid"></div>
               <div class="row">
-                <button type="button" id="btnSelAllPg">☑️ Chọn hết trang</button>
+                <button type="button" id="btnSelAllPg">☑️ Chọn hết</button>
                 <button type="button" id="btnClearPg">⬜ Bỏ chọn</button>
-                <button type="button" id="btnAiAnalyzePdf" class="b-pri" style="flex:1;">🤖 AI Phân Tích Bản Vẽ + Áp Giá Vật Liệu</button>
+                <button type="button" id="btnAiAnalyzePdf" class="b-pri" style="flex:1;" ${state.isAnalyzing?"disabled":""}>${state.isAnalyzing ? state.analyzeLabel : "🤖 AI Phân Tích Bản Vẽ + Áp Giá"}</button>
               </div>
               <div class="log-box" id="aiLogBox">${state.logs.slice(-15).join("\n") || "Sẵn sàng..."}</div>
             </div>`;
+
+          const logBox = el.querySelector("#aiLogBox");
+          logBox.scrollTop = logBox.scrollHeight;
+          hub.events.on("log", () => {
+            logBox.textContent = state.logs.slice(-18).join("\n");
+            logBox.scrollTop = logBox.scrollHeight;
+          }, tabSig);
 
           const grid = el.querySelector("#pdfPagesGrid");
           const renderGrid = () => {
@@ -374,7 +379,13 @@
             state.pdfPages.forEach((pg, idx) => {
               const d = document.createElement("div");
               d.className = "pg-item" + (pg.selected ? " sel" : "");
-              d.innerHTML = `<img src="${pg.dataUrl}" /><div style="font-size:11px;display:flex;justify-content:space-between;"><span>${pg.selected ? "✅" : "⬜"} Trang ${idx+1}</span><span style="color:#94a3b8;">${pg.text ? "Có CAD text" : "Ảnh"}</span></div>`;
+              d.innerHTML = `<img src="${pg.dataUrl}" /><div class="row" style="justify-content:space-between;gap:4px;"><span style="font-size:11px;">${pg.selected?"✅":"⬜"} Tr.${idx+1}</span><button type="button" class="b-zoom" style="padding:2px 6px;font-size:11px;">🔍 Soi</button></div>`;
+              d.querySelector(".b-zoom").onclick = (ev) => {
+                ev.stopPropagation();
+                document.getElementById("zoomTitle").textContent = `Trang ${idx+1}`;
+                document.getElementById("zoomImg").src = pg.dataUrl;
+                zModal.classList.add("open");
+              };
               d.onclick = () => { pg.selected = !pg.selected; renderGrid(); };
               grid.appendChild(d);
             });
@@ -397,44 +408,50 @@
               } else if (typeof pdfjsLib !== "undefined") {
                 const buf = await file.arrayBuffer();
                 const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-                const maxPg = Math.min(pdf.numPages, 12);
+                const maxPg = Math.min(pdf.numPages, 24);
                 for (let p = 1; p <= maxPg; p++) {
                   stEl.textContent = `⏳ Đang render trang ${p}/${maxPg}...`;
                   const page = await pdf.getPage(p);
                   const vp0 = page.getViewport({ scale: 1 });
-                  const scale = Math.min(2.2, 1500 / Math.max(vp0.width, vp0.height));
+                  const scale = Math.min(1.8, 1152 / Math.max(vp0.width, vp0.height));
                   const vp = page.getViewport({ scale });
                   const cvs = document.createElement("canvas");
                   cvs.width = Math.round(vp.width); cvs.height = Math.round(vp.height);
                   await page.render({ canvasContext: cvs.getContext("2d"), viewport: vp }).promise;
                   let txt = "";
-                  try {
-                    const tc = await page.getTextContent();
-                    txt = tc.items.map((x)=>x.str).join(" ").replace(/\s+/g," ").slice(0, 1500);
-                  } catch {}
-                  state.pdfPages.push({ pageNum:p, dataUrl:cvs.toDataURL("image/jpeg", 0.84), text:txt, selected: p <= 4 });
+                  try { const tc = await page.getTextContent(); txt = tc.items.map((x)=>x.str).join(" ").replace(/\s+/g," ").slice(0, 1200); } catch {}
+                  // Mặc định bỏ tích trang 1 (thường là trang bìa), tích trang 2-4
+                  state.pdfPages.push({ pageNum:p, dataUrl:cvs.toDataURL("image/jpeg", 0.72), text:txt, selected: (maxPg === 1 ? true : (p >= 2 && p <= 4)) });
                 }
               } else {
                 const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload=()=>r(String(fr.result).split(",")[1]); fr.readAsDataURL(file); });
                 state.rawPdfBase64 = b64;
               }
-              stEl.textContent = `✅ Đã nạp: ${file.name} (${state.pdfPages.length || 1} trang). Chọn trang cần bóc tách rồi bấm Phân Tích AI.`;
+              stEl.textContent = `✅ Đã nạp: ${file.name} (${state.pdfPages.length || 1} trang). Bấm "🔍 Soi" để chọn đúng trang có kích thước rồi chạy AI!`;
               renderGrid();
-              log("PDF", `Nạp thành công ${file.name}`);
-            } catch (err) { stEl.textContent = "❌ Lỗi đọc file: " + err.message; }
+              log("PDF", `Nạp thành công ${file.name} (${state.pdfPages.length} trang)`);
+            } catch (err) { stEl.textContent = "❌ Lỗi đọc file: " + err.message; log("ERR", err.message); }
           };
 
           el.querySelector("#btnAiAnalyzePdf").onclick = async () => {
-            const btn = el.querySelector("#btnAiAnalyzePdf");
+            if (state.isAnalyzing) return;
             const picked = state.pdfPages.filter((p)=>p.selected);
             if (!picked.length && !state.rawPdfBase64) return alert("Hãy nạp bản vẽ PDF/Ảnh và chọn ít nhất 1 trang!");
-            btn.disabled = true; btn.textContent = "⏳ 1/2: AI đang soi kích thước & vật liệu...";
+            if (picked.length > 5) return alert("Mỗi lần nên chọn tối đa 4–5 trang có kích thước để gửi qua 4G không bị quá tải!");
+
+            const setBusy = (on, lbl = "") => {
+              state.isAnalyzing = on; state.analyzeLabel = lbl;
+              const b = document.getElementById("btnAiAnalyzePdf");
+              if (b) { b.disabled = on; b.textContent = on ? lbl : "🤖 AI Phân Tích Bản Vẽ + Áp Giá"; }
+            };
+
+            setBusy(true, "⏳ 1/2: AI đang soi kích thước & vật liệu...");
             try {
               const catSummary = state.catalog.map((c)=>`${c.id}: ${c.name} (${c.unit} - ${c.unitCost}đ)`).join("\n");
               const cadTexts = picked.map((p)=>`[Trang ${p.pageNum} CAD text]: ${p.text || "(không có chữ nhúng)"}`).join("\n");
               const parts = [{ text: `Bạn là Kỹ sư QS Dự Toán Xây Dựng & Nội Thất tại Việt Nam.
-Hãy soi kỹ bản vẽ đính kèm + chữ CAD trích xuất để bóc tách TOÀN BỘ hạng mục thi công/nội thất.
-ƯU TIÊN đối chiếu "catalogId" với Bảng Giá Kho nội bộ dưới đây nếu đúng loại vật liệu; nếu chưa có trong kho thì để "catalogId": "" và ghi rõ tên vật liệu đề xuất để bước sau tra giá thị trường.
+Hãy soi kỹ bản vẽ đính kèm + chữ CAD trích xuất để bóc tách TOÀN BỘ hạng mục thi công/nội thất (nếu là ảnh phối cảnh 3D không ghi mm thì ước lượng theo tỷ lệ kiến trúc thực tế và ghi chú rõ "Ước lượng từ 3D").
+ƯU TIÊN đối chiếu "catalogId" với Bảng Giá Kho nội bộ; nếu chưa có thì để "catalogId": "" và ghi rõ tên vật liệu.
 
 BẢNG GIÁ KHO NỘI BỘ:
 ${catSummary}
@@ -442,28 +459,23 @@ ${catSummary}
 TEXT TRÍCH TỪ BẢN VẼ:
 ${cadTexts}
 
-QUY TẮC BÓC TÁCH:
-- Đổi kích thước mm trên bản vẽ sang mét (VD: 2400mm -> L: 2.4, 600mm -> W: 0.6).
+QUY TẮC:
+- Đổi kích thước mm sang mét (2400mm -> L: 2.4, 600mm -> W: 0.6).
 - "unit": chỉ dùng "m²", "md", "cái", hoặc "bộ".
-- Với m²: khối lượng = L * W * qty. Với md: khối lượng = L * qty. Với cái/bộ: khối lượng = qty.
 Trả về ĐÚNG JSON:
-{"projectName":"Tên công trình/phòng","items":[{"category":"Tủ & Gỗ|Đá & Mặt Bàn|Sàn & Ốp Lát|Trần & Tường|Kính & Nhôm|Phụ kiện","name":"Tên hạng mục rõ ràng","spec":"Quy cách vật liệu","catalogId":"","unit":"m²","L":2.4,"W":0.7,"qty":1,"note":"Ghi chú vị trí"}]}` }];
+{"projectName":"Tên công trình","items":[{"category":"Tủ & Gỗ|Đá & Mặt Bàn|Sàn & Ốp Lát|Trần & Tường|Kính & Nhôm|Phụ kiện","name":"Tên hạng mục","spec":"Quy cách vật liệu","catalogId":"","unit":"m²","L":2.4,"W":0.7,"qty":1,"note":"Ghi chú"}]}` }];
 
-              if (picked.length) {
-                picked.slice(0, 6).forEach((p) => parts.push({ inline_data: { mime_type: "image/jpeg", data: p.dataUrl.split(",")[1] } }));
-              } else if (state.rawPdfBase64) {
-                parts.push({ inline_data: { mime_type: "application/pdf", data: state.rawPdfBase64 } });
-              }
+              if (picked.length) picked.forEach((p) => parts.push({ inline_data: { mime_type: "image/jpeg", data: p.dataUrl.split(",")[1] } }));
+              else if (state.rawPdfBase64) parts.push({ inline_data: { mime_type: "application/pdf", data: state.rawPdfBase64 } });
 
-              log("AI", "Đang bóc tách bản vẽ...");
+              log("AI", `Bước 1/2: Gửi ${picked.length || 1} trang để bóc tách...`);
               const raw1 = await hub.api.callGemini(parts, { json: true, maxOutputTokens: 4096 });
               const parsed = extractJson(raw1);
               let items = Array.isArray(parsed?.items) ? parsed.items : [];
-              if (!items.length) throw new Error("AI chưa bóc tách được hạng mục nào từ trang đã chọn.");
+              if (!items.length) throw new Error("AI không tìm thấy hạng mục nào ở các trang đã chọn (hãy thử chọn trang mặt bằng/mặt đứng).");
 
               if (parsed.projectName) state.quoteMeta.project = parsed.projectName;
 
-              // Bước 2: Đối chiếu Kho trước, món nào chưa có giá -> hỏi AI tra giá thị trường VN
               const unmatched = [];
               const mapped = items.map((it, idx) => {
                 const catHit = state.catalog.find((c)=>c.id === it.catalogId) || findCatalogMatch(`${it.name} ${it.spec}`);
@@ -478,7 +490,7 @@ Trả về ĐÚNG JSON:
                 }
                 const row = {
                   uid: "it_" + Date.now() + "_" + idx, selected: true,
-                  category: it.category || "Khác", name: it.name || "Hạng mục chưa rõ", spec: it.spec || "",
+                  category: it.category || "Khác", name: it.name || "Hạng mục", spec: it.spec || "",
                   catalogId: "", unit: it.unit || "m²", L: Number(it.L)||1, W: Number(it.W)||1, qty: Number(it.qty)||1,
                   unitCost: 0, laborUnit: 0, wastePct: 5, markupPct: state.cfg.defaultMarkup,
                   priceSource: "AI tra thị trường", note: it.note || ""
@@ -488,24 +500,17 @@ Trả về ĐÚNG JSON:
               });
 
               if (unmatched.length) {
-                btn.textContent = `⏳ 2/2: AI đang kiếm giá ${unmatched.length} vật liệu mới...`;
-                log("AI", `Tra giá thị trường cho ${unmatched.length} món chưa có trong Kho...`);
-                const p2 = `Tra cứu & ước lượng ĐƠN GIÁ COST GỐC (giá vật tư nhập/sản xuất, chưa tính lời) và ĐƠN GIÁ NHÂN CÔNG tại khu vực "${state.cfg.region}" (VNĐ) cho danh sách sau:
-${unmatched.map((u,i)=>`${i}. ${u.name} | Quy cách: ${u.spec} | ĐVT: ${u.unit}`).join("\n")}
-Trả về ĐÚNG JSON (không thêm chữ thừa):
-{"prices":[{"idx":0,"unitCost":500000,"laborUnit":120000,"wastePct":5}]}`;
+                setBusy(true, `⏳ 2/2: AI kiếm giá ${unmatched.length} vật liệu mới...`);
+                log("AI", `Bước 2/2: Kiếm giá thị trường cho ${unmatched.length} món...`);
+                const p2 = `Ước lượng ĐƠN GIÁ COST GỐC (chưa tính lời) và NHÂN CÔNG tại "${state.cfg.region}" (VNĐ) cho:\n${unmatched.map((u,i)=>`${i}. ${u.name} | ${u.spec} | ĐVT: ${u.unit}`).join("\n")}\nTrả ĐÚNG JSON: {"prices":[{"idx":0,"unitCost":500000,"laborUnit":120000,"wastePct":5}]}`;
                 try {
                   const raw2 = await hub.api.callGemini([{ text: p2 }], { useSearch: !!state.cfg.useWebPrice, json: !state.cfg.useWebPrice, maxOutputTokens: 2048 });
                   const pRes = extractJson(raw2);
                   (pRes?.prices || []).forEach((pr) => {
                     const target = unmatched[Number(pr.idx)];
-                    if (target) {
-                      target.unitCost = Number(pr.unitCost) || 0;
-                      target.laborUnit = Number(pr.laborUnit) || 0;
-                      target.wastePct = Number(pr.wastePct) || 5;
-                    }
+                    if (target) { target.unitCost = Number(pr.unitCost)||0; target.laborUnit = Number(pr.laborUnit)||0; target.wastePct = Number(pr.wastePct)||5; }
                   });
-                } catch (e2) { log("WARN", "Tra giá online lỗi, giữ 0đ để tự nhập: " + e2.message); }
+                } catch (e2) { log("WARN", "Tra giá online lỗi (tự nhập tay ở Tab 2): " + e2.message); }
               }
 
               state.boqItems = await hub.hooks.run("afterAnalyzeDrawing", mapped);
@@ -514,23 +519,22 @@ Trả về ĐÚNG JSON (không thêm chữ thừa):
               hub.ui.switchTab("tab_boq");
             } catch (err) {
               log("ERR", err.message);
-              alert("Lỗi phân tích: " + err.message);
+              alert("Lỗi: " + err.message);
             } finally {
-              btn.disabled = false; btn.textContent = "🤖 AI Phân Tích Bản Vẽ + Áp Giá Vật Liệu";
-              const lb = el.querySelector("#aiLogBox"); if (lb) lb.textContent = state.logs.slice(-15).join("\n");
+              setBusy(false);
             }
           };
         }
       }, coreAc.signal);
 
-      // --- PLUGIN 2: BẢNG TÍNH COST & TÙY CHỌN MÓN BÁO GIÁ ---
+      // --- PLUGIN 2: BẢNG TÍNH COST & TÙY CHỌN MÓN ---
       hub.ui.registerTab({
         id: "tab_boq", order: 20, icon: "🧮", title: "2. Bóc Tách & Giá Cost",
         render: (el) => {
           el.innerHTML = `
             <div class="card">
               <div class="row" style="justify-content:space-between;">
-                <b style="color:#6ee7b7;">📋 Hạng mục bóc tách (Tick chọn món muốn báo giá cho khách):</b>
+                <b style="color:#6ee7b7;">📋 Hạng mục bóc tách (Tick chọn món muốn báo khách):</b>
                 <div class="row">
                   <button type="button" id="btnAddManualRow" class="b-grn">+ Thêm Món</button>
                   <button type="button" id="btnRecalcAll">🔄 Áp % Lãi Chung (${state.cfg.defaultMarkup}%)</button>
@@ -538,7 +542,6 @@ Trả về ĐÚNG JSON (không thêm chữ thừa):
               </div>
               <div id="boqList"></div>
             </div>`;
-
           const listBox = el.querySelector("#boqList");
           const renderList = () => {
             listBox.innerHTML = "";
@@ -560,9 +563,7 @@ Trả về ĐÚNG JSON (không thêm chữ thừa):
                   <span class="badge ${it.priceSource==="Kho nội bộ"?"bg-db":"bg-ai"}">${it.priceSource}</span>
                   <button type="button" class="b-red f-del" style="padding:6px 9px;">✕</button>
                 </div>
-                <div class="row">
-                  <select class="f-cat-pick" style="flex:1;"><option value="">-- Đổi vật liệu từ Kho để tự nhảy giá --</option>${catOpts}</select>
-                </div>
+                <div class="row"><select class="f-cat-pick" style="flex:1;"><option value="">-- Đổi vật liệu từ Kho để tự nhảy giá --</option>${catOpts}</select></div>
                 <div class="boq-dims">
                   <div><span class="lbl">ĐVT</span><select class="f-unit">${["m²","md","cái","bộ"].map((u)=>`<option ${it.unit===u?"selected":""}>${u}</option>`).join("")}</select></div>
                   <div><span class="lbl">Dài (m)</span><input type="number" step="0.01" class="f-L" value="${it.L}" /></div>
@@ -579,7 +580,6 @@ Trả về ĐÚNG JSON (không thêm chữ thừa):
                   <span>Báo Khách: <b class="f-sell" style="color:#34d399;font-size:14px;">${fmtMoney(c.sellTotal)}</b></span>
                   <span>Lãi: <b class="f-prof" style="color:#c4b5fd;">${fmtMoney(c.profit)}</b></span>
                 </div>`;
-
               const syncRow = () => {
                 const n = calcRow(it);
                 card.querySelector(".f-vol").value = n.volume;
@@ -603,66 +603,35 @@ Trả về ĐÚNG JSON (không thêm chữ thừa):
               const selCat = card.querySelector(".f-cat-pick");
               if (it.catalogId) selCat.value = it.catalogId;
               selCat.onchange = (e) => {
-                const hit = state.catalog.find((x)=>x.id === e.target.value);
-                if (!hit) return;
+                const hit = state.catalog.find((x)=>x.id === e.target.value); if (!hit) return;
                 it.catalogId = hit.id; it.unit = hit.unit; it.unitCost = hit.unitCost; it.laborUnit = hit.laborUnit; it.wastePct = hit.wastePct;
-                it.priceSource = "Kho nội bộ";
-                renderList();
+                it.priceSource = "Kho nội bộ"; renderList();
               };
               listBox.appendChild(card);
             });
             updateSummaryBar();
           };
           renderList();
-
           el.querySelector("#btnAddManualRow").onclick = () => {
             const first = state.catalog[0];
-            state.boqItems.push({
-              uid:"it_"+Date.now(), selected:true, category:first.category, name:"Hạng mục mới", spec:first.name,
-              catalogId:first.id, unit:first.unit, L:1, W:1, qty:1, unitCost:first.unitCost, laborUnit:first.laborUnit,
-              wastePct:first.wastePct, markupPct:state.cfg.defaultMarkup, priceSource:"Kho nội bộ", note:""
-            });
+            state.boqItems.push({ uid:"it_"+Date.now(), selected:true, category:first.category, name:"Hạng mục mới", spec:first.name, catalogId:first.id, unit:first.unit, L:1, W:1, qty:1, unitCost:first.unitCost, laborUnit:first.laborUnit, wastePct:first.wastePct, markupPct:state.cfg.defaultMarkup, priceSource:"Kho nội bộ", note:"" });
             renderList();
           };
-          el.querySelector("#btnRecalcAll").onclick = () => {
-            state.boqItems.forEach((it) => { it.markupPct = state.cfg.defaultMarkup; });
-            renderList();
-          };
+          el.querySelector("#btnRecalcAll").onclick = () => { state.boqItems.forEach((it) => { it.markupPct = state.cfg.defaultMarkup; }); renderList(); };
         }
       }, coreAc.signal);
 
-      // --- PLUGIN 3: BẢNG GIÁ KHO VẬT TƯ ---
+      // --- PLUGIN 3: KHO GIÁ GỐC ---
       hub.ui.registerTab({
         id: "tab_catalog", order: 30, icon: "🧱", title: "3. Kho Giá Gốc",
         render: (el) => {
-          el.innerHTML = `
-            <div class="card">
-              <div class="row" style="justify-content:space-between;">
-                <b>📦 Đơn Giá Vật Tư Gốc (Ưu tiên áp giá từ đây trước):</b>
-                <div class="row">
-                  <button type="button" id="btnCatAdd" class="b-grn">+ Thêm Vật Liệu</button>
-                  <button type="button" id="btnCatPull">⬇️ Tải từ Sheet</button>
-                  <button type="button" id="btnCatPush" class="b-pri">☁️ Lưu lên Sheet</button>
-                </div>
-              </div>
-              <div id="catList" style="display:flex;flex-direction:column;gap:8px;"></div>
-            </div>`;
+          el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;"><b>📦 Đơn Giá Vật Tư Gốc:</b><div class="row"><button type="button" id="btnCatAdd" class="b-grn">+ Thêm</button><button type="button" id="btnCatPull">⬇️ Tải Sheet</button><button type="button" id="btnCatPush" class="b-pri">☁️ Lưu Sheet</button></div></div><div id="catList" style="display:flex;flex-direction:column;gap:8px;"></div></div>`;
           const box = el.querySelector("#catList");
           const renderCat = () => {
             box.innerHTML = "";
             state.catalog.forEach((c, idx) => {
-              const r = document.createElement("div");
-              r.className = "boq-item";
-              r.innerHTML = `
-                <div class="boq-dims">
-                  <div><span class="lbl">Nhóm</span><input type="text" class="c-cat" value="${c.category}" /></div>
-                  <div style="grid-column:span 2;"><span class="lbl">Tên vật liệu</span><input type="text" class="c-name" value="${c.name}" /></div>
-                  <div><span class="lbl">ĐVT</span><input type="text" class="c-unit" value="${c.unit}" /></div>
-                  <div><span class="lbl">Giá Cost</span><input type="number" class="c-cost" value="${c.unitCost}" /></div>
-                  <div><span class="lbl">Nhân công</span><input type="number" class="c-lab" value="${c.laborUnit}" /></div>
-                  <div><span class="lbl">Hao hụt %</span><input type="number" class="c-wst" value="${c.wastePct}" /></div>
-                  <div style="display:flex;align-items:flex-end;"><button type="button" class="b-red c-del" style="width:100%;">Xóa</button></div>
-                </div>`;
+              const r = document.createElement("div"); r.className = "boq-item";
+              r.innerHTML = `<div class="boq-dims"><div><span class="lbl">Nhóm</span><input type="text" class="c-cat" value="${c.category}" /></div><div style="grid-column:span 2;"><span class="lbl">Tên vật liệu</span><input type="text" class="c-name" value="${c.name}" /></div><div><span class="lbl">ĐVT</span><input type="text" class="c-unit" value="${c.unit}" /></div><div><span class="lbl">Giá Cost</span><input type="number" class="c-cost" value="${c.unitCost}" /></div><div><span class="lbl">Nhân công</span><input type="number" class="c-lab" value="${c.laborUnit}" /></div><div><span class="lbl">Hao hụt %</span><input type="number" class="c-wst" value="${c.wastePct}" /></div><div style="display:flex;align-items:flex-end;"><button type="button" class="b-red c-del" style="width:100%;">Xóa</button></div></div>`;
               r.querySelector(".c-cat").oninput = (e) => { c.category = e.target.value; saveState(); };
               r.querySelector(".c-name").oninput = (e) => { c.name = e.target.value; saveState(); };
               r.querySelector(".c-unit").oninput = (e) => { c.unit = e.target.value; saveState(); };
@@ -674,77 +643,25 @@ Trả về ĐÚNG JSON (không thêm chữ thừa):
             });
           };
           renderCat();
-          el.querySelector("#btnCatAdd").onclick = () => {
-            state.catalog.unshift({ id:"VT_"+Date.now(), category:"Tủ & Gỗ", name:"Vật liệu mới", unit:"m²", unitCost:0, laborUnit:0, wastePct:5, note:"" });
-            saveState(); renderCat();
-          };
-          el.querySelector("#btnCatPull").onclick = async () => {
-            try { const r = await hub.api.callGas("get_catalog"); if (r.catalog?.length) { state.catalog = r.catalog; saveState(); renderCat(); alert("Đã tải " + r.catalog.length + " vật liệu từ Sheet!"); } } catch (e) { alert(e.message); }
-          };
-          el.querySelector("#btnCatPush").onclick = async () => {
-            try { const r = await hub.api.callGas("save_catalog", { catalog: state.catalog }); alert("Đã lưu " + r.count + " vật liệu lên Google Sheet!"); } catch (e) { alert(e.message); }
-          };
+          el.querySelector("#btnCatAdd").onclick = () => { state.catalog.unshift({ id:"VT_"+Date.now(), category:"Tủ & Gỗ", name:"Vật liệu mới", unit:"m²", unitCost:0, laborUnit:0, wastePct:5, note:"" }); saveState(); renderCat(); };
+          el.querySelector("#btnCatPull").onclick = async () => { try { const r = await hub.api.callGas("get_catalog"); if (r.catalog?.length) { state.catalog = r.catalog; saveState(); renderCat(); alert("Đã tải " + r.catalog.length + " vật liệu!"); } } catch (e) { alert(e.message); } };
+          el.querySelector("#btnCatPush").onclick = async () => { try { const r = await hub.api.callGas("save_catalog", { catalog: state.catalog }); alert("Đã lưu " + r.count + " vật liệu!"); } catch (e) { alert(e.message); } };
         }
       }, coreAc.signal);
 
-      // --- PLUGIN 4: XUẤT BÁO GIÁ KHÁCH HÀNG (ẨN GIÁ COST) ---
+      // --- PLUGIN 4: BÁO GIÁ KHÁCH ---
       hub.ui.registerTab({
         id: "tab_quote", order: 40, icon: "🧾", title: "4. Báo Giá Khách",
         render: (el) => {
           const picked = state.boqItems.filter((x) => x.selected);
           let totMat = 0, totLab = 0, totSell = 0, totProf = 0;
           const rowsHtml = picked.map((it, i) => {
-            const c = calcRow(it);
-            totMat += c.matCost; totLab += c.labCost; totSell += c.sellTotal; totProf += c.profit;
+            const c = calcRow(it); totMat += c.matCost; totLab += c.labCost; totSell += c.sellTotal; totProf += c.profit;
             const unitSell = c.volume > 0 ? c.sellTotal / c.volume : c.sellTotal;
-            return `<tr>
-              <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${i+1}</td>
-              <td style="border:1px solid #cbd5e1;padding:6px;"><b>${it.name}</b><br><small style="color:#475569;">${it.spec || ""}</small></td>
-              <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${it.L}×${it.W} (${it.qty})</td>
-              <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${c.volume} ${it.unit}</td>
-              <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;">${fmtMoney(unitSell)}</td>
-              <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;font-weight:700;">${fmtMoney(c.sellTotal)}</td>
-            </tr>`;
+            return `<tr><td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${i+1}</td><td style="border:1px solid #cbd5e1;padding:6px;"><b>${it.name}</b><br><small style="color:#475569;">${it.spec || ""}</small></td><td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${it.L}×${it.W} (${it.qty})</td><td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${c.volume} ${it.unit}</td><td style="border:1px solid #cbd5e1;padding:6px;text-align:right;">${fmtMoney(unitSell)}</td><td style="border:1px solid #cbd5e1;padding:6px;text-align:right;font-weight:700;">${fmtMoney(c.sellTotal)}</td></tr>`;
           }).join("");
-
-          const sheetHtml = `
-            <div style="font-family:sans-serif;max-width:850px;margin:0 auto;">
-              <h2 style="margin:0 0 4px;">BẢNG BÁO GIÁ THI CÔNG NỘI THẤT</h2>
-              <div style="font-size:13px;margin-bottom:10px;">Khách hàng: <b>${state.quoteMeta.customer}</b> | SĐT: ${state.quoteMeta.phone || "---"} | Công trình: <b>${state.quoteMeta.project}</b></div>
-              <table style="width:100%;border-collapse:collapse;font-size:13px;">
-                <thead><tr style="background:#e2e8f0;color:#0f172a;">
-                  <th style="border:1px solid #94a3b8;padding:6px;">STT</th>
-                  <th style="border:1px solid #94a3b8;padding:6px;">Hạng mục / Vật liệu</th>
-                  <th style="border:1px solid #94a3b8;padding:6px;">Kích thước (m)</th>
-                  <th style="border:1px solid #94a3b8;padding:6px;">Khối lượng</th>
-                  <th style="border:1px solid #94a3b8;padding:6px;">Đơn giá</th>
-                  <th style="border:1px solid #94a3b8;padding:6px;">Thành tiền</th>
-                </tr></thead>
-                <tbody>${rowsHtml || '<tr><td colspan="6" style="padding:12px;text-align:center;">Chưa chọn món nào</td></tr>'}</tbody>
-                <tfoot><tr>
-                  <td colspan="5" style="border:1px solid #94a3b8;padding:8px;text-align:right;font-weight:800;">TỔNG CỘNG BÁO GIÁ:</td>
-                  <td style="border:1px solid #94a3b8;padding:8px;text-align:right;font-weight:900;font-size:15px;color:#059669;">${fmtMoney(totSell)}</td>
-                </tr></tfoot>
-              </table>
-              <p style="font-size:12px;margin-top:8px;">Ghi chú: ${state.quoteMeta.note}</p>
-            </div>`;
-
-          el.innerHTML = `
-            <div class="card">
-              <div class="grid2">
-                <div><span class="lbl">Tên khách hàng</span><input id="qCust" value="${state.quoteMeta.customer}" /></div>
-                <div><span class="lbl">Số điện thoại</span><input id="qPhone" value="${state.quoteMeta.phone}" /></div>
-                <div><span class="lbl">Công trình</span><input id="qProj" value="${state.quoteMeta.project}" /></div>
-                <div><span class="lbl">Ghi chú báo giá</span><input id="qNote" value="${state.quoteMeta.note}" /></div>
-              </div>
-              <div class="row">
-                <button type="button" id="btnPrintQuote" class="b-pri">🖨️ In / Xuất PDF Gửi Khách</button>
-                <button type="button" id="btnCopyZalo" class="b-grn">📋 Copy Báo Giá Gửi Zalo</button>
-                <button type="button" id="btnSaveQuoteSheet">☁️ Lưu Báo Giá Về Sheet</button>
-              </div>
-            </div>
-            <div class="card" style="background:#fff;color:#0f172a;overflow-x:auto;">${sheetHtml}</div>`;
-
+          const sheetHtml = `<div style="font-family:sans-serif;max-width:850px;margin:0 auto;"><h2 style="margin:0 0 4px;">BẢNG BÁO GIÁ THI CÔNG NỘI THẤT</h2><div style="font-size:13px;margin-bottom:10px;">Khách hàng: <b>${state.quoteMeta.customer}</b> | SĐT: ${state.quoteMeta.phone || "---"} | Công trình: <b>${state.quoteMeta.project}</b></div><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#e2e8f0;color:#0f172a;"><th style="border:1px solid #94a3b8;padding:6px;">STT</th><th style="border:1px solid #94a3b8;padding:6px;">Hạng mục / Vật liệu</th><th style="border:1px solid #94a3b8;padding:6px;">Kích thước (m)</th><th style="border:1px solid #94a3b8;padding:6px;">Khối lượng</th><th style="border:1px solid #94a3b8;padding:6px;">Đơn giá</th><th style="border:1px solid #94a3b8;padding:6px;">Thành tiền</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="6" style="padding:12px;text-align:center;">Chưa chọn món nào</td></tr>'}</tbody><tfoot><tr><td colspan="5" style="border:1px solid #94a3b8;padding:8px;text-align:right;font-weight:800;">TỔNG CỘNG BÁO GIÁ:</td><td style="border:1px solid #94a3b8;padding:8px;text-align:right;font-weight:900;font-size:15px;color:#059669;">${fmtMoney(totSell)}</td></tr></tfoot></table><p style="font-size:12px;margin-top:8px;">Ghi chú: ${state.quoteMeta.note}</p></div>`;
+          el.innerHTML = `<div class="card"><div class="grid2"><div><span class="lbl">Tên khách hàng</span><input id="qCust" value="${state.quoteMeta.customer}" /></div><div><span class="lbl">Số điện thoại</span><input id="qPhone" value="${state.quoteMeta.phone}" /></div><div><span class="lbl">Công trình</span><input id="qProj" value="${state.quoteMeta.project}" /></div><div><span class="lbl">Ghi chú báo giá</span><input id="qNote" value="${state.quoteMeta.note}" /></div></div><div class="row"><button type="button" id="btnPrintQuote" class="b-pri">🖨️ In / Xuất PDF Gửi Khách</button><button type="button" id="btnCopyZalo" class="b-grn">📋 Copy Báo Giá Zalo</button><button type="button" id="btnSaveQuoteSheet">☁️ Lưu Về Sheet</button></div></div><div class="card" style="background:#fff;color:#0f172a;overflow-x:auto;">${sheetHtml}</div>`;
           document.getElementById("printQuoteSheet").innerHTML = sheetHtml;
           el.querySelector("#qCust").oninput = (e) => { state.quoteMeta.customer = e.target.value; };
           el.querySelector("#qPhone").oninput = (e) => { state.quoteMeta.phone = e.target.value; };
@@ -753,30 +670,26 @@ Trả về ĐÚNG JSON (không thêm chữ thừa):
           el.querySelector("#btnPrintQuote").onclick = () => { document.getElementById("printQuoteSheet").innerHTML = sheetHtml; window.print(); };
           el.querySelector("#btnCopyZalo").onclick = async () => {
             const lines = picked.map((it, i) => { const c = calcRow(it); return `${i+1}. ${it.name} (${c.volume} ${it.unit}): ${fmtMoney(c.sellTotal)}`; });
-            const txt = `BÁO GIÁ ${state.quoteMeta.project.toUpperCase()} - ${state.quoteMeta.customer}\n` + lines.join("\n") + `\n👉 TỔNG CỘNG: ${fmtMoney(totSell)}\n(${state.quoteMeta.note})`;
-            await navigator.clipboard.writeText(txt).catch(()=>{});
-            alert("Đã copy bảng báo giá sạch (không lộ giá vốn)!");
+            await navigator.clipboard.writeText(`BÁO GIÁ ${state.quoteMeta.project.toUpperCase()} - ${state.quoteMeta.customer}\n` + lines.join("\n") + `\n👉 TỔNG CỘNG: ${fmtMoney(totSell)}\n(${state.quoteMeta.note})`).catch(()=>{});
+            alert("Đã copy bảng báo giá sạch!");
           };
           el.querySelector("#btnSaveQuoteSheet").onclick = async () => {
-            try {
-              await hub.api.callGas("save_quote", { quote: { customer:state.quoteMeta.customer, project:state.quoteMeta.project, totalMaterialCost:totMat, totalLaborCost:totLab, totalSell:totSell, totalProfit:totProf, items:picked } });
-              alert("Đã lưu báo giá (gồm cả giá Cost & Lãi) vào Sheet Bao_Gia!");
-            } catch (e) { alert(e.message); }
+            try { await hub.api.callGas("save_quote", { quote: { customer:state.quoteMeta.customer, project:state.quoteMeta.project, totalMaterialCost:totMat, totalLaborCost:totLab, totalSell:totSell, totalProfit:totProf, items:picked } }); alert("Đã lưu báo giá vào Sheet!"); } catch (e) { alert(e.message); }
           };
         }
       }, coreAc.signal);
 
-      // --- PLUGIN 5: CÀI ĐẶT & NẠP BẢN VÁ (.TXT) ---
+      // --- PLUGIN 5: CÀI ĐẶT & BẢN VÁ ---
       hub.ui.registerTab({
         id: "tab_settings", order: 50, icon: "⚙️", title: "5. Cài Đặt & Bản Vá",
         render: (el) => {
           const plugs = hub.getMountedPlugins();
           el.innerHTML = `
             <div class="card">
-              <div style="font-weight:800;color:#93c5fd;">🔐 Kết Nối AI & Google Apps Script (Giấu Key An Toàn):</div>
+              <div style="font-weight:800;color:#93c5fd;">🔐 Kết Nối AI &amp; Google Apps Script:</div>
               <div class="grid2">
-                <div><span class="lbl">Link Web App Apps Script (Khuyên dùng để giấu Key)</span><input id="cfgGas" value="${state.cfg.gasUrl}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
-                <div><span class="lbl">Hoặc Gemini API Key (Chỉ dùng để test nhanh)</span><input id="cfgKey" type="password" value="${state.cfg.geminiKey}" placeholder="AIza..." /></div>
+                <div><span class="lbl">Link Web App Apps Script (Giấu Key)</span><input id="cfgGas" value="${state.cfg.gasUrl}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+                <div><span class="lbl">Hoặc Gemini API Key (Để trống nếu dùng Apps Script)</span><input id="cfgKey" type="password" value="${state.cfg.geminiKey}" placeholder="AIza..." /></div>
                 <div><span class="lbl">Model Gemini</span><select id="cfgMdl">${["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-4-hydrogen"].map((m)=>`<option ${state.cfg.model===m?"selected":""}>${m}</option>`).join("")}</select></div>
                 <div><span class="lbl">Khu vực áp giá thị trường</span><input id="cfgReg" value="${state.cfg.region}" /></div>
                 <div><span class="lbl">% Lãi gộp mặc định</span><input id="cfgMk" type="number" value="${state.cfg.defaultMarkup}" /></div>
@@ -785,55 +698,41 @@ Trả về ĐÚNG JSON (không thêm chữ thừa):
               <label class="row" style="cursor:pointer;"><input type="checkbox" id="cfgWeb" ${state.cfg.useWebPrice?"checked":""} style="width:18px;height:18px;" /> <span>🌐 Cho phép AI tra giá thị trường online cho vật liệu chưa có trong Kho</span></label>
               <div class="row">
                 <button type="button" id="btnSaveCfg" class="b-grn">💾 Lưu Cấu Hình</button>
-                <button type="button" id="btnTestGas">🔌 Test Apps Script</button>
+                <button type="button" id="btnTestGas">🔌 Test Apps Script &amp; Kiểm Tra Key</button>
               </div>
             </div>
             <div class="card">
-              <div style="font-weight:800;color:#c4b5fd;">🧩 Cài Thêm Bản Vá Plugin (.txt / ES Module) — Không cần sửa index.html:</div>
+              <div style="font-weight:800;color:#c4b5fd;">🧩 Cài Thêm Bản Vá Plugin (.txt / ES Module):</div>
               <input type="file" id="inpPlugFile" accept=".txt,.js" />
               <textarea id="txtPlugCode" rows="4" placeholder="Hoặc dán trực tiếp code Bản Vá (.txt) vào đây..."></textarea>
               <button type="button" id="btnMountPlug" class="b-pri">⚡ Nạp Bản Vá Ngay</button>
-              <div style="font-size:12px;color:#94a3b8;">Đang chạy (${plugs.length} bản vá ngoài): ${plugs.map((p)=>`<b>${p.meta.name}</b> <a href="#" data-un="${p.meta.id}" style="color:#fca5a5;">[Gỡ]</a>`).join(" • ") || "Chưa cài thêm bản vá ngoài"}</div>
+              <div style="font-size:12px;color:#94a3b8;">Đang chạy (${plugs.length}): ${plugs.map((p)=>`<b>${p.meta.name}</b> <a href="#" data-un="${p.meta.id}" style="color:#fca5a5;">[Gỡ]</a>`).join(" • ") || "Chưa cài thêm bản vá ngoài"}</div>
             </div>`;
-
           el.querySelector("#btnSaveCfg").onclick = () => {
-            state.cfg.gasUrl = el.querySelector("#cfgGas").value.trim();
-            state.cfg.geminiKey = el.querySelector("#cfgKey").value.trim();
-            state.cfg.model = el.querySelector("#cfgMdl").value;
-            state.cfg.region = el.querySelector("#cfgReg").value.trim();
-            state.cfg.defaultMarkup = Number(el.querySelector("#cfgMk").value) || 25;
-            state.cfg.adminPin = el.querySelector("#cfgPin").value.trim();
-            state.cfg.useWebPrice = el.querySelector("#cfgWeb").checked;
-            saveState(); alert("Đã lưu cấu hình!");
+            state.cfg.gasUrl = el.querySelector("#cfgGas").value.trim(); state.cfg.geminiKey = el.querySelector("#cfgKey").value.trim();
+            state.cfg.model = el.querySelector("#cfgMdl").value; state.cfg.region = el.querySelector("#cfgReg").value.trim();
+            state.cfg.defaultMarkup = Number(el.querySelector("#cfgMk").value) || 25; state.cfg.adminPin = el.querySelector("#cfgPin").value.trim();
+            state.cfg.useWebPrice = el.querySelector("#cfgWeb").checked; saveState(); alert("Đã lưu cấu hình!");
           };
           el.querySelector("#btnTestGas").onclick = async () => {
-            try { state.cfg.gasUrl = el.querySelector("#cfgGas").value.trim(); const r = await hub.api.callGas("ping"); alert("✅ " + r.msg); } catch (e) { alert("❌ " + e.message); }
+            try { state.cfg.gasUrl = el.querySelector("#cfgGas").value.trim(); const r = await hub.api.callGas("ping", {}, 20000); alert((r.hasGeminiKeys ? "✅ " : "⚠️ ") + r.msg); } catch (e) { alert("❌ " + e.message); }
           };
-          el.querySelector("#inpPlugFile").onchange = async (e) => {
-            const f = e.target.files?.[0]; if (f) el.querySelector("#txtPlugCode").value = await f.text();
-          };
+          el.querySelector("#inpPlugFile").onchange = async (e) => { const f = e.target.files?.[0]; if (f) el.querySelector("#txtPlugCode").value = await f.text(); };
           el.querySelector("#btnMountPlug").onclick = async () => {
-            const code = el.querySelector("#txtPlugCode").value.trim();
-            if (!code) return;
+            const code = el.querySelector("#txtPlugCode").value.trim(); if (!code) return;
             try { const m = await hub.mountPluginCode(code, true); alert("✅ Đã nạp bản vá: " + m.name); hub.ui.refreshTab(); } catch (e) { alert("❌ " + e.message); }
           };
-          el.querySelectorAll("[data-un]").forEach((a) => {
-            a.onclick = (ev) => { ev.preventDefault(); hub.unmountPlugin(a.dataset.un); hub.ui.refreshTab(); };
-          });
+          el.querySelectorAll("[data-un]").forEach((a) => { a.onclick = (ev) => { ev.preventDefault(); hub.unmountPlugin(a.dataset.un); hub.ui.refreshTab(); }; });
         }
       }, coreAc.signal);
 
-      // Nút chuyển nhanh sang Báo giá trên thanh tổng
       const goQuoteBtn = document.createElement("button");
       goQuoteBtn.className = "b-pri"; goQuoteBtn.textContent = "🧾 Xem Báo Giá";
       goQuoteBtn.onclick = () => hub.ui.switchTab("tab_quote");
       hub.ui.registerSlot("slotSummaryActions", goQuoteBtn, coreAc.signal);
 
-      // Tự động nạp lại các bản vá người dùng đã cài thêm
       (async () => {
-        for (const p of loadJson(PLUGINS_KEY, [])) {
-          try { await hub.mountPluginCode(p.code, false); } catch {}
-        }
+        for (const p of loadJson(PLUGINS_KEY, [])) { try { await hub.mountPluginCode(p.code, false); } catch {} }
         hub.ui.switchTab("tab_pdf");
         updateSummaryBar();
       })();
