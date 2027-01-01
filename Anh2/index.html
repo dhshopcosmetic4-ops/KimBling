@@ -95,7 +95,7 @@
       const state = {
         cfg: Object.assign({
           lang: "vi", quoteLang: "en", gasUrl: "", geminiKey: "", model: "gemini-3.8-flash",
-          defaultMarkup: 0, taxPct: 30, deletePin: "0"
+          defaultMarkup: 0, taxPct: 30, deletePin: "0", autoWebAus: true
         }, rawCfg),
         catalog: loadJson(CATALOG_KEY, []),
         pdfPages: [], rawPdfBase64: "", rawPdfName: "",
@@ -109,7 +109,6 @@
       let savedSkillsList = loadJson(PLUGINS_KEY, []);
       let activeTabId = "", keyRotateIdx = 0;
 
-      // Chỉ 1 ngôn ngữ sạch (Không song ngữ)
       const t = (en, vi) => state.cfg.lang === "en" ? en : vi;
       const fmtMoney = (n) => new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", minimumFractionDigits: 2 }).format(Number(n) || 0);
       const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -138,6 +137,38 @@
         try { localStorage.setItem(PLUGINS_KEY, JSON.stringify(savedSkillsList)); } catch {}
         saveOpfsBackup();
       };
+
+      function safeExtractJson(rawText) {
+        let txt = String(rawText || "").replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
+        const i0 = txt.indexOf("{");
+        if (i0 < 0) throw new Error("AI không trả về JSON.");
+        txt = txt.slice(i0);
+        const i1 = txt.lastIndexOf("}");
+        const cleanTrailing = (s) => s.replace(/,\s*([}\]])/g, "$1");
+        if (i1 > 0) { try { return JSON.parse(cleanTrailing(txt.slice(0, i1 + 1))); } catch {} }
+        const closeBrackets = (sub) => {
+          const stack = []; let inStr = false, esc = false;
+          for (let i = 0; i < sub.length; i++) {
+            const ch = sub[i];
+            if (esc) { esc = false; continue; }
+            if (ch === "\\" && inStr) { esc = true; continue; }
+            if (ch === '"') { inStr = !inStr; continue; }
+            if (inStr) continue;
+            if (ch === "{") stack.push("}");
+            else if (ch === "[") stack.push("]");
+            else if ((ch === "}" || ch === "]") && stack.length && stack[stack.length - 1] === ch) stack.pop();
+          }
+          return sub.replace(/,\s*$/, "") + stack.reverse().join("");
+        };
+        let pos = txt.length;
+        for (let a = 0; a < 35; a++) {
+          const cut = txt.lastIndexOf("}", pos - 1);
+          if (cut <= 0) break;
+          try { return JSON.parse(cleanTrailing(closeBrackets(txt.slice(0, cut + 1)))); } catch {}
+          pos = cut;
+        }
+        throw new Error("JSON lỗi: " + txt.slice(-80));
+      }
 
       const renderTabsBar = () => {
         const nav = document.getElementById("mainTabs");
@@ -186,8 +217,147 @@
         document.getElementById("sumSell").textContent = fmtMoney(sl);
       };
 
+      async function callGeminiCore(parts, opts = {}) {
+        const keys = String(state.cfg.geminiKey || "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+        if (!keys.length) throw new Error(t("Missing Gemini API Key in Tab 5!", "Chưa nhập Gemini API Key ở Tab 5!"));
+
+        const primaryMdl = opts.model || state.cfg.model || "gemini-3.8-flash";
+        const modelQueue = Array.from(new Set([primaryMdl, "gemini-3.5-flash-lite"]));
+
+        const buildPayload = (mdl, useThink, useSearch) => {
+          const body = { contents: [{ parts }], generationConfig: { temperature: opts.temperature ?? 0.1, maxOutputTokens: opts.maxOutputTokens ?? 3500 } };
+          if (!useSearch && opts.json) body.generationConfig.responseMimeType = "application/json";
+          if (useThink) body.generationConfig.thinkingConfig = { thinkingLevel: /^gemini-4/i.test(mdl) ? "LOW" : "MINIMAL" };
+          if (useSearch) body.tools = [{ google_search: {} }];
+          return body;
+        };
+
+        // Khi useSearch=true dùng unary :generateContent để nhận đủ groundingMetadata & không bị rớt tool
+        const runUnary = async (mdl, pl, key) => {
+          const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 55000);
+          try {
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent`, {
+              method: "POST", signal: ac.signal,
+              headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+              body: JSON.stringify(pl)
+            });
+            const j = await resp.json().catch(() => ({}));
+            if (!resp.ok) { const e = new Error(j?.error?.message || `HTTP ${resp.status}`); e.status = resp.status; throw e; }
+            const cand = j?.candidates?.[0] || {};
+            const text = (cand?.content?.parts || []).map((p) => p.text || "").join("\n").trim();
+            const chunks = cand?.groundingMetadata?.groundingChunks || [];
+            return { text, groundingChunks: chunks };
+          } catch (e) {
+            if (e.name === "AbortError") { const te = new Error(`Timeout 55s (${mdl})`); te.isTimeout = true; throw te; }
+            throw e;
+          } finally { clearTimeout(tm); }
+        };
+
+        const runStream = async (mdl, pl, key) => {
+          const ac = new AbortController();
+          let idleTimer = setTimeout(() => ac.abort(), 45000);
+          const hardTimer = setTimeout(() => ac.abort(), 115000);
+          const bumpIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => ac.abort(), 45000); };
+          try {
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:streamGenerateContent?alt=sse`, {
+              method: "POST", signal: ac.signal,
+              headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+              body: JSON.stringify(pl)
+            });
+            if (!resp.ok) { const errJ = await resp.json().catch(() => ({})); const e = new Error(errJ?.error?.message || `HTTP ${resp.status}`); e.status = resp.status; throw e; }
+            if (!resp.body?.getReader) { const j = await resp.json(); return { text: (j?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join(""), groundingChunks: [] }; }
+            const reader = resp.body.getReader(), dec = new TextDecoder();
+            let buf = "", fullText = "";
+            while (true) {
+              bumpIdle();
+              const { value, done } = await reader.read(); if (done) break;
+              buf += dec.decode(value, { stream: true });
+              const lines = buf.split("\n"); buf = lines.pop() || "";
+              for (const ln of lines) {
+                const s = ln.trim(); if (!s.startsWith("data:")) continue;
+                const js = s.slice(5).trim(); if (!js || js === "[DONE]") continue;
+                try {
+                  const obj = JSON.parse(js);
+                  const tk = (obj?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+                  if (tk) { fullText += tk; opts.onProgress?.(fullText.length); }
+                } catch {}
+              }
+            }
+            if (buf.trim().startsWith("data:")) {
+              try { const obj = JSON.parse(buf.trim().slice(5).trim()); fullText += (obj?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join(""); } catch {}
+            }
+            return { text: fullText.trim(), groundingChunks: [] };
+          } catch (e) {
+            if (e.name === "AbortError") { const te = new Error(`Timeout 45s (${mdl})`); te.isTimeout = true; throw te; }
+            throw e;
+          } finally { clearTimeout(idleTimer); clearTimeout(hardTimer); }
+        };
+
+        let lastErr = null;
+        for (const mdl of modelQueue) {
+          for (let step = 0; step < keys.length; step++) {
+            const kIdx = (keyRotateIdx + step) % keys.length, useKey = keys[kIdx];
+            const execFn = opts.useSearch ? runUnary : runStream;
+            log("AI", `${opts.useSearch ? "Google Search" : "Stream"} ${mdl} (Key ...${useKey.slice(-4)})`);
+            try {
+              const res = await execFn(mdl, buildPayload(mdl, true, !!opts.useSearch), useKey);
+              keyRotateIdx = (kIdx + 1) % keys.length;
+              if (!res.text) throw new Error("Empty AI response");
+              return res;
+            } catch (err) {
+              lastErr = err;
+              if (err.status === 400) {
+                // Giữ nguyên useSearch khi thử bỏ thinkingConfig trước!
+                try {
+                  const res2 = await execFn(mdl, buildPayload(mdl, false, !!opts.useSearch), useKey);
+                  keyRotateIdx = (kIdx + 1) % keys.length;
+                  if (res2.text) return res2;
+                } catch (e2) {
+                  lastErr = e2;
+                  if (opts.useSearch) {
+                    try {
+                      const res3 = await execFn(mdl, buildPayload(mdl, false, false), useKey);
+                      keyRotateIdx = (kIdx + 1) % keys.length;
+                      if (res3.text) return res3;
+                    } catch (e3) { lastErr = e3; }
+                  }
+                }
+              }
+              if (err.isTimeout || err.status === 429 || err.status === 503) { log("WARN", `${mdl} bận/chậm → đổi dự phòng...`); continue; }
+              break;
+            }
+          }
+        }
+        throw lastErr || new Error("Gemini Error");
+      }
+
+      async function lookupAusPrices(itemsList) {
+        if (!Array.isArray(itemsList) || !itemsList.length) return [];
+        log("WEB", `Đang lên Google tra giá Úc (AUD) cho ${itemsList.length} món...`);
+        const pWeb = `You are a Quantity Surveyor in Melbourne, Australia. Use Google Search to find current Australian retail & trade prices in AUD (Bunnings, Polytec, Laminex, Caesarstone Australia, Melbourne joinery rates) for these items:
+${itemsList.map((m, i) => `${i + 1}. [key:${m.key}] ${m.name} (Unit: ${m.unit})`).join("\n")}
+
+Give realistic material supply cost ("unitCost" in AUD) and Melbourne installation/fabrication labor ("laborUnit" in AUD) per unit.
+If exact product price isn't listed, use closest Australian equivalent and note the source name (e.g. "Bunnings AU", "Polytec AU", "Melbourne Trade").
+Return a JSON block at the end:
+\`\`\`json
+{"prices":[{"key":"...","unitCost":150,"laborUnit":65,"source":"Bunnings/Polytec AU"}]}
+\`\`\``;
+
+        const res = await callGeminiCore([{ text: pWeb }], { useSearch: true, json: false, maxOutputTokens: 2500 });
+        const chunks = res.groundingChunks || [];
+        if (chunks.length) {
+          const domains = Array.from(new Set(chunks.map((c) => c?.web?.title || c?.web?.uri || "").filter(Boolean))).slice(0, 5);
+          log("WEB", `Đã đối chiếu nguồn Úc: ${domains.join(" | ")}`);
+        } else {
+          log("WEB", "Đã tra giá tham khảo thị trường Úc (AUD).");
+        }
+        const parsed = safeExtractJson(res.text);
+        return Array.isArray(parsed?.prices) ? parsed.prices : [];
+      }
+
       const hub = {
-        getState: () => state, saveState, log, t, fmtMoney, calcRow, updateSummaryBar, _openBus: {},
+        getState: () => state, saveState, log, t, fmtMoney, calcRow, updateSummaryBar, safeExtractJson, _openBus: {},
         storage: (pluginId) => ({
           get: (k, fb = null) => loadJson(`plug_${pluginId}_${k}`, fb),
           set: (k, v) => { try { localStorage.setItem(`plug_${pluginId}_${k}`, JSON.stringify(v)); } catch {} }
@@ -226,83 +396,8 @@
               return data;
             } finally { clearTimeout(tm); }
           },
-          callGemini: async (parts, opts = {}) => {
-            const keys = String(state.cfg.geminiKey || "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
-            if (!keys.length) throw new Error(t("Missing Gemini API Key in Tab 5!", "Chưa nhập Gemini API Key ở Tab 5!"));
-
-            const primaryMdl = opts.model || state.cfg.model || "gemini-3.8-flash";
-            const modelQueue = Array.from(new Set([primaryMdl, "gemini-3.5-flash-lite"]));
-
-            const buildPayload = (mdl, useThink, useSearch) => {
-              const body = { contents: [{ parts }], generationConfig: { temperature: opts.temperature ?? 0.1, maxOutputTokens: opts.maxOutputTokens ?? 3500 } };
-              if (!useSearch && opts.json) body.generationConfig.responseMimeType = "application/json";
-              if (useThink) body.generationConfig.thinkingConfig = { thinkingLevel: /^gemini-4/i.test(mdl) ? "LOW" : "MINIMAL" };
-              if (useSearch) body.tools = [{ google_search: {} }];
-              return body;
-            };
-
-            const streamOrFetch = async (mdl, pl, key) => {
-              const ac = new AbortController();
-              let idleTimer = setTimeout(() => ac.abort(), 45000);
-              const hardTimer = setTimeout(() => ac.abort(), 115000);
-              const bumpIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => ac.abort(), 45000); };
-              try {
-                const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:streamGenerateContent?alt=sse`, {
-                  method: "POST", signal: ac.signal,
-                  headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-                  body: JSON.stringify(pl)
-                });
-                if (!resp.ok) { const errJ = await resp.json().catch(() => ({})); const e = new Error(errJ?.error?.message || `HTTP ${resp.status}`); e.status = resp.status; throw e; }
-                if (!resp.body?.getReader) { const j = await resp.json(); return (j?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join(""); }
-                const reader = resp.body.getReader(), dec = new TextDecoder();
-                let buf = "", fullText = "";
-                while (true) {
-                  bumpIdle();
-                  const { value, done } = await reader.read(); if (done) break;
-                  buf += dec.decode(value, { stream: true });
-                  const lines = buf.split("\n"); buf = lines.pop() || "";
-                  for (const ln of lines) {
-                    const s = ln.trim(); if (!s.startsWith("data:")) continue;
-                    const js = s.slice(5).trim(); if (!js || js === "[DONE]") continue;
-                    try {
-                      const obj = JSON.parse(js);
-                      const tk = (obj?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-                      if (tk) { fullText += tk; opts.onProgress?.(fullText.length); }
-                    } catch {}
-                  }
-                }
-                if (buf.trim().startsWith("data:")) {
-                  try { const obj = JSON.parse(buf.trim().slice(5).trim()); fullText += (obj?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join(""); } catch {}
-                }
-                return fullText.trim();
-              } catch (e) {
-                if (e.name === "AbortError") { const te = new Error(t(`Timeout 45s (${mdl})`, `Mạng chờ quá 45s (${mdl})`)); te.isTimeout = true; throw te; }
-                throw e;
-              } finally { clearTimeout(idleTimer); clearTimeout(hardTimer); }
-            };
-
-            let lastErr = null;
-            for (const mdl of modelQueue) {
-              for (let step = 0; step < keys.length; step++) {
-                const kIdx = (keyRotateIdx + step) % keys.length, useKey = keys[kIdx];
-                log("AI", `Stream ${mdl}${opts.useSearch?" + Web":""} (Key ...${useKey.slice(-4)})`);
-                try {
-                  const txt = await streamOrFetch(mdl, buildPayload(mdl, true, !!opts.useSearch), useKey);
-                  keyRotateIdx = (kIdx + 1) % keys.length;
-                  if (!txt) throw new Error("Empty AI response");
-                  return txt;
-                } catch (err) {
-                  lastErr = err;
-                  if (err.status === 400) {
-                    try { const txt2 = await streamOrFetch(mdl, buildPayload(mdl, false, false), useKey); keyRotateIdx = (kIdx + 1) % keys.length; if (txt2) return txt2; } catch (e2) { lastErr = e2; }
-                  }
-                  if (err.isTimeout || err.status === 429 || err.status === 503) { log("WARN", `${mdl} -> fallback...`); continue; }
-                  break;
-                }
-              }
-            }
-            throw lastErr || new Error("Gemini Error");
-          }
+          callGemini: async (parts, opts = {}) => (await callGeminiCore(parts, opts)).text,
+          lookupAusPrices
         },
         mountPluginCode: async (codeStr, saveToSheetAndLocal = true, enableNow = true) => {
           const blob = new Blob([codeStr], { type: "text/javascript" });
@@ -352,12 +447,6 @@
 
       window.APP_HUB = hub;
 
-      const extractJson = (txt) => {
-        let s = String(txt || "").replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
-        const i0 = s.indexOf("{"), i1 = s.lastIndexOf("}");
-        return JSON.parse((i0 >= 0 && i1 > i0 ? s.slice(i0, i1 + 1) : s).replace(/,\s*([}\]])/g, "$1"));
-      };
-
       const zModal = document.getElementById("zoomModal");
       document.getElementById("zoomCloseBtn").onclick = () => zModal.classList.remove("open");
 
@@ -367,7 +456,7 @@
 
       const coreAc = new AbortController();
 
-      // --- TAB 1: PDF DRAWING ---
+      // --- TAB 1: PDF DRAWING (CÓ TỰ TRA GIÁ GOOGLE ÚC CHO MÓN THIẾU GIÁ) ---
       hub.ui.registerTab({
         id: "tab_pdf", order: 10, icon: "📐", titleFn: () => t("1. PDF Plan", "1. Bản Vẽ PDF"),
         render: (el, tabSig) => {
@@ -376,16 +465,22 @@
               <div style="font-weight:800;color:#93c5fd;">📄 ${t("Upload PDF / Drawing (AUD)", "Nạp Bản Vẽ PDF / Ảnh (AUD)")}</div>
               <input type="file" id="inpDrawingFile" accept="application/pdf,image/*" />
               <div id="pdfStatus" style="color:#cbd5e1;">${state.rawPdfName ? `✅ ${state.rawPdfName} (${state.pdfPages.length} ${t("pages","trang")})` : t("No file loaded.", "Chưa nạp file.")}</div>
+              <label class="row" style="cursor:pointer;background:#0a1529;padding:8px;border-radius:8px;border:1px solid #f59e0b;">
+                <input type="checkbox" id="pdfWebChk" ${state.cfg.autoWebAus!==false?"checked":""} style="width:22px;height:22px;" />
+                <span style="color:#fde047;">🌐 ${t("Auto Google Search AU prices (AUD) if missing", "Tự lên Google tra giá Úc (AUD) cho món chưa có giá")}</span>
+              </label>
               <div class="pages-grid" id="pdfPagesGrid"></div>
               <div class="row">
                 <button type="button" id="btnSelAllPg">☑️ ${t("All", "Chọn hết")}</button>
                 <button type="button" id="btnClearPg">⬜ ${t("None", "Bỏ chọn")}</button>
-                <button type="button" id="btnAiAnalyzePdf" class="b-pri" style="flex:1;" ${state.isAnalyzing?"disabled":""}>${state.isAnalyzing ? state.analyzeLabel : t("🤖 Analyze PDF", "🤖 Soi Bản Vẽ PDF")}</button>
+                <button type="button" id="btnAiAnalyzePdf" class="b-pri" style="flex:1;" ${state.isAnalyzing?"disabled":""}>${state.isAnalyzing ? state.analyzeLabel : t("🤖 Analyze PDF + Search AU Prices", "🤖 Soi Bản Vẽ + Tra Giá Úc")}</button>
               </div>
               <div class="log-box" id="aiLogBox">${state.logs.slice(-15).join("\n") || "Ready..."}</div>
             </div>`;
           const logBox = el.querySelector("#aiLogBox"); logBox.scrollTop = logBox.scrollHeight;
           hub.events.on("log", () => { logBox.textContent = state.logs.slice(-18).join("\n"); logBox.scrollTop = logBox.scrollHeight; }, tabSig);
+
+          el.querySelector("#pdfWebChk").onchange = (e) => { state.cfg.autoWebAus = e.target.checked; saveState(); };
 
           const grid = el.querySelector("#pdfPagesGrid");
           const renderGrid = () => {
@@ -445,9 +540,9 @@
 
               const raw1 = await hub.api.callGemini(parts, {
                 json: true, maxOutputTokens: 3500,
-                onProgress: (n) => { const b = document.getElementById("btnAiAnalyzePdf"); if (b) b.textContent = `⏳ ${n} chars...`; }
+                onProgress: (n) => { const b = document.getElementById("btnAiAnalyzePdf"); if (b) b.textContent = `⏳ 1/2: ${n} chars...`; }
               });
-              const parsed = extractJson(raw1);
+              const parsed = safeExtractJson(raw1);
               const items = Array.isArray(parsed?.items) ? parsed.items : [];
               if (!items.length) throw new Error(t("No items found.", "Không tìm thấy món nào."));
               if (parsed.projectName) state.quoteMeta.project = parsed.projectName;
@@ -467,6 +562,25 @@
                   note: it.note || ""
                 };
               });
+
+              const needWeb = mapped.filter((x) => x.unitCost <= 0).map((x) => ({ key: x.uid, name: `${x.name} (${x.spec})`, unit: x.unit }));
+              if (state.cfg.autoWebAus !== false && needWeb.length) {
+                const b = document.getElementById("btnAiAnalyzePdf");
+                if (b) b.textContent = `⏳ 2/2: Google Search Úc (${needWeb.length} món)...`;
+                try {
+                  const prices = await lookupAusPrices(needWeb);
+                  prices.forEach((pr) => {
+                    const hit = mapped.find((m) => m.uid === pr.key);
+                    if (hit && Number(pr.unitCost) > 0) {
+                      hit.unitCost = Number(pr.unitCost);
+                      hit.laborUnit = Number(pr.laborUnit) || 0;
+                      hit.missingPrice = false;
+                      hit.priceSource = "🌐 " + (pr.source || "Google AU");
+                    }
+                  });
+                } catch (e2) { log("WARN", "Tra giá web lỗi: " + e2.message); }
+              }
+
               state.boqItems = await hub.hooks.run("afterAnalyzeDrawing", mapped);
               saveState(); updateSummaryBar(); hub.ui.switchTab("tab_boq");
             } catch (err) { log("ERR", err.message); alert(err.message); } finally { state.isAnalyzing = false; }
@@ -474,7 +588,7 @@
         }
       }, coreAc.signal);
 
-      // --- TAB 2: BOQ & TAX 30% ---
+      // --- TAB 2: BOQ & TAX 30% (CÓ NÚT TRA GIÁ ÚC CHO MÓN $0) ---
       hub.ui.registerTab({
         id: "tab_boq", order: 20, icon: "🧮", titleFn: () => t("2. Cost & Tax", "2. Giá Cost & Thuế"),
         render: (el) => {
@@ -483,6 +597,7 @@
               <div class="row" style="justify-content:space-between;">
                 <b style="color:#6ee7b7;">📋 ${t("Items & Prices", "Bảng Giá Chi Tiết Từng Món")}</b>
                 <div class="row">
+                  <button type="button" id="btnWebLookupBoq" class="b-amb">🌐 ${t("Search AU ($0 Items)", "Tra Giá Úc (Món $0)")}</button>
                   <button type="button" id="btnAddRow" class="b-grn">+ ${t("Add", "Thêm")}</button>
                   <button type="button" id="btnSaveBoq">💾 ${t("Save", "Lưu Máy")}</button>
                 </div>
@@ -565,6 +680,30 @@
             updateSummaryBar();
           };
           renderList();
+
+          el.querySelector("#btnWebLookupBoq").onclick = async () => {
+            const need = state.boqItems.filter((x) => (Number(x.unitCost)||0) <= 0);
+            if (!need.length) return alert(t("All items already have prices!", "Tất cả các món đều đã có giá!"));
+            const btn = el.querySelector("#btnWebLookupBoq");
+            btn.disabled = true; btn.textContent = `⏳ Đang tra Google (${need.length})...`;
+            try {
+              const prices = await lookupAusPrices(need.map((x) => ({ key: x.uid, name: `${x.name} ${x.spec}`.trim(), unit: x.unit })));
+              let updated = 0;
+              prices.forEach((pr) => {
+                const hit = state.boqItems.find((m) => m.uid === pr.key);
+                if (hit && Number(pr.unitCost) > 0) {
+                  hit.unitCost = Number(pr.unitCost);
+                  hit.laborUnit = Number(pr.laborUnit) || 0;
+                  hit.missingPrice = false;
+                  hit.priceSource = "🌐 " + (pr.source || "Google AU");
+                  updated++;
+                }
+              });
+              saveState(); renderList();
+              alert(`✅ Đã tra Google Úc và áp giá tham khảo cho ${updated}/${need.length} món!`);
+            } catch (e) { alert("❌ Lỗi tra giá: " + e.message); } finally { btn.disabled = false; btn.textContent = "🌐 " + t("Search AU ($0 Items)", "Tra Giá Úc (Món $0)"); }
+          };
+
           el.querySelector("#boqTaxInp").oninput = (e) => { state.cfg.taxPct = Number(e.target.value)||0; saveState(); renderList(); };
           el.querySelector("#boqMkInp").oninput = (e) => { state.cfg.defaultMarkup = Number(e.target.value)||0; state.boqItems.forEach((x)=>x.markupPct=state.cfg.defaultMarkup); saveState(); renderList(); };
           el.querySelector("#btnAddRow").onclick = () => {
@@ -608,7 +747,7 @@
         }
       }, coreAc.signal);
 
-      // --- TAB 4: QUOTATION (CHỌN 1 NGÔN NGỮ XUẤT PHIẾU) ---
+      // --- TAB 4: QUOTATION ---
       hub.ui.registerTab({
         id: "tab_quote", order: 40, icon: "🧾", titleFn: () => t("4. Quotation", "4. Báo Giá Khách"),
         render: (el) => {
